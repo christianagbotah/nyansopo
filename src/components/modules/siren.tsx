@@ -28,7 +28,7 @@ import { Progress } from "@/components/ui/progress";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { ModuleHeader, LoadingBlock, EmptyState, StatCard, FormGrid, FormField } from "@/components/ui-helpers";
 import { fmtDateTime } from "@/lib/format";
 import { useToast } from "@/hooks/use-toast";
@@ -38,11 +38,43 @@ import { getHeaders } from "@/lib/api";
 import {
   AlarmClock, Bell, Siren as SirenIcon, History, Play, Square, Plus, Pencil, Trash2, Zap,
   Clock3, CalendarDays, Volume2, TriangleAlert, CircleCheck, Timer, Music, Upload, FileAudio, Loader2,
-  Sparkles, Megaphone, Hourglass, MapPin, Pause, RotateCcw, Check, X,
+  Sparkles, Megaphone, Hourglass, MapPin, Pause, RotateCcw, Check, X, Languages, ShieldAlert,
+  AudioLines, BarChart3, Mic,
 } from "lucide-react";
+import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer } from "recharts";
 
 const OPS = "/ops/siren";
-const KIND_LABEL: Record<string, string> = { MANUAL: "Manual", SCHEDULED: "Timetable", TEST: "Sound test", ANNOUNCEMENT: "PA announcement" };
+const KIND_LABEL: Record<string, string> = { MANUAL: "Manual", SCHEDULED: "Timetable", TEST: "Sound test", ANNOUNCEMENT: "PA announcement", EMERGENCY: "Emergency" };
+
+/* wave 62 · AI Emergency Command — incident kinds + how long the wail blares */
+const EM_KINDS = [
+  { value: "FIRE", label: "Fire", hint: "Evacuate to the assembly point" },
+  { value: "EVACUATION", label: "Evacuation", hint: "Move everyone out now" },
+  { value: "LOCKDOWN", label: "Lockdown", hint: "Secure classrooms, keep learners inside" },
+  { value: "MEDICAL", label: "Medical", hint: "Call first-aid trained staff to the desk" },
+  { value: "CUSTOM", label: "Custom", hint: "Describe the incident below" },
+];
+const PA_LANGS = [
+  { value: "twi", label: "Twi" },
+  { value: "ewe", label: "Ewe" },
+  { value: "ga", label: "Ga" },
+  { value: "hausa", label: "Hausa" },
+  { value: "dagbani", label: "Dagbani" },
+  { value: "pidgin", label: "Ghanaian Pidgin" },
+];
+
+/* wave 63 · AI Voice Studio — server-generated voice personas (real WAV audio,
+   identical from every console — not dependent on the device's browser voices) */
+const AI_VOICES = [
+  { value: "tongtong", label: "Tongtong · warm & friendly", hint: "daily notices, devotions" },
+  { value: "chuichui", label: "Chuichui · bright & cheerful", hint: "assemblies, sports days" },
+  { value: "xiaochen", label: "Xiaochen · calm & professional", hint: "exam instructions" },
+  { value: "jam", label: "Jam · British English", hint: "formal announcements" },
+  { value: "kazi", label: "Kazi · clear & standard", hint: "emergency clarity" },
+  { value: "douji", label: "Douji · natural & smooth", hint: "everyday PA" },
+  { value: "luodo", label: "Luodo · expressive", hint: "events & excitement" },
+];
+const VS_SPEEDS = [0.7, 0.85, 1, 1.15, 1.3, 1.5];
 const fmtMB = (b: number) => `${(b / 1024 / 1024).toFixed(1)} MB`;
 const DEVICE_ZONE_KEY = "siren-device-zone";
 
@@ -227,6 +259,24 @@ export function Siren() {
   // ── Siren Pro: AI reliability report ──
   const [insBusy, setInsBusy] = useState(false);
   const [insights, setInsights] = useState<Insights | null>(null);
+
+  // ── wave 62: AI Emergency Command ──
+  const [emKind, setEmKind] = useState("FIRE");
+  const [emNote, setEmNote] = useState("");
+  const [emDur, setEmDur] = useState(60);
+  const [emBusy, setEmBusy] = useState(false);
+  const [emConfirm, setEmConfirm] = useState(false);
+  const [emResult, setEmResult] = useState<{ label: string; message: string; smsSent: number; smsTotal: number } | null>(null);
+
+  // ── wave 62: AI PA translation (compound announcements in local languages) ──
+  const [paLang, setPaLang] = useState("twi");
+  const [paTransBusy, setPaTransBusy] = useState(false);
+
+  // ── wave 63: AI Voice Studio (server-side TTS → a real, schedulable WAV tone) ──
+  const [vsText, setVsText] = useState("");
+  const [vsVoice, setVsVoice] = useState("tongtong");
+  const [vsSpeed, setVsSpeed] = useState(1);
+  const [vsBusy, setVsBusy] = useState(false);
 
   const tones = data?.tones ?? [];
   const label = (sound: string) => (sound === "VOICE" ? "Spoken announcement" : sirenSoundLabel(sound, tones));
@@ -496,6 +546,102 @@ export function Siren() {
     finally { setInsBusy(false); }
   };
 
+  // ── wave 62: AI Emergency Command — the wail sounds NOW from this console
+  // while the server drafts the announcement (AI), logs the incident and fans
+  // the SMS alert out to every staff member with a phone on file. ──
+  const declareEmergency = async () => {
+    if (!schoolId || emBusy) return;
+    setEmConfirm(false);
+    setEmBusy(true);
+    setEmResult(null);
+    stopSpeaking();
+    try {
+      // 1 — blast the siren locally, immediately, full volume
+      stopRef.current?.();
+      stopRef.current = await playSchoolSound("SIREN", emDur, toneFetcher(schoolId), { volume: 100 });
+      setPlaying("SIREN");
+      setPlayKind("MANUAL");
+      window.setTimeout(() => { setPlaying(null); stopRef.current = null; }, emDur * 1000);
+      // 2 — escalate: AI announcement + EMERGENCY log + staff SMS fan-out
+      const d = await apiPost<{ label: string; message: string; staffAlerted: { total: number; smsSent: number; smsFailed: number } }>(
+        `/api/school/${schoolId}${OPS}`,
+        { action: "emergency", kind: emKind, note: emNote.trim() || undefined, durationSec: emDur },
+      );
+      setEmResult({ label: d.label, message: d.message, smsSent: d.staffAlerted.smsSent, smsTotal: d.staffAlerted.total });
+      toast({
+        title: `${d.label} — siren sounding`,
+        description: `AI announcement drafted · ${d.staffAlerted.smsSent} staff SMS alert${d.staffAlerted.smsSent === 1 ? "" : "s"} dispatched${d.staffAlerted.smsFailed ? ` (${d.staffAlerted.smsFailed} failed)` : ""} · every console rings along.`,
+        variant: "destructive",
+      });
+      await load();
+    } catch (e: any) {
+      toast({ title: "Escalation failed", description: `${e.message} The local siren is still sounding — alert staff directly.`, variant: "destructive" });
+    } finally { setEmBusy(false); }
+  };
+
+  // ── wave 62: AI PA translation — Twi / Ewe / Ga / Hausa / Dagbani / Pidgin ──
+  const translatePa = async () => {
+    if (!schoolId) return;
+    if (!paText.trim()) { toast({ title: "Write or draft the announcement first", variant: "destructive" }); return; }
+    setPaTransBusy(true);
+    try {
+      const d = await apiPost<{ text: string }>(`/api/school/${schoolId}${OPS}`, { action: "ai.translate", text: paText, language: paLang });
+      setPaText(d.text);
+      toast({ title: "Announcement translated", description: "Check it, then speak it over the PA." });
+    } catch (e: any) {
+      toast({ title: "Translation failed", description: e.message, variant: "destructive" });
+    } finally { setPaTransBusy(false); }
+  };
+
+  // ── wave 63: AI Voice Studio — generate a real voice audio (WAV) from text.
+  //    The generated tone is a first-class tone: it plays from every console,
+  //    hangs on the timetable, and doesn't depend on the device's browser
+  //    voices the way speechSynthesis does. ──
+  const playToneNow = (toneId: string, secs: number, asTest: boolean) => {
+    if (!schoolId) return;
+    stopAll();
+    void (async () => {
+      stopRef.current = await playSchoolSound(`${CUSTOM_PREFIX}${toneId}`, secs, toneFetcher(schoolId), { volume: 100 });
+      setPlaying(`${CUSTOM_PREFIX}${toneId}`);
+      setPlayKind(asTest ? "TEST" : "MANUAL");
+      window.setTimeout(() => { setPlaying(null); stopRef.current = null; }, secs * 1000);
+    })();
+  };
+
+  const generateVoiceTone = async (text: string, opts?: { speakNow?: boolean }): Promise<Tone | null> => {
+    if (!schoolId) return null;
+    const t = text.trim();
+    if (!t) { toast({ title: "Write the announcement first", variant: "destructive" }); return null; }
+    setVsBusy(true);
+    try {
+      const d = await apiPost<{ tone: Tone }>(`/api/school/${schoolId}${OPS}`, { action: "voice.generate", text: t, voice: vsVoice, speed: vsSpeed });
+      await load();
+      if (opts?.speakNow) {
+        const secs = Math.min(d.tone.durationSec, 120);
+        playToneNow(d.tone.id, secs, false);
+        try { await apiPost(`/api/school/${schoolId}${OPS}`, { action: "announce", text: t }); await load(); } catch { /* logged best-effort */ }
+      }
+      return d.tone;
+    } catch (e: any) {
+      toast({ title: "Voice generation failed", description: e.message, variant: "destructive" });
+      return null;
+    } finally { setVsBusy(false); }
+  };
+
+  const speakWithAiVoice = async () => {
+    const tone = await generateVoiceTone(paText, { speakNow: true });
+    if (tone) toast({ title: "AI voice broadcast over the PA", description: `“${tone.label}” also saved to My tones — hang it on the timetable or replay it any day.` });
+  };
+
+  const generateVoicePreview = async () => {
+    const tone = await generateVoiceTone(vsText);
+    if (tone) {
+      const secs = Math.min(tone.durationSec, 120);
+      playToneNow(tone.id, secs, true);
+      toast({ title: "Voice generated", description: `Previewing now (${secs}s) — saved to My tones, ready for the timetable.` });
+    }
+  };
+
   const clock = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}:${String(now.getSeconds()).padStart(2, "0")}`;
   const todayKey = now.toDateString();
   const todayOccurrences = useMemo(() => {
@@ -514,6 +660,22 @@ export function Siren() {
   const nextOcc = todayOccurrences.find((o) => o.mins >= nowMins);
   const nextLocal = nextOcc ? { time: minsToClock(nextOcc.mins), label: nextOcc.s.label, sound: nextOcc.s.sound } : null;
   const events = (data?.events ?? []).filter((e) => kindFilter === "ALL" || e.kind === kindFilter);
+  // wave 63: firings per day for the last 14 days (from the loaded history window)
+  const activity14 = useMemo(() => {
+    const base = new Date(todayKey);
+    const days: { day: string; label: string; rings: number }[] = [];
+    for (let i = 13; i >= 0; i--) {
+      const d = new Date(base.getTime() - i * 86_400_000);
+      days.push({ day: d.toDateString(), label: `${d.getDate()}/${d.getMonth() + 1}`, rings: 0 });
+    }
+    const idx = new Map(days.map((d, i) => [d.day, i]));
+    for (const e of data?.events ?? []) {
+      const k = new Date(e.createdAt).toDateString();
+      const i = idx.get(k);
+      if (i !== undefined) days[i].rings++;
+    }
+    return days;
+  }, [data?.events, todayKey]);
   const profileSchedules = schedules.filter((s) => s.profile === shownProfile).sort((a, b) => timeToMins(a.time) - timeToMins(b.time));
   const zonesDirty = !!zoneDrafts && JSON.stringify(zoneDrafts) !== JSON.stringify(data?.zones ?? []);
   const examPct = examTotal > 0 ? ((examTotal - examLeft) / examTotal) * 100 : 0;
@@ -525,7 +687,7 @@ export function Siren() {
     <div className="space-y-4">
       <ModuleHeader
         title="Siren &amp; Bells"
-        description="The complete electronic school bell — day profiles, campus zones, period bells, spoken PA announcements and an AI that builds the timetable from a plain-English description."
+        description="The complete electronic school bell — day profiles, campus zones, period bells, AI-generated voice announcements that play on every device, spoken PA in Ghanaian languages, an AI Emergency Command that SMS-alerts every staff member, and an AI that builds the timetable from a plain-English description."
         actions={
           <div className="flex items-center gap-2">
             <Badge variant="outline" className="gap-1"><MapPin className="size-3" /> This device: {deviceZone}</Badge>
@@ -632,23 +794,82 @@ export function Siren() {
               </CardContent>
             </Card>
 
-            <Card className="border-destructive/40">
+            <Card className="border-destructive/50 shadow-[0_0_0_1px_rgba(239,68,68,0.15)]">
               <CardContent className="p-6 space-y-3">
                 <div className="flex items-center gap-2">
-                  <TriangleAlert className="size-4 text-destructive" />
-                  <div className="font-semibold">Emergency siren</div>
-                  <Badge variant="outline" className="ml-auto text-xs">rings instantly &amp; is logged</Badge>
+                  <ShieldAlert className="size-4 text-destructive" />
+                  <div className="font-semibold">AI Emergency Command</div>
+                  <Badge variant="outline" className="ml-auto text-xs border-destructive/40 text-destructive">siren · AI announcement · staff SMS · in-app</Badge>
                 </div>
                 <p className="text-sm text-muted-foreground">
-                  Fire-and-forget: every open console speaker sounds the wail for the full duration. Use for
-                  emergencies, fire drills and closing time.
+                  One confirmed tap escalates like no bell box can: the wail blares from every open console, the AI drafts a calm
+                  announcement, and <b>every staff member with a phone on file</b> gets an SMS at once. The whole school sees the
+                  alert in the notification bell for 20 minutes.
                 </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {EM_KINDS.map((k) => (
+                    <button key={k.value} type="button" disabled={emBusy}
+                      onClick={() => setEmKind(k.value)}
+                      title={k.hint}
+                      className={cn(
+                        "rounded-full border px-3 py-1 text-xs font-medium transition-all disabled:opacity-50",
+                        emKind === k.value ? "border-destructive bg-destructive text-white shadow-sm" : "bg-background hover:bg-muted",
+                      )}>
+                      {k.label}
+                    </button>
+                  ))}
+                </div>
+                <Input value={emNote} onChange={(e) => setEmNote(e.target.value)} disabled={emBusy}
+                  placeholder={emKind === "CUSTOM" ? "Describe the incident (e.g. fallen tree blocking the gate)…" : "Optional details — the AI weaves them into the announcement"}
+                  maxLength={300} aria-label="Emergency details" />
                 <div className="flex flex-wrap items-center gap-2">
-                  <Button variant="destructive" size="lg" className="h-12 px-6 text-base" disabled={!!playing}
+                  <Label className="text-xs text-muted-foreground">Wail for</Label>
+                  <Select value={String(emDur)} onValueChange={(v) => setEmDur(Number(v))}>
+                    <SelectTrigger className="w-24 h-8"><SelectValue /></SelectTrigger>
+                    <SelectContent>{[30, 60, 90, 120].map((d) => <SelectItem key={d} value={String(d)}>{d}s</SelectItem>)}</SelectContent>
+                  </Select>
+                  <AlertDialog open={emConfirm} onOpenChange={setEmConfirm}>
+                    <AlertDialogTrigger asChild>
+                      <Button variant="destructive" size="lg" className="h-12 px-6 text-base font-bold tracking-wide" disabled={emBusy}>
+                        {emBusy ? <><Loader2 className="size-5 mr-2 animate-spin" /> Escalating…</> : <><SirenIcon className="size-5 mr-2" /> Declare {EM_KINDS.find((k) => k.value === emKind)?.label} emergency</>}
+                      </Button>
+                    </AlertDialogTrigger>
+                    <AlertDialogContent>
+                      <AlertDialogHeader>
+                        <AlertDialogTitle className="flex items-center gap-2 text-destructive"><SirenIcon className="size-5" /> Declare a {EM_KINDS.find((k) => k.value === emKind)?.label.toLowerCase()} emergency?</AlertDialogTitle>
+                        <AlertDialogDescription asChild>
+                          <div className="space-y-1.5">
+                            <span className="block">The siren blares at full volume for {emDur}s from every open console — the whole compound hears it.</span>
+                            <span className="block">An AI-drafted announcement is prepared for the PA, and every staff member with a phone on file is alerted by SMS immediately (emergency overrides quiet-hours opt-outs).</span>
+                            <span className="block font-medium text-destructive">Only confirm if this is a real emergency or an announced drill.</span>
+                          </div>
+                        </AlertDialogDescription>
+                      </AlertDialogHeader>
+                      <AlertDialogFooter>
+                        <AlertDialogCancel>Cancel</AlertDialogCancel>
+                        <AlertDialogAction className="bg-destructive text-white hover:bg-destructive/90" onClick={declareEmergency}>
+                          <SirenIcon className="size-4 mr-1.5" /> Sound it now
+                        </AlertDialogAction>
+                      </AlertDialogFooter>
+                    </AlertDialogContent>
+                  </AlertDialog>
+                </div>
+                {emResult && (
+                  <div className="space-y-1.5 rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2.5 text-sm">
+                    <div className="font-semibold text-destructive flex items-center gap-1.5"><TriangleAlert className="size-3.5" /> {emResult.label} — escalated</div>
+                    <div className="text-xs leading-relaxed text-muted-foreground">&ldquo;{emResult.message}&rdquo;</div>
+                    <div className="text-xs font-medium">
+                      {emResult.smsSent} staff SMS alert{emResult.smsSent === 1 ? "" : "s"} dispatched{emResult.smsTotal > 0 ? ` (of ${emResult.smsTotal} on file)` : ""} · announcement ready on the PA panel · live alert in the notification bell
+                    </div>
+                  </div>
+                )}
+                <div className="flex flex-wrap items-center gap-2 pt-1 border-t">
+                  <span className="text-xs text-muted-foreground">Quick, no-escalation rings:</span>
+                  <Button variant="outline" size="sm" disabled={!!playing || emBusy}
                     onClick={() => ring("SIREN", 30, "MANUAL", "Emergency siren", 100)}>
-                    <SirenIcon className="size-5 mr-2" /> Sound the siren (30s)
+                    <SirenIcon className="size-3.5 mr-1" /> Siren (30s)
                   </Button>
-                  <Button variant="outline" size="lg" className="h-12" disabled={!!playing}
+                  <Button variant="outline" size="sm" disabled={!!playing || emBusy}
                     onClick={() => ring("KLAXON", 15, "MANUAL", "Attention klaxon", 100)}>
                     Klaxon (15s)
                   </Button>
@@ -690,9 +911,43 @@ export function Siren() {
               <FormField label="Announcement to speak">
                 <Textarea rows={3} value={paText} onChange={(e) => setPaText(e.target.value)} placeholder="Write it yourself, or let the AI draft it above." maxLength={600} />
               </FormField>
+              {/* wave 62: compound-wide comprehension — say it in the languages
+                  the school community speaks, translated by the AI */}
+              <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-secondary/30 p-2.5">
+                <Languages className="size-4 text-primary shrink-0" />
+                <span className="text-xs font-medium">Say it in the language the compound understands:</span>
+                <Select value={paLang} onValueChange={setPaLang}>
+                  <SelectTrigger className="w-40 h-8"><SelectValue /></SelectTrigger>
+                  <SelectContent>{PA_LANGS.map((l) => <SelectItem key={l.value} value={l.value}>{l.label}</SelectItem>)}</SelectContent>
+                </Select>
+                <Button size="sm" variant="outline" onClick={translatePa} disabled={paTransBusy || !paText.trim()}>
+                  {paTransBusy ? <><Loader2 className="size-3.5 mr-1 animate-spin" /> Translating…</> : <><Sparkles className="size-3.5 mr-1" /> Translate</>}
+                </Button>
+                <span className="text-[11px] text-muted-foreground">replaces the text above — re-draft to start over</span>
+              </div>
+              {/* wave 63: AI voice — server-generated audio, identical on every device */}
+              <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-secondary/30 p-2.5">
+                <AudioLines className="size-4 text-primary shrink-0" />
+                <span className="text-xs font-medium">AI voice:</span>
+                <Select value={vsVoice} onValueChange={setVsVoice}>
+                  <SelectTrigger className="w-52 h-8" aria-label="AI voice persona"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    {AI_VOICES.map((v) => <SelectItem key={v.value} value={v.value}>{v.label}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+                <Select value={String(vsSpeed)} onValueChange={(v) => setVsSpeed(Number(v))}>
+                  <SelectTrigger className="w-20 h-8" aria-label="AI voice speed"><SelectValue /></SelectTrigger>
+                  <SelectContent>{VS_SPEEDS.map((s) => <SelectItem key={s} value={String(s)}>×{s}</SelectItem>)}</SelectContent>
+                </Select>
+                <span className="text-[11px] text-muted-foreground">reads English best · generated audio plays on every device</span>
+              </div>
               <div className="flex flex-wrap items-center gap-2">
                 <Button onClick={speakNow} disabled={speaking}><Megaphone className="size-4 mr-1" /> Speak over the PA</Button>
+                <Button variant="outline" onClick={speakWithAiVoice} disabled={vsBusy || !paText.trim()}>
+                  {vsBusy ? <><Loader2 className="size-4 mr-1 animate-spin" /> Generating voice…</> : <><AudioLines className="size-4 mr-1" /> Speak with AI voice</>}
+                </Button>
                 {speaking && <Button variant="destructive" onClick={stopSpeaking}><Square className="size-4 mr-1" /> Stop speaking</Button>}
+                <span className="text-[11px] text-muted-foreground">browser voice = this device only · AI voice = real audio saved to My tones, schedulable</span>
               </div>
             </CardContent>
           </Card>
@@ -1037,8 +1292,64 @@ export function Siren() {
           </Card>
         </TabsContent>
 
-        {/* ── MY TONES (uploaded songs / sounds) ── */}
+        {/* ── MY TONES (uploaded songs / sounds + AI Voice Studio) ── */}
         <TabsContent value="tones" className="space-y-4 mt-4">
+          {/* wave 63: AI Voice Studio — type it, pick a persona, get a real audio tone */}
+          <Card className="border-primary/30 bg-gradient-to-br from-primary/5 via-transparent to-transparent">
+            <CardContent className="p-4 sm:p-6 space-y-4">
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="font-semibold flex items-center gap-2"><Mic className="size-4 text-primary" /> AI Voice Studio</div>
+                <Badge variant="outline" className="gap-1 text-primary border-primary/40"><Sparkles className="size-2.5" /> NEW</Badge>
+                <span className="text-xs text-muted-foreground ml-auto">turns typed announcements into real audio — plays on every device, schedulable like any tone</span>
+              </div>
+              <div className="grid gap-4 lg:grid-cols-3">
+                <div className="lg:col-span-2 space-y-3">
+                  <Textarea
+                    rows={3}
+                    value={vsText}
+                    onChange={(e) => setVsText(e.target.value)}
+                    maxLength={900}
+                    placeholder="e.g. Good morning teachers and learners. School closes at 12 noon today because of the PTA meeting. Please go straight home. Thank you."
+                  />
+                  <div className="flex flex-wrap items-center gap-3">
+                    <Select value={vsVoice} onValueChange={setVsVoice}>
+                      <SelectTrigger className="w-56 h-9" aria-label="Voice persona"><SelectValue /></SelectTrigger>
+                      <SelectContent>{AI_VOICES.map((v) => <SelectItem key={v.value} value={v.value}>{v.label}</SelectItem>)}</SelectContent>
+                    </Select>
+                    <div className="flex items-center gap-2">
+                      <Label className="text-xs text-muted-foreground">Speed</Label>
+                      <Select value={String(vsSpeed)} onValueChange={(v) => setVsSpeed(Number(v))}>
+                        <SelectTrigger className="w-20 h-9" aria-label="Speed"><SelectValue /></SelectTrigger>
+                        <SelectContent>{VS_SPEEDS.map((s) => <SelectItem key={s} value={String(s)}>×{s}</SelectItem>)}</SelectContent>
+                      </Select>
+                    </div>
+                    <Button onClick={generateVoicePreview} disabled={vsBusy || !vsText.trim()} className="ml-auto">
+                      {vsBusy ? <><Loader2 className="size-4 mr-1 animate-spin" /> Generating…</> : <><AudioLines className="size-4 mr-1" /> Generate voice tone</>}
+                    </Button>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {[
+                      "Good morning teachers and learners. Assembly begins in five minutes. Please move to the assembly ground now.",
+                      "Attention please: the J-H-S 3 extra classes begin at 3 o'clock this afternoon. Report to your classroom.",
+                      "School closes at 12 noon today because of the P-T-A meeting. Please go straight home and travel safely.",
+                    ].map((ex, i) => (
+                      <button key={i} type="button" onClick={() => setVsText(ex)}
+                        className="rounded-full border bg-background px-3 py-1 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground">
+                        {["Assembly call", "Extra classes", "Early closing"][i]}
+                      </button>
+                    ))}
+                    <span className="text-[11px] text-muted-foreground self-center">{vsText.length}/900 characters · AI voices read English best</span>
+                  </div>
+                </div>
+                <div className="rounded-lg border bg-background/60 p-4 text-xs leading-relaxed text-muted-foreground space-y-2">
+                  <div className="font-semibold text-foreground flex items-center gap-1.5"><Sparkles className="size-3.5 text-primary" /> Why it beats a bell box</div>
+                  <p>Every generated voice is a <b className="text-foreground">first-class tone</b>: it rings from the console, loops on the timetable (morning assembly call every day at 7:25), and sounds identical from the front desk, staff room and office.</p>
+                  <p>Combine with <b className="text-foreground">PA translations</b> on the Live console to voice the same notice in Twi, Ewe, Ga, Hausa, Dagbani or Pidgin.</p>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+
           <div className="grid gap-4 lg:grid-cols-3">
             <Card className="lg:col-span-1">
               <CardContent className="p-6 space-y-4">
@@ -1147,6 +1458,28 @@ export function Siren() {
 
         {/* ── HISTORY ── */}
         <TabsContent value="history" className="space-y-4 mt-4">
+          {/* wave 63: activity at a glance — rings per day, last 14 days */}
+          <Card>
+            <CardContent className="p-4 sm:p-6 space-y-3">
+              <div className="font-semibold flex items-center gap-2"><BarChart3 className="size-4 text-primary" /> Activity — last 14 days</div>
+              <div className="h-36" role="img" aria-label="Bar chart of siren firings per day over the last 14 days">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={activity14} margin={{ top: 4, right: 8, bottom: 0, left: 0 }}>
+                    <XAxis dataKey="label" tick={{ fontSize: 10 }} stroke="hsl(var(--muted-foreground))" tickLine={false} axisLine={false} interval={2} />
+                    <YAxis allowDecimals={false} tick={{ fontSize: 10 }} width={26} stroke="hsl(var(--muted-foreground))" tickLine={false} axisLine={false} />
+                    <Tooltip
+                      formatter={(v) => [`${v} firing${Number(v) === 1 ? "" : "s"}`, ""]}
+                      labelFormatter={(l) => `Day ${l}`}
+                      contentStyle={{ fontSize: 12, borderRadius: 8 }}
+                    />
+                    <Bar dataKey="rings" name="firings" radius={[4, 4, 0, 0]} fill="hsl(var(--primary))" />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+              <p className="text-xs text-muted-foreground">Rings, announcements, tests and emergencies per day. Empty days mean no console was open.</p>
+            </CardContent>
+          </Card>
+
           {/* AI reliability report */}
           <Card className="border-primary/30 bg-gradient-to-br from-primary/5 via-transparent to-transparent">
             <CardContent className="p-4 sm:p-6 space-y-4">
@@ -1213,6 +1546,7 @@ export function Siren() {
                 <SelectItem value="SCHEDULED">Timetable rings</SelectItem>
                 <SelectItem value="MANUAL">Manual rings</SelectItem>
                 <SelectItem value="ANNOUNCEMENT">PA announcements</SelectItem>
+                <SelectItem value="EMERGENCY">Emergencies</SelectItem>
                 <SelectItem value="TEST">Sound tests</SelectItem>
               </SelectContent>
             </Select>
@@ -1254,6 +1588,7 @@ export function Siren() {
                               e.kind === "MANUAL" && "border-amber-300 text-amber-700",
                               e.kind === "TEST" && "border-slate-300 text-slate-600",
                               e.kind === "ANNOUNCEMENT" && "border-purple-300 text-purple-700 dark:border-purple-800 dark:text-purple-300",
+                              e.kind === "EMERGENCY" && "border-destructive bg-destructive/10 text-destructive font-semibold",
                             )}>
                               {KIND_LABEL[e.kind] ?? e.kind}
                             </Badge>

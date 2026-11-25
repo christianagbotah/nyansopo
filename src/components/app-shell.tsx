@@ -64,6 +64,7 @@ const Payroll = dynamic(() => import("@/components/modules/payroll").then((m: an
 const Inventory = dynamic(() => import("@/components/modules/inventory").then((m: any) => m.Inventory), { loading: () => <ModuleSkeleton /> });
 const Finance = dynamic(() => import("@/components/modules/finance").then((m: any) => m.Finance), { loading: () => <ModuleSkeleton /> });
 const LibraryPortal = dynamic(() => import("@/components/modules/library-portal").then((m: any) => m.LibraryPortal), { loading: () => <ModuleSkeleton /> });
+const ShopPortal = dynamic(() => import("@/components/modules/shop-portal").then((m: any) => m.ShopPortal), { loading: () => <ModuleSkeleton /> });
 const OnlineExams = dynamic(() => import("@/components/modules/online-exams").then((m: any) => m.OnlineExams), { loading: () => <ModuleSkeleton /> });
 const RbacConsole = dynamic(() => import("@/components/modules/rbac-console").then((m: any) => m.RbacConsole), { loading: () => <ModuleSkeleton /> });
 const CashierConsole = dynamic(() => import("@/components/modules/cashier-console").then((m: any) => m.CashierConsole), { loading: () => <ModuleSkeleton /> });
@@ -74,8 +75,10 @@ const StudentPortal = dynamic(() => import("@/components/modules/student-portal"
 const Boarding = dynamic(() => import("@/components/modules/boarding").then((m: any) => m.Boarding), { loading: () => <ModuleSkeleton /> });
 const Discipline = dynamic(() => import("@/components/modules/discipline").then((m: any) => m.Discipline), { loading: () => <ModuleSkeleton /> });
 const Health = dynamic(() => import("@/components/modules/health").then((m: any) => m.Health), { loading: () => <ModuleSkeleton /> });
+const Counsel = dynamic(() => import("@/components/modules/counsel").then((m: any) => m.Counsel), { loading: () => <ModuleSkeleton /> });
 const Clubs = dynamic(() => import("@/components/modules/clubs").then((m: any) => m.Clubs), { loading: () => <ModuleSkeleton /> });
 const StaffDaily = dynamic(() => import("@/components/modules/staff-daily").then((m: any) => m.StaffDaily), { loading: () => <ModuleSkeleton /> });
+const TimetableIntel = dynamic(() => import("@/components/modules/timetable-intel").then((m: any) => m.TimetableIntel), { loading: () => <ModuleSkeleton /> });
 const FrontOffice = dynamic(() => import("@/components/modules/front-office").then((m: any) => m.FrontOffice), { loading: () => <ModuleSkeleton /> });
 const Certificates = dynamic(() => import("@/components/modules/certificates").then((m: any) => m.Certificates), { loading: () => <ModuleSkeleton /> });
 const AuditTrail = dynamic(() => import("@/components/modules/audit").then((m: any) => m.AuditTrail), { loading: () => <ModuleSkeleton /> });
@@ -83,21 +86,24 @@ const SyncCenter = dynamic(() => import("@/components/modules/sync-center").then
 const Website = dynamic(() => import("@/components/modules/website").then((m: any) => m.Website), { loading: () => <ModuleSkeleton /> });
 const Siren = dynamic(() => import("@/components/modules/siren").then((m: any) => m.Siren), { loading: () => <ModuleSkeleton /> });
 const SirenTicker = dynamic(() => import("@/components/modules/siren").then((m: any) => m.SirenTicker), { ssr: false });
+const AiCopilot = dynamic(() => import("@/components/owner-assistant").then((m: any) => m.AiCopilot), { ssr: false });
 const Waec = dynamic(() => import("@/components/modules/waec").then((m: any) => m.Waec), { loading: () => <ModuleSkeleton /> });
 const StaffCpd = dynamic(() => import("@/components/modules/staff-cpd").then((m: any) => m.StaffCpd), { loading: () => <ModuleSkeleton /> });
 const Emis = dynamic(() => import("@/components/modules/emis").then((m: any) => m.Emis), { loading: () => <ModuleSkeleton /> });
 const Office = dynamic(() => import("@/components/modules/office").then((m: any) => m.Office), { loading: () => <ModuleSkeleton /> });
+const Homework = dynamic(() => import("@/components/modules/homework").then((m: any) => m.HomeworkModule), { loading: () => <ModuleSkeleton /> });
 import { applyThemeToDOM, type SchoolTheme } from "@/lib/theme";
 import { sortClassrooms } from "@/lib/classes";
 import {
   LayoutDashboard, Users, Banknote, CalendarCheck, ClipboardList, GraduationCap, ArrowLeftRight, Building2,
-  BrainCircuit, Settings as SettingsIcon, Landmark, Menu, CloudOff, Cloud, RefreshCcw, LogOut, Moon, Sun,
+  BrainCircuit, Settings as SettingsIcon, Landmark, Menu, CloudOff, Cloud, RefreshCcw, LogOut, Moon, Sun, Sparkles,
   Download, ChevronDown, ChevronRight, School, MessageSquareText, UtensilsCrossed, Bus, Smartphone, Calculator, Package, PieChart, LayoutList,
   BookOpen, ShieldCheck, Receipt, Route, UserRound, Home, Backpack, Laptop, BedDouble, NotebookPen, Search, LayoutGrid, SmartphoneNfc,
   QrCode, UserPlus, Printer, Wallet, BarChart3, CalendarDays, HandCoins, FileWarning, ListChecks, ScanLine, ClipboardPen, Percent,
   PanelLeftClose, PanelLeftOpen, Palette, SlidersHorizontal, Archive, FileText, BookMarked, Target, PiggyBank, Award, IdCard,
   MessagesSquare, Landmark as LedgerIcon, DatabaseBackup, Gavel, HeartPulse, Stethoscope, Ruler, Trophy, Footprints,
   DoorOpen, CalendarClock, FileBadge, History, Truck, AlarmClock, Globe, BadgeCheck, ClipboardCheck,
+  BookPlus, HandHeart, Store,
 } from "lucide-react";
 
 type NavLeaf = { id: string; label: string; icon?: any; target?: NavTarget };
@@ -123,15 +129,19 @@ const SCHOOL_NAV: NavItem[] = [
   { id: "boarding", label: "Boarding Houses", icon: BedDouble, section: "Facilities" },
   { id: "payroll", label: "HR & Payroll", icon: Calculator, section: "Finance" },
   { id: "inventory", label: "Inventory & Stores", icon: Package, section: "Finance" },
+  { id: "shop", label: "School Shop", icon: Store, section: "Finance" },
   { id: "finance", label: "Finance & Analytics", icon: PieChart, section: "Finance" },
   { id: "accounts", label: "Accounts & Ledger", icon: LedgerIcon, section: "Finance" },
   { id: "budget", label: "Budgets & Fiscal Years", icon: PiggyBank, section: "Finance" },
   { id: "attendance", label: "Attendance", icon: CalendarCheck, section: "Academic" },
   { id: "discipline", label: "Discipline & Conduct", icon: Gavel, section: "Academic" },
   { id: "health", label: "Health & Sick Bay", icon: HeartPulse, section: "Academic" },
+  { id: "counsel", label: "Guidance & Counselling", icon: HandHeart, section: "Academic" },
   { id: "clubs", label: "Clubs & Societies", icon: Trophy, section: "Academic" },
   { id: "classes", label: "Classes & Timetable", icon: LayoutList, section: "Academic" },
+  { id: "timetable", label: "Timetable Intelligence", icon: CalendarClock, section: "Academic" },
   { id: "gradebook", label: "Gradebook", icon: ClipboardList, section: "Academic" },
+  { id: "homework", label: "Homework & Assignments", icon: BookPlus, section: "Academic" },
   { id: "results", label: "Results & Report Cards", icon: Award, section: "Academic" },
   { id: "certificates", label: "Certificates & Documents", icon: FileBadge, section: "Academic" },
   { id: "curriculum", label: "Curriculum & Notes", icon: NotebookPen, section: "Academic" },
@@ -483,6 +493,13 @@ export function AppShell() {
       { id: "cert-issue", label: "Issue a document", target: { tab: "issue" } },
       { id: "cert-formats", label: "Document formats", target: { tab: "formats" } },
     ];
+    /* wave 65 — Timetable Intelligence: teacher grids, clash detection,
+       the absent-teacher cover planner (slot-accurate + instant alerts) */
+    const timetableChildren: NavChild[] = [
+      { id: "timetable-teachers", label: "Teacher timetables", target: { tab: "teachers" } },
+      { id: "timetable-cover", label: "Cover planner", target: { tab: "cover" } },
+    ];
+
     /* CI3 settings sidebar: general / theme / sms / permissions / payment */
     const settingsChildren: NavChild[] = [
       { id: "set-system", label: "System settings", target: { tab: "system" } },
@@ -539,6 +556,7 @@ export function AppShell() {
     const sirenChildren: NavChild[] = [
       { id: "siren-live", label: "Live console", target: { tab: "live" } },
       { id: "siren-schedule", label: "Ring timetable", target: { tab: "schedule" } },
+      { id: "siren-tones", label: "Tones & AI voices", target: { tab: "tones" } },
       { id: "siren-history", label: "Firing history", target: { tab: "history" } },
     ];
 
@@ -577,6 +595,7 @@ export function AppShell() {
       const enriched: NavItem = { ...item };
       if (item.id === "students" && classGroups.length) enriched.children = studentChildren;
       if (item.id === "classes" && classGroups.length) enriched.children = classChildren;
+      if (item.id === "timetable") enriched.children = timetableChildren;
       if (item.id === "daily") enriched.children = dailyChildren;
       if (item.id === "fees") enriched.children = feesChildren;
       if (item.id === "cashier") enriched.children = cashierChildren;
@@ -722,6 +741,7 @@ export function AppShell() {
         title: "Academics & Exams",
         tiles: [
           { key: "m-grade", label: "Manage Marks", icon: ClipboardList, module: "gradebook", color: C.blue, when: open("gradebook") },
+          { key: "m-homework", label: "Homework", icon: BookPlus, module: "homework", color: C.teal, when: open("homework") },
           { key: "m-curr", label: "Lesson Notes", icon: NotebookPen, module: "curriculum", target: { tab: "notes" }, color: C.green, when: open("curriculum") },
           { key: "m-reports", label: "Reports & Marksheets", icon: GraduationCap, module: "reports", color: C.purple, when: open("reports") },
           { key: "m-discipline", label: "Discipline", icon: Gavel, module: "discipline", color: C.red, when: open("discipline") },
@@ -927,6 +947,11 @@ export function AppShell() {
               </Button>
             )}
 
+            {/* wave 63 — Ask Nyansapo copilot (summons the floating panel) */}
+            <Button size="sm" variant="ghost" className="size-8 p-0" title="Ask Nyansapo — AI copilot" onClick={() => setAiOpen(true)}>
+              <Sparkles className="size-4.5 text-primary" />
+            </Button>
+
             {/* theme */}
             <Button size="sm" variant="ghost" className="size-8 p-0" onClick={toggleTheme} title="Toggle theme">
               {theme === "light" ? <Moon className="size-4.5" /> : <Sun className="size-4.5" />}
@@ -1039,6 +1064,7 @@ export function AppShell() {
              module === "attendance" && show("attendance") ? <Attendance /> :
              module === "discipline" && show("discipline") ? <Discipline /> :
              module === "health" && show("health") ? <Health /> :
+             module === "counsel" && show("counsel") ? <Counsel /> :
              module === "clubs" && show("clubs") ? <Clubs /> :
              module === "staffduty" && show("staffduty") ? <StaffDaily /> :
              module === "frontoffice" && show("frontoffice") ? <FrontOffice /> :
@@ -1049,7 +1075,9 @@ export function AppShell() {
              module === "siren" && show("siren") ? <Siren /> :
              module === "office" && show("office") ? <Office /> :
              module === "classes" && show("classes") ? <Classes /> :
+             module === "timetable" && show("timetable") ? <TimetableIntel /> :
              module === "gradebook" && show("gradebook") ? <Gradebook /> :
+             module === "homework" && show("homework") ? <Homework /> :
              module === "results" && show("results") ? <Results /> :
              module === "curriculum" && show("curriculum") ? <Curriculum /> :
              module === "reports" && show("reports") ? <Reports /> :
@@ -1058,6 +1086,7 @@ export function AppShell() {
              module === "staffcpd" && show("staffcpd") ? <StaffCpd /> :
              module === "emis" && show("emis") ? <Emis /> :
              module === "library" && show("library") ? <LibraryPortal /> :
+             module === "shop" && show("shop") ? <ShopPortal /> :
              module === "boarding" && show("boarding") ? <Boarding /> :
              module === "rbac" && show("rbac") ? <RbacConsole /> :
              module === "cashier" && show("cashier") ? <CashierConsole /> :
@@ -1097,6 +1126,10 @@ export function AppShell() {
       {/* wave 55 — the machine is the school bell: fire timetabled siren rings
           from any page while a siren-enabled user is signed in */}
       <SirenTicker schoolId={canAny(session?.permissions, ["siren.manage"]) ? currentSchoolId : null} />
+
+      {/* wave 63 — Ask Nyansapo: the school-wide AI copilot on every page
+          (open state lives in the store so any surface can summon it) */}
+      <AiCopilot />
 
       {/* Metro Start screen (iEduPro metro_menu parity) — colorful tile grid of
           every module the session may open, with live search. Conditionally

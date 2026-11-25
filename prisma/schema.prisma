@@ -58,6 +58,7 @@ model User {
   receivedThreads   MessageThread[]  @relation("MsgRecipient")
   studentId         String? // link to Student record — student portal (own record only)
   linkedStudentIds  String? // JSON array of student ids — parent portal (own children only)
+  shopOrders        ShopOrder[]      @relation("ShopOrderParent") // wave 77 — school-shop orders this account placed
   createdAt         DateTime         @default(now())
 }
 
@@ -181,6 +182,8 @@ model School {
   opsSettings          OpsSetting[]
   studentWallets       StudentWallet[]
   walletTxns           WalletTxn[]
+  shopItems            ShopItem[]
+  shopOrders           ShopOrder[]
   libraryBooks         LibraryBook[]
   libraryLoans         LibraryLoan[]
   bookRequests         BookRequest[]
@@ -225,6 +228,7 @@ model School {
   dutyAssignments      DutyAssignment[]
   staffMovements       StaffMovement[]
   substitutionLogs     SubstitutionLog[]
+  examTimetableEntries ExamTimetableEntry[]
   frontOfficeVisitors  Visitor[]
   appointments         Appointment[]
   phoneCalls           PhoneCall[]
@@ -256,6 +260,10 @@ model School {
   cpdSetting            CpdSetting?
   cpdActivities         CpdActivity[]
   emisReturns           EmisReturn[]
+  homeworkItems         Homework[]
+  seatingPlans          ExamSeatingPlan[]
+  paymentPlans          PaymentPlan[]
+  counselCases          CounselCase[]
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -338,6 +346,7 @@ model Term {
   startsAt           DateTime
   endsAt             DateTime
   isCurrent          Boolean             @default(false)
+  closedAt           DateTime? // wave 76 — stamped by the term-closing wizard when the head closes the term
   feeStructures      FeeStructure[]
   invoices           Invoice[]
   assessments        Assessment[]
@@ -349,6 +358,7 @@ model Term {
   resultApprovals    ResultApproval[]
   termResults        TermResult[]
   schoolEvents       SchoolEvent[]
+  homeworkItems      Homework[]
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -379,6 +389,8 @@ model Classroom {
   resultApprovals     ResultApproval[]
   sections            Section[]
   termResults         TermResult[]
+  homeworkItems       Homework[]
+  examTimetableEntries ExamTimetableEntry[]
 }
 
 // Section (stream) within a classroom — iEduPro parity: a class like
@@ -417,6 +429,7 @@ model Subject {
   studyMaterials      StudyMaterial[]
   syllabusTopics      SyllabusTopic[]
   termResults         TermResult[]
+  homeworkItems       Homework[]
 }
 
 model Staff {
@@ -478,6 +491,11 @@ model Staff {
   coversReceived SubstitutionLog[] @relation("AbsentStaff")
   cpdActivities  CpdActivity[]
   visitorsToSee  Visitor[]      @relation("VisitorSeesStaff")
+  homeworkPosted Homework[]
+  counselAssigned CounselCase[] @relation("CounselAssigned")
+  counselOpened   CounselCase[] @relation("CounselOpened")
+  appointmentsToHost Appointment[] @relation("AppointmentSeesStaff")
+  appointmentsBooked Appointment[] @relation("AppointmentBookedBy")
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -552,6 +570,7 @@ model Student {
   stockIssues            StockMovement[]
   posPayments            Payment[]
   paymentRequests        PaymentRequest[]
+  shopOrders             ShopOrder[]
   credits                StudentCredit[]
   crecheRatings          CrecheRating[]
   disciplineCases        DisciplineCase[]
@@ -560,6 +579,8 @@ model Student {
   healthScreeningRecords HealthScreeningRecord[]
   clubMemberships        ClubMembership[]
   waecCandidacies        WaecCandidacy[]
+  homeworkSubmissions    HomeworkSubmission[]
+  counselCases           CounselCase[]
 }
 
 model Enrollment {
@@ -602,6 +623,7 @@ model TimetableSlot {
   endMinute   Int
   notes       String?
   createdAt   DateTime  @default(now())
+  substitutions SubstitutionLog[]
 
   @@index([schoolId, classroomId, dayOfWeek, startMinute])
 }
@@ -677,6 +699,7 @@ model Invoice {
   createdAt      DateTime         @default(now())
   payments       Payment[]
   momoRequests   PaymentRequest[]
+  paymentPlans   PaymentPlan[]
 }
 
 model InvoiceItem {
@@ -729,9 +752,11 @@ model PaymentRequest {
   school           School         @relation(fields: [schoolId], references: [id])
   studentId        String?
   student          Student?       @relation(fields: [studentId], references: [id])
-  purpose          String // INVOICE | DAILY_ITEMS | ITEM_BALANCE | WALLET
+  purpose          String // INVOICE | DAILY_ITEMS | ITEM_BALANCE | WALLET | SHOP_ORDER
   invoiceId        String? // INVOICE — the termly fee invoice being settled
   invoice          Invoice?       @relation(fields: [invoiceId], references: [id])
+  shopOrderId      String? // SHOP_ORDER — the shop order this request settles
+  shopOrder        ShopOrder?     @relation(fields: [shopOrderId], references: [id])
   items            Json? // DAILY_ITEMS / ITEM_BALANCE — [{serviceId, amountCents}]
   walletKind       String? // WALLET — PREPAID | TRANSPORT | ITEM (with items[0])
   amountCents      Int
@@ -1659,6 +1684,7 @@ model SmsSetting {
   autoPaymentReceipts  Boolean @default(true)
   autoLessonNoteAlerts Boolean @default(true) // teacher SMS when a GES note is returned / endorsed
   autoVisitorAlerts    Boolean @default(true) // front-desk → staff visitor-arrival alerts (SMS + email + in-app)
+  autoApptAlerts       Boolean @default(true) // wave 72 — appointment requests, staff responses & T-2-min reminders
   // ── per-event toggles (iEduPro parity — granular control over each trigger) ──
   evtInvoicePaid       Boolean @default(true) // billed invoice settled in full
   evtDailyFeesPaid     Boolean @default(true) // daily-fee payment made (lunch/bus etc.)
@@ -1668,6 +1694,7 @@ model SmsSetting {
   evtResultsPublished  Boolean @default(true) // end-of-term results released
   evtPaymentReceipt    Boolean @default(true) // receipt confirmation for any fee payment
   evtOverpaymentCredit Boolean @default(true) // overpayment banked as prepaid credit
+  evtShopOrders        Boolean @default(true) // wave 77 — shop order paid / ready / delivered alerts
 }
 
 model SmsTemplate {
@@ -2196,18 +2223,23 @@ model LibraryBook {
 }
 
 model LibraryLoan {
-  id            String      @id @default(cuid())
-  bookId        String
-  book          LibraryBook @relation(fields: [bookId], references: [id])
-  studentId     String
-  student       Student     @relation(fields: [studentId], references: [id])
-  schoolId      String
-  school        School      @relation(fields: [schoolId], references: [id])
-  issuedAt      DateTime    @default(now())
-  dueAt         DateTime
-  returnedAt    DateTime?
-  issuedByName  String?
-  conditionNote String? // condition on issue / return
+  id              String      @id @default(cuid())
+  bookId          String
+  book            LibraryBook @relation(fields: [bookId], references: [id])
+  studentId       String
+  student         Student     @relation(fields: [studentId], references: [id])
+  schoolId        String
+  school          School      @relation(fields: [schoolId], references: [id])
+  issuedAt        DateTime    @default(now())
+  dueAt           DateTime
+  returnedAt      DateTime?
+  issuedByName    String?
+  conditionNote   String? // condition on issue / return
+  // ── wave 74: overdue chase & fines ──
+  fineCents       Int         @default(0) // recorded when returned late (daysOverdue − grace × rate, capped); 0 = none
+  finePostedAt    DateTime?   // when the fine rode onto the receipt/invoice engine (invoiceItem appended)
+  overdueSmsAt    DateTime?   // last guardian reminder sent for THIS loan
+  overdueSmsCount Int         @default(0)
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -2971,23 +3003,29 @@ model StaffMovement {
 }
 
 model SubstitutionLog {
-  id                String   @id @default(cuid())
+  id                String        @id @default(cuid())
   schoolId          String
-  school            School   @relation(fields: [schoolId], references: [id])
+  school            School        @relation(fields: [schoolId], references: [id])
   absentStaffId     String
-  absentStaff       Staff    @relation("AbsentStaff", fields: [absentStaffId], references: [id])
+  absentStaff       Staff         @relation("AbsentStaff", fields: [absentStaffId], references: [id])
   substituteStaffId String
-  substituteStaff   Staff    @relation("SubstituteStaff", fields: [substituteStaffId], references: [id])
-  date              DateTime @db.Date
+  substituteStaff   Staff         @relation("SubstituteStaff", fields: [substituteStaffId], references: [id])
+  date              DateTime      @db.Date
+  // wave 65 — Timetable Intelligence: when the cover comes from the planner
+  // it rides the exact timetable slot (period-accurate suggestions, busy
+  // checks, printable day sheets). Manual staffduty entries keep slotId null.
+  slotId            String?
+  slot              TimetableSlot? @relation(fields: [slotId], references: [id])
   classRef          String? // "JHS 3 B9" / timetable slot label
   periods           String? // "1-3" or "Maths, English"
   note              String?
   recordedByName    String?
-  createdAt         DateTime @default(now())
+  createdAt         DateTime      @default(now())
 
   @@index([schoolId, date])
   @@index([absentStaffId])
   @@index([substituteStaffId])
+  @@index([slotId])
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -3037,20 +3075,47 @@ model Appointment {
   title         String
   withName      String
   withRole      String   @default("PARENT") // PARENT | STAFF | VENDOR | GOVT | OTHER
-  personToSee   String? // staff member the meeting is with
+  // wave 72 — the front-desk booking flow: the visitor is reachable & the
+  // staff member is a first-class link (odd-hours rule + alerts + response)
+  visitorPhone  String? // desk can call the visitor back about changes
+  visitorOrg    String?
+  personToSee   String? // staff member the meeting is with (display copy)
+  staffId       String? // the linked staff record being visited
+  staff         Staff?   @relation("AppointmentSeesStaff", fields: [staffId], references: [id])
+  // APT-YYYY-NNNN reference + the one-time token behind the staff member's
+  // accept / decline / reschedule link (public /appoint/{code}?t=…)
+  code          String?  @unique
+  decisionToken String?
   scheduledAt   DateTime
   durationMin   Int?
   location      String? // Head's office · Meeting room · Gate
   purpose       String?
-  status        String   @default("SCHEDULED") // SCHEDULED | CONFIRMED | COMPLETED | CANCELLED | NO_SHOW
+  // SCHEDULED (awaiting staff response) → CONFIRMED (accepted) · DECLINED
+  // (rejected) · RESCHEDULED (staff proposed a new time) → COMPLETED ·
+  // CANCELLED · NO_SHOW
+  status        String   @default("SCHEDULED")
   outcome       String?
   notes         String?
+  // response trail (wave 72 — who answered the request, when & how)
+  respondedAt       DateTime?
+  respondedByName   String?
+  respondedByUserId String?
+  responseNote      String? // decline reason / reschedule note
+  rescheduledFrom   DateTime? // the original slot when the time was moved
+  reminderSentAt    DateTime? // T-2-min SMS reminder to the staff (dedupe)
+  alertedSms     Boolean  @default(false) // request SMS delivered to the staff member
+  alertedEmail   Boolean  @default(false)
+  alertedInApp   Boolean  @default(false) // bell item live for the staff member
+  relayedAt      DateTime? // desk acknowledged the decision & told the visitor
   createdByName String?
+  createdByStaffId String? // the desk officer who booked (gets decision SMS)
+  createdByStaff   Staff?  @relation("AppointmentBookedBy", fields: [createdByStaffId], references: [id])
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
   @@index([schoolId, scheduledAt])
   @@index([schoolId, status])
+  @@index([schoolId, staffId, status])
 }
 
 model PhoneCall {
@@ -3478,4 +3543,285 @@ model OfficeFile {
   updatedAt     DateTime @updatedAt
 
   @@index([schoolId, kind, updatedAt])
+}
+
+// ─────────────────────────────────────────────────────────────
+// HOMEWORK & ASSIGNMENTS (wave 65 — the daily teacher workflow)
+// A teacher posts an assignment to a class with a due date; every ACTIVE
+// learner in the class gets a PENDING submission row (the teacher's marking
+// checklist). Parents receive an SMS the moment it is posted (opt-out per
+// post), learners see it in their portal and can self-submit with a note,
+// the teacher marks handed-in / scores / feedback, and can push the scores
+// into the Gradebook as a HOMEWORK assessment with one tap.
+model Homework {
+  id            String    @id @default(cuid())
+  schoolId      String
+  school        School    @relation(fields: [schoolId], references: [id])
+  classroomId   String
+  classroom     Classroom @relation(fields: [classroomId], references: [id])
+  subjectId     String?
+  subject       Subject?  @relation(fields: [subjectId], references: [id])
+  subjectName   String // free-text fallback when the subject is not in the catalog
+  staffId       String?
+  staff         Staff?    @relation(fields: [staffId], references: [id])
+  termId        String?
+  term          Term?     @relation(fields: [termId], references: [id])
+  title         String
+  instructions  String
+  dueDate       DateTime
+  maxScore      Int       @default(10)
+  status        String    @default("OPEN") // OPEN | CLOSED
+  notifyParents Boolean   @default(true)
+  createdByName String
+  submissions   HomeworkSubmission[]
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@index([schoolId, classroomId, dueDate])
+}
+
+model HomeworkSubmission {
+  id           String    @id @default(cuid())
+  homeworkId   String
+  homework     Homework  @relation(fields: [homeworkId], references: [id], onDelete: Cascade)
+  studentId    String
+  student      Student   @relation(fields: [studentId], references: [id])
+  status       String    @default("PENDING") // PENDING | SUBMITTED | LATE | GRADED | EXCUSED
+  note         String? // learner/parent submission note
+  submittedAt  DateTime?
+  score        Float?
+  feedback     String?
+  gradedAt     DateTime?
+  gradedByName String?
+  createdAt    DateTime  @default(now())
+
+  @@unique([homeworkId, studentId])
+  @@index([homeworkId])
+  @@index([studentId])
+}
+
+/* wave 67 — Exam Hall & Seating Planner: one row per printable seating chart.
+   entriesJson carries the seat grid: [{ seat, studentId, name, indexNo,
+   className }] in seat order (row-major). interleave=true rounds classes
+   seat-by-seat so neighbours always come from different classes — the
+   anti-copying pattern every Ghanaian exam hall runs on. */
+model ExamSeatingPlan {
+  id             String   @id @default(cuid())
+  schoolId       String
+  school         School   @relation(fields: [schoolId], references: [id])
+  title          String
+  examName       String?
+  rows           Int      @default(6)
+  cols           Int      @default(6)
+  interleave     Boolean  @default(true)
+  classroomNames String   @default("") // comma-separated source classes
+  entriesJson    String   @default("[]")
+  candidateCount Int      @default(0)
+  createdBy      String
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([schoolId, updatedAt])
+}
+
+/* wave 70 — Exam Timetable & Invigilation: the printed docket every Ghanaian
+   hall runs on — subject × date × start × duration × venue with named
+   invigilators. Clash-guarded at the API: a class, a venue or an invigilator
+   can never be scheduled into two overlapping papers on the same day. */
+model ExamTimetableEntry {
+  id             String    @id @default(cuid())
+  schoolId       String
+  school         School    @relation(fields: [schoolId], references: [id])
+  examName       String
+  classroomId    String
+  classroom      Classroom @relation(fields: [classroomId], references: [id])
+  subjectName    String
+  date           DateTime  @db.Date
+  startMinute    Int // minutes from midnight
+  durationMin    Int       @default(60)
+  venue          String?
+  invigilatorIds String    @default("") // comma-separated staff ids
+  createdBy      String
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([schoolId, examName, date])
+}
+
+/* wave 69 — Payment Plans (installments): the Ghanaian way of paying school
+   fees. One ACTIVE plan per invoice splits the remaining balance into dated
+   installments the bursar can track, remind (SMS) and settle against.
+   OVERDUE is derived (dueDate < today && status = OPEN), never stored. */
+model PaymentPlan {
+  id            String   @id @default(cuid())
+  schoolId      String
+  school        School   @relation(fields: [schoolId], references: [id])
+  invoiceId     String
+  invoice       Invoice  @relation(fields: [invoiceId], references: [id])
+  status        String   @default("ACTIVE") // ACTIVE | SETTLED | CANCELLED
+  createdByName String
+  note          String?
+  installments  PaymentPlanInstallment[]
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([schoolId, status])
+  @@index([invoiceId])
+}
+
+model PaymentPlanInstallment {
+  id            String      @id @default(cuid())
+  planId        String
+  plan          PaymentPlan @relation(fields: [planId], references: [id], onDelete: Cascade)
+  sequence      Int
+  label         String?
+  amountCents   Int
+  dueDate       DateTime
+  status        String      @default("OPEN") // OPEN | PAID
+  paidCents     Int         @default(0)
+  paidAt        DateTime?
+  receiptNo     String?
+  settledByName String?
+  createdAt     DateTime    @default(now())
+
+  @@index([planId, sequence])
+  @@index([dueDate])
+}
+
+/* wave 71 — Guidance & Counselling (G&C) unit: the confidential case file
+   every GES school must keep, separate from the discipline register.
+   A case is a concern about ONE learner; sessions log the counselling
+   conversations; follow-ups track promises made ("check on Kwame Friday").
+   CONFIDENTIAL cases are only visible to the assigned counsellor, the
+   opener and counsel.manage holders (head / G&C coordinator). ABUSE_REPORT
+   cases are always confidential and high-severity by construction. */
+model CounselCase {
+  id             String   @id @default(cuid())
+  schoolId       String
+  school         School   @relation(fields: [schoolId], references: [id])
+  studentId      String
+  student        Student  @relation(fields: [studentId], references: [id])
+  caseNo         String   // GC-2026-001 — derived per school per year
+  category       String   // ACADEMIC | BEHAVIOURAL | FAMILY | HEALTH | CAREER | PEER | ATTENDANCE | FINANCIAL | ABUSE_REPORT | OTHER
+  severity       String   @default("MEDIUM") // LOW | MEDIUM | HIGH | CRITICAL
+  status         String   @default("OPEN") // OPEN | IN_PROGRESS | MONITORING | RESOLVED | REFERRED
+  source         String   @default("TEACHER_REFERRAL") // TEACHER_REFERRAL | SELF | PARENT | DISCIPLINE | ATTENDANCE | HEALTH | ANON
+  title          String
+  summary        String?  @db.Text
+  confidential   Boolean  @default(true)
+  assignedToId   String?
+  assignedTo     Staff?   @relation("CounselAssigned", fields: [assignedToId], references: [id])
+  referredExternal String? // DOVVSU · Social Welfare · hospital · CHPS — named on REFERRED
+  openedByStaffId String?
+  openedBy        Staff?  @relation("CounselOpened", fields: [openedByStaffId], references: [id])
+  openedByName   String
+  closedAt       DateTime?
+  closedNote     String?
+  sessions       CounselSession[]
+  followUps      CounselFollowUp[]
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([schoolId, status])
+  @@index([schoolId, studentId])
+  @@index([assignedToId])
+}
+
+model CounselSession {
+  id          String      @id @default(cuid())
+  caseId      String
+  case        CounselCase @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  heldAt      DateTime
+  mode        String      @default("FACE_TO_FACE") // FACE_TO_FACE | GROUP | PHONE | HOME_VISIT
+  notes       String      @db.Text // raw counsellor notes (confidential)
+  aiSummary   String?     @db.Text // drafted professional summary (AI-assist)
+  outcome     String? // IMPROVED | NO_CHANGE | WORSE | ESCALATED
+  attendees   String? // who was present ("learner + mother")
+  loggedByName String
+  createdAt   DateTime    @default(now())
+
+  @@index([caseId, heldAt])
+}
+
+model CounselFollowUp {
+  id        String      @id @default(cuid())
+  caseId    String
+  case      CounselCase @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  dueAt     DateTime
+  note      String
+  doneAt    DateTime?
+  doneNote  String?
+  remindedAt DateTime? // last reminder SMS to the assigned counsellor
+  createdAt DateTime    @default(now())
+
+  @@index([caseId, dueAt])
+  @@index([dueAt])
+}
+
+// ─────────────────────────────────────────────────────────────
+// SCHOOL SHOP (wave 77) — parents order stationery / uniforms etc.
+// from the parent portal; pay ONLINE (MoMo / payment link via the
+// payments engine) or IN PERSON at the counter (cashier issues a
+// receipt); the shop attendant packs, delivers to the learner and
+// confirms — every transition alerts the guardian by SMS.
+// ─────────────────────────────────────────────────────────────
+model ShopItem {
+  id         String   @id @default(cuid())
+  schoolId   String
+  school     School   @relation(fields: [schoolId], references: [id])
+  name       String
+  category   String   @default("STATIONERY") // STATIONERY | UNIFORM | BOOKS | SUPPLIES | OTHER
+  priceCents Int
+  stock      Int? // null = not stock-tracked (tailoring, engraving…)
+  lowStockAt Int      @default(5)
+  active     Boolean  @default(true)
+  orderItems ShopOrderItem[]
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([schoolId, active])
+}
+
+model ShopOrder {
+  id              String          @id @default(cuid())
+  schoolId        String
+  school          School          @relation(fields: [schoolId], references: [id])
+  orderNo         String
+  parentId        String
+  parent          User            @relation("ShopOrderParent", fields: [parentId], references: [id])
+  parentName      String
+  studentId       String // the ward the items are delivered to
+  student         Student         @relation(fields: [studentId], references: [id])
+  items           ShopOrderItem[]
+  totalCents      Int
+  status          String          @default("PENDING_PAYMENT") // PENDING_PAYMENT | PAID | READY | DELIVERED | CANCELLED
+  paymentMethod   String? // ONLINE | COUNTER
+  paymentRequests PaymentRequest[]
+  paidAt          DateTime?
+  paidByName      String?
+  readyAt         DateTime?
+  readyByName     String?
+  deliveredAt     DateTime?
+  deliveredByName String?
+  deliveryNote    String? // e.g. "leave with the class teacher of B4 Gold"
+  cancelReason    String?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  @@unique([schoolId, orderNo])
+  @@index([schoolId, status])
+  @@index([parentId])
+}
+
+model ShopOrderItem {
+  id         String    @id @default(cuid())
+  orderId    String
+  order      ShopOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  itemId     String?
+  item       ShopItem? @relation(fields: [itemId], references: [id])
+  name       String // snapshotted at order time
+  priceCents Int
+  qty        Int
+
+  @@index([orderId])
 }

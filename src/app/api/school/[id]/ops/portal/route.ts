@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getUser } from "@/lib/session";
 import { attStats, leaveBalances } from "@/lib/staff-duty-core";
+import { createPaymentRequest, checkPaymentRequest, publicPayUrl, paymentsProvider } from "@/lib/payment-requests";
+import { nextOrderNo } from "@/lib/shop";
 
 // ── GET /api/school/[id]/ops/portal?view=parent|student|staff
 //    Self-service portal data — strictly scoped to the signed-in account:
@@ -37,6 +39,23 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     }
     const year = await db.academicYear.findFirst({ where: { schoolId, isCurrent: true }, include: { terms: true } });
     const term = year?.terms.find((t) => t.isCurrent) ?? null;
+
+    // wave 65 — homework for every linked child (the parent sees what was posted,
+    // when it is due, and whether the learner has submitted / been graded).
+    // Queried BEFORE the children loop — the loop maps these rows per learner.
+    const homeworkRows = await db.homeworkSubmission.findMany({
+      where: { studentId: { in: user.linkedStudentIds } },
+      include: { homework: { include: { classroom: { select: { name: true } } } } },
+      orderBy: { homework: { dueDate: "desc" } },
+      take: 60,
+    });
+    const mapHw = (r: (typeof homeworkRows)[number]) => ({
+      id: r.homework.id, title: r.homework.title, subject: r.homework.subjectName,
+      classroom: r.homework.classroom.name, instructions: r.homework.instructions,
+      dueDate: r.homework.dueDate, overdue: r.homework.dueDate < now, status: r.homework.status,
+      maxScore: r.homework.maxScore, postedBy: r.homework.createdByName,
+      myStatus: r.status, myNote: r.note, myScore: r.score, myFeedback: r.feedback,
+    });
 
     const children: any[] = [];
     for (const sid of user.linkedStudentIds) {
@@ -98,6 +117,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
         wallet: s.wallet ? { prepaid: s.wallet.prepaidCents, transport: s.wallet.transportCents } : null,
         library: (s.libraryLoans ?? []).map((l) => ({ book: l.book.title, dueAt: l.dueAt, overdue: l.dueAt < now })),
         bookRequests: (s.bookRequests ?? []).map(mapBookRequest),
+        homework: homeworkRows.filter((r) => r.studentId === s.id).map(mapHw),
       });
     }
 
@@ -120,6 +140,30 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
       include: { student: { select: { firstName: true, lastName: true } }, service: { select: { name: true } } },
       orderBy: { createdAt: "desc" }, take: 20,
     });
+    // wave 77 — school shop: the live catalog + this family's orders + recent
+    // online payment requests (fees / wallet / shop) with their statuses
+    const shopItems = await db.shopItem.findMany({
+      where: { schoolId, active: true },
+      orderBy: [{ category: "asc" }, { name: "asc" }],
+    });
+    const shopOrders = await db.shopOrder.findMany({
+      where: { parentId: user.id, schoolId },
+      include: {
+        items: true,
+        student: { select: { id: true, firstName: true, lastName: true } },
+        paymentRequests: { select: { id: true, clientReference: true, status: true, checkoutUrl: true }, orderBy: { createdAt: "desc" } },
+      },
+      orderBy: { createdAt: "desc" }, take: 40,
+    });
+    const paymentRequests = await db.paymentRequest.findMany({
+      where: { schoolId, studentId: { in: user.linkedStudentIds } },
+      orderBy: { createdAt: "desc" }, take: 15,
+      select: {
+        id: true, purpose: true, amountCents: true, status: true, method: true, channel: true,
+        clientReference: true, checkoutUrl: true, appliedNote: true, failureReason: true,
+        createdAt: true, completedAt: true, shopOrderId: true, invoiceId: true, walletKind: true,
+      },
+    });
     const school = await db.school.findUnique({ where: { id: schoolId }, select: { name: true, motto: true, phone: true, town: true, region: true } });
     return NextResponse.json({
       role: "PARENT", school, year: year?.name ?? null, term: term?.name ?? null, children, announcements, messages,
@@ -130,6 +174,26 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
         id: r.id, studentId: r.studentId, student: `${r.student.firstName} ${r.student.lastName}`,
         service: r.service.name, date: r.date, kind: r.kind, status: r.status,
         reason: r.reason, decidedByName: r.decidedByName, createdAt: r.createdAt,
+      })),
+      // wave 77 — shop & online payments
+      paymentsMode: paymentsProvider(),
+      shopItems: shopItems.map((i) => ({
+        id: i.id, name: i.name, category: i.category, price: i.priceCents, stock: i.stock,
+      })),
+      shopOrders: shopOrders.map((o) => ({
+        id: o.id, orderNo: o.orderNo, status: o.status, total: o.totalCents,
+        paymentMethod: o.paymentMethod, deliveryNote: o.deliveryNote, cancelReason: o.cancelReason,
+        createdAt: o.createdAt, paidAt: o.paidAt, deliveredAt: o.deliveredAt,
+        studentId: o.student.id, student: `${o.student.firstName} ${o.student.lastName}`,
+        items: o.items.map((i) => ({ name: i.name, price: i.priceCents, qty: i.qty })),
+        payRequest: o.paymentRequests?.[0] ?? null,
+      })),
+      paymentRequests: paymentRequests.map((r) => ({
+        id: r.id, purpose: r.purpose, amount: r.amountCents, status: r.status, method: r.method,
+        channel: r.channel, clientReference: r.clientReference, checkoutUrl: r.checkoutUrl,
+        appliedNote: r.appliedNote, failureReason: r.failureReason,
+        createdAt: r.createdAt, completedAt: r.completedAt,
+        shopOrderId: r.shopOrderId, invoiceId: r.invoiceId, walletKind: r.walletKind,
       })),
     });
   }
@@ -194,6 +258,20 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
         bookRequests: s.bookRequests.map(mapBookRequest),
         wallet: s.wallet ? { prepaid: s.wallet.prepaidCents, transport: s.wallet.transportCents } : null,
         feesBalance: balance,
+        homework: (
+          await db.homeworkSubmission.findMany({
+            where: { studentId: s.id },
+            include: { homework: { include: { classroom: { select: { name: true } } } } },
+            orderBy: { homework: { dueDate: "desc" } },
+            take: 40,
+          })
+        ).map((r) => ({
+          id: r.homework.id, title: r.homework.title, subject: r.homework.subjectName,
+          classroom: r.homework.classroom.name, instructions: r.homework.instructions,
+          dueDate: r.homework.dueDate, overdue: r.homework.dueDate < now, status: r.homework.status,
+          maxScore: r.homework.maxScore, postedBy: r.homework.createdByName,
+          myStatus: r.status, myNote: r.note, myScore: r.score, myFeedback: r.feedback,
+        })),
       },
       announcements,
       libraryCatalogue: await loadCatalogue(),
@@ -362,6 +440,48 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   }
   const body = await req.json().catch(() => ({}));
 
+  // ── wave 71 — confidential self-referral to the G&C unit: the learner (or a
+  //    parent on their behalf) asks for a private chat. Lands as a SELF-source
+  //    case on the counsellor's board — confidential by construction, visible
+  //    only to the assigned counsellor, the opener and counsel managers. ──
+  if (body.action === "counsel.self-refer") {
+    if (user.role !== "STUDENT" && user.role !== "PARENT") {
+      return NextResponse.json({ error: "Only learner and parent accounts can send counselling notes here" }, { status: 403 });
+    }
+    const allowedStudentIds = user.role === "STUDENT" && user.studentId ? [user.studentId] : user.role === "PARENT" ? user.linkedStudentIds : [];
+    const { studentId, topic, message } = body;
+    if (!studentId || !allowedStudentIds.includes(studentId)) {
+      return NextResponse.json({ error: "You can only send a note for yourself or your own child" }, { status: 403 });
+    }
+    const raw = typeof message === "string" ? message.trim() : "";
+    if (!raw) return NextResponse.json({ error: "Write a short note for the counsellor" }, { status: 400 });
+    const student = await db.student.findUnique({ where: { id: studentId }, select: { id: true, firstName: true, lastName: true, enrollments: { where: { status: "ACTIVE" }, take: 1, select: { classroom: { select: { schoolId: true } } } } } });
+    if (!student || !student.enrollments.length || student.enrollments[0].classroom.schoolId !== schoolId) {
+      return NextResponse.json({ error: "Learner not found at this school" }, { status: 404 });
+    }
+    const year = new Date().getFullYear();
+    const count = await db.counselCase.count({ where: { schoolId, caseNo: { startsWith: `GC-${year}-` } } });
+    // assign to a staff member with counsel.manage, else leave for the head
+    const school = await db.school.findUnique({ where: { id: schoolId }, select: { name: true } });
+    const created = await db.counselCase.create({
+      data: {
+        schoolId,
+        studentId,
+        caseNo: `GC-${year}-${String(count + 1).padStart(3, "0")}`,
+        category: ["ACADEMIC", "PEER", "FAMILY", "HEALTH", "FINANCIAL", "OTHER"].includes(topic) ? topic : "OTHER",
+        severity: "MEDIUM",
+        status: "OPEN",
+        source: "SELF",
+        title: `Self-referral: wants to talk to the counsellor`,
+        summary: raw.slice(0, 2000),
+        confidential: true,
+        openedByStaffId: null,
+        openedByName: `${student.firstName} ${student.lastName} (self-referral)`,
+      },
+    });
+    return NextResponse.json({ ok: true, caseNo: created.caseNo, school: school?.name ?? "School" });
+  }
+
   if (body.action === "book-request.create") {
     const { bookId, studentId, startAt, endAt } = body;
     // scoping: the requesting user may only request for their own learner record / their child
@@ -373,7 +493,6 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     if (!studentId || !allowedStudentIds.includes(studentId)) {
       return NextResponse.json({ error: "You can only request books for yourself or your own children" }, { status: 403 });
     }
-    if (!bookId) return NextResponse.json({ error: "Choose a book from the catalogue" }, { status: 400 });
     const book = await db.libraryBook.findUnique({ where: { id: bookId } });
     if (!book || book.schoolId !== schoolId) return NextResponse.json({ error: "Book not found" }, { status: 404 });
     if (book.available < 1) {
@@ -387,6 +506,36 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     if (duplicate) return NextResponse.json({ error: `There is already a pending request for "${book.title}" — wait for the librarian's decision.` }, { status: 409 });
     const request = await db.bookRequest.create({ data: { schoolId, bookId, studentId, startAt: start, endAt: end } });
     return NextResponse.json({ request: { id: request.id, status: request.status } });
+  }
+
+  // ── wave 65 — homework self-submit from the learner/parent portal: the
+  //    learner (or their parent) confirms the homework is done, with an
+  //    optional note for the teacher. Late auto-flags against the due date. ──
+  if (body.action === "homework.self-submit") {
+    if (user.role !== "PARENT" && user.role !== "STUDENT") {
+      return NextResponse.json({ error: "Only learner and parent accounts submit homework here" }, { status: 403 });
+    }
+    const allowedStudentIds = user.role === "STUDENT" && user.studentId ? [user.studentId] : user.role === "PARENT" ? user.linkedStudentIds : [];
+    const { homeworkId, studentId, note } = body;
+    if (!homeworkId || !studentId || !allowedStudentIds.includes(studentId)) {
+      return NextResponse.json({ error: "You can only submit homework for yourself or your own children" }, { status: 403 });
+    }
+    const hw = await db.homework.findUnique({ where: { id: homeworkId } });
+    if (!hw || hw.schoolId !== schoolId) return NextResponse.json({ error: "Assignment not found" }, { status: 404 });
+    if (hw.status === "CLOSED") return NextResponse.json({ error: "This assignment is closed — talk to your teacher." }, { status: 409 });
+    const sub = await db.homeworkSubmission.findUnique({ where: { homeworkId_studentId: { homeworkId, studentId } } });
+    if (!sub) return NextResponse.json({ error: "No submission slot for this learner on this assignment" }, { status: 404 });
+    if (sub.status === "GRADED") return NextResponse.json({ error: "Already graded — no further submission needed." }, { status: 409 });
+    const late = new Date() > hw.dueDate;
+    const updated = await db.homeworkSubmission.update({
+      where: { id: sub.id },
+      data: {
+        status: late ? "LATE" : "SUBMITTED",
+        submittedAt: new Date(),
+        note: typeof note === "string" && note.trim() ? note.trim().slice(0, 500) : null,
+      },
+    });
+    return NextResponse.json({ status: updated.status, submittedAt: updated.submittedAt });
   }
 
   // ── meal opt-in / opt-out request from the parent portal (dining parity):
@@ -500,6 +649,149 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       data: { readAt: new Date() },
     });
     return NextResponse.json({ updated: r.count });
+  }
+
+  // ── wave 77 — parent self-service: online payments & the school shop ──
+  //    Fees payments, prepaid/transport wallet top-ups and shop orders are
+  //    parent-only actions; every request is scoped to the linked children
+  //    and rides the same payments engine the bursar's MoMo console uses
+  //    (Hubtel live when keys exist, SIMULATED otherwise — same ledgers).
+  if (["shop.order-create", "shop.order-pay", "shop.order-cancel", "fees.pay-online", "wallet.topup", "payment.check"].includes(body.action)) {
+    if (user.role !== "PARENT") {
+      return NextResponse.json({ error: "Only parent accounts can place shop orders or pay online from the portal" }, { status: 403 });
+    }
+    const ownStudent = (studentId: unknown): string | null => {
+      const sid = String(studentId ?? "");
+      return sid && user.linkedStudentIds.includes(sid) ? sid : null;
+    };
+
+    if (body.action === "shop.order-create") {
+      const studentId = ownStudent(body.studentId);
+      if (!studentId) return NextResponse.json({ error: "You can only order for your own children" }, { status: 403 });
+      const raw = Array.isArray(body.items) ? body.items : [];
+      // merge duplicate lines (two rows of the same exercise book = one line, qty 2)
+      const merged = new Map<string, number>();
+      for (const it of raw) {
+        const id = String(it?.itemId ?? "");
+        const qty = Math.max(1, Math.round(Number(it?.qty) || 0));
+        if (!id || qty <= 0) continue;
+        merged.set(id, (merged.get(id) ?? 0) + qty);
+      }
+      if (!merged.size) return NextResponse.json({ error: "Add at least one item to the order" }, { status: 400 });
+      const catalog = await db.shopItem.findMany({ where: { id: { in: [...merged.keys()] }, schoolId, active: true } });
+      for (const [id, qty] of merged) {
+        const item = catalog.find((c) => c.id === id);
+        if (!item) return NextResponse.json({ error: "One of the items is no longer on sale — refresh the shop" }, { status: 400 });
+        if (item.stock !== null && item.stock < qty) return NextResponse.json({ error: `Only ${item.stock} × ${item.name} left in stock` }, { status: 400 });
+      }
+      const totalCents = catalog.reduce((s, c) => s + c.priceCents * (merged.get(c.id) ?? 0), 0);
+      const orderNo = await nextOrderNo(schoolId);
+      const order = await db.shopOrder.create({
+        data: {
+          schoolId, orderNo, parentId: user.id, parentName: user.fullName, studentId,
+          totalCents, deliveryNote: typeof body.deliveryNote === "string" ? body.deliveryNote.trim().slice(0, 300) || null : null,
+          items: { create: catalog.map((c) => ({ itemId: c.id, name: c.name, priceCents: c.priceCents, qty: merged.get(c.id)! })) },
+        },
+        include: { items: true },
+      });
+      return NextResponse.json({
+        ok: true,
+        order: { id: order.id, orderNo: order.orderNo, total: order.totalCents, items: order.items.map((i) => ({ name: i.name, qty: i.qty, price: i.priceCents })) },
+      });
+    }
+
+    if (body.action === "shop.order-pay") {
+      const order = await db.shopOrder.findFirst({ where: { id: String(body.orderId ?? ""), parentId: user.id, schoolId } });
+      if (!order) return NextResponse.json({ error: "Order not found" }, { status: 404 });
+      if (order.status !== "PENDING_PAYMENT") return NextResponse.json({ error: order.status === "CANCELLED" ? "This order was cancelled" : "This order is already settled" }, { status: 409 });
+      const r = await createPaymentRequest(db, {
+        schoolId, studentId: order.studentId, purpose: "SHOP_ORDER", shopOrderId: order.id,
+        amountCents: order.totalCents,
+        method: body.method === "PAYMENT_LINK" ? "PAYMENT_LINK" : "MOMO_PROMPT",
+        payerMsisdn: body.payerMsisdn || user.phone || undefined,
+        channel: body.channel ?? null,
+        createdByName: `${user.fullName} (parent portal)`,
+        description: `School shop order ${order.orderNo}`,
+      });
+      if (!r.ok) return NextResponse.json({ error: r.error }, { status: 400 });
+      return NextResponse.json({
+        ok: true,
+        request: { id: r.request.id, clientReference: r.request.clientReference, status: r.request.status, checkoutUrl: r.request.checkoutUrl, provider: r.request.provider, amount: r.request.amountCents },
+        payUrl: publicPayUrl(r.request),
+      });
+    }
+
+    if (body.action === "shop.order-cancel") {
+      const order = await db.shopOrder.findFirst({ where: { id: String(body.orderId ?? ""), parentId: user.id, schoolId } });
+      if (!order) return NextResponse.json({ error: "Order not found" }, { status: 404 });
+      if (order.status !== "PENDING_PAYMENT") return NextResponse.json({ error: "Only orders still awaiting payment can be cancelled — call the office for anything else" }, { status: 409 });
+      await db.shopOrder.updateMany({
+        where: { id: order.id, status: "PENDING_PAYMENT" },
+        data: { status: "CANCELLED", cancelReason: "Cancelled by the parent" },
+      });
+      return NextResponse.json({ ok: true });
+    }
+
+    if (body.action === "fees.pay-online") {
+      const studentId = ownStudent(body.studentId);
+      if (!studentId) return NextResponse.json({ error: "You can only pay for your own children" }, { status: 403 });
+      const invoice = await db.invoice.findFirst({ where: { id: String(body.invoiceId ?? ""), schoolId, studentId } });
+      if (!invoice) return NextResponse.json({ error: "Invoice not found for this learner" }, { status: 404 });
+      const balance = invoice.totalCents - invoice.discountCents - invoice.paidCents;
+      if (balance <= 0) return NextResponse.json({ error: "This invoice is already fully settled" }, { status: 400 });
+      const amountCents = body.amountCents === undefined || body.amountCents === null || body.amountCents === "" ? balance : Math.round(Number(body.amountCents));
+      const r = await createPaymentRequest(db, {
+        schoolId, studentId, purpose: "INVOICE", invoiceId: invoice.id, amountCents,
+        method: body.method === "PAYMENT_LINK" ? "PAYMENT_LINK" : "MOMO_PROMPT",
+        payerMsisdn: body.payerMsisdn || user.phone || undefined,
+        channel: body.channel ?? null,
+        createdByName: `${user.fullName} (parent portal)`,
+        description: `School fees — invoice ${invoice.invoiceNo}`,
+      });
+      if (!r.ok) return NextResponse.json({ error: r.error }, { status: 400 });
+      return NextResponse.json({
+        ok: true,
+        request: { id: r.request.id, clientReference: r.request.clientReference, status: r.request.status, checkoutUrl: r.request.checkoutUrl, provider: r.request.provider, amount: r.request.amountCents },
+        payUrl: publicPayUrl(r.request),
+      });
+    }
+
+    if (body.action === "wallet.topup") {
+      const studentId = ownStudent(body.studentId);
+      if (!studentId) return NextResponse.json({ error: "You can only top up your own children's wallets" }, { status: 403 });
+      const walletKind = body.walletKind === "TRANSPORT" ? "TRANSPORT" : "PREPAID";
+      const r = await createPaymentRequest(db, {
+        schoolId, studentId, purpose: "WALLET", walletKind,
+        amountCents: Math.round(Number(body.amountCents)),
+        method: body.method === "MOMO_PROMPT" ? "MOMO_PROMPT" : "PAYMENT_LINK",
+        payerMsisdn: body.payerMsisdn || user.phone || undefined,
+        channel: body.channel ?? null,
+        createdByName: `${user.fullName} (parent portal)`,
+        description: walletKind === "TRANSPORT" ? "Transport wallet top-up" : "Prepaid wallet top-up",
+      });
+      if (!r.ok) return NextResponse.json({ error: r.error }, { status: 400 });
+      return NextResponse.json({
+        ok: true,
+        request: { id: r.request.id, clientReference: r.request.clientReference, status: r.request.status, checkoutUrl: r.request.checkoutUrl, provider: r.request.provider, amount: r.request.amountCents },
+        payUrl: publicPayUrl(r.request),
+      });
+    }
+
+    if (body.action === "payment.check") {
+      const request = await db.paymentRequest.findFirst({
+        where: { id: String(body.requestId ?? ""), schoolId, studentId: { in: user.linkedStudentIds } },
+      });
+      if (!request) return NextResponse.json({ error: "Payment request not found" }, { status: 404 });
+      const updated = await checkPaymentRequest(db, request);
+      return NextResponse.json({
+        request: {
+          id: updated.id, purpose: updated.purpose, amount: updated.amountCents, status: updated.status,
+          appliedNote: updated.appliedNote, failureReason: updated.failureReason,
+          checkoutUrl: updated.checkoutUrl, clientReference: updated.clientReference,
+          shopOrderId: updated.shopOrderId, invoiceId: updated.invoiceId, walletKind: updated.walletKind,
+        },
+      });
+    }
   }
 
   return NextResponse.json({ error: "Unknown action" }, { status: 400 });
