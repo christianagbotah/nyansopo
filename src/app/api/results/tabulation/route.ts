@@ -46,6 +46,11 @@ export async function GET(req: NextRequest) {
   if (!term) return NextResponse.json({ error: "Term not found in this school" }, { status: 404 });
   if (!classroom) return NextResponse.json({ error: "Class not found in this school" }, { status: 404 });
 
+  /* wave 80 — the CI3 sheet's uploads/school_logo.png now lives in school
+     settings (branding.logoUrl, same source the terminal bills letterhead reads) */
+  const branding = await db.schoolSetting.findFirst({ where: { schoolId, key: "branding.logoUrl" } });
+  const logoUrl = branding?.value && branding.value.trim() ? branding.value : null;
+
   const enrolled = await db.enrollment.findMany({
     where: { classroomId: classId, status: "ACTIVE" },
     include: { student: { select: { id: true, firstName: true, lastName: true, otherNames: true, gender: true } } },
@@ -58,7 +63,7 @@ export async function GET(req: NextRequest) {
   const [rows, cards, studentsDb] = await Promise.all([
     db.termResult.findMany({
       where: { termId, classroomId: classId, studentId: { in: studentIds } },
-      include: { subject: { select: { id: true, name: true, code: true } } },
+      include: { subject: { select: { id: true, name: true, code: true, isCore: true } } },
       orderBy: { createdAt: "asc" },
     }),
     db.reportCard.findMany({
@@ -72,10 +77,11 @@ export async function GET(req: NextRequest) {
   ]);
   const indexById = new Map(studentsDb.map((s) => [s.id, s.nyansapoIndex]));
 
-  /* subject order — alphabetical, exactly like the printed sheet */
-  const subjectMap = new Map<string, { id: string; name: string; code: string }>();
+  /* subject order — alphabetical, exactly like the printed sheet
+     (wave 80: isCore feeds the CI3 raw-score aggregate 4-core + best-2) */
+  const subjectMap = new Map<string, { id: string; name: string; code: string; isCore: boolean }>();
   for (const r of rows) {
-    if (!subjectMap.has(r.subjectId)) subjectMap.set(r.subjectId, { id: r.subjectId, name: r.subject.name, code: r.subject.code });
+    if (!subjectMap.has(r.subjectId)) subjectMap.set(r.subjectId, { id: r.subjectId, name: r.subject.name, code: r.subject.code, isCore: r.subject.isCore });
   }
   const subjects = [...subjectMap.values()].sort((a, b) => a.name.localeCompare(b.name));
 
@@ -159,7 +165,7 @@ export async function GET(req: NextRequest) {
     : null;
 
   return NextResponse.json({
-    school,
+    school: school ? { ...school, logoUrl } : null,
     term: { id: term.id, name: term.name, yearName: term.academicYear.name },
     classroom,
     subjects,
