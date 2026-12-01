@@ -1,7 +1,23 @@
 import type { NextConfig } from "next";
 
+/* ── Wave 82 · Edge hardening ───────────────────────────────────────────
+ * Baseline security headers on every response. SAMEORIGIN (not DENY) so
+ * the print-preview iframes keep working; HSTS only when production (it
+ * is meaningless on the sandbox's plain http preview).
+ * ──────────────────────────────────────────────────────────────────── */
+const securityHeaders = [
+  { key: "X-Content-Type-Options", value: "nosniff" },
+  { key: "X-Frame-Options", value: "SAMEORIGIN" },
+  { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+  { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(self)" },
+];
+if (process.env.NODE_ENV === "production") {
+  securityHeaders.push({ key: "Strict-Transport-Security", value: "max-age=31536000; includeSubDomains" });
+}
+
 const nextConfig: NextConfig = {
   output: "standalone",
+  poweredByHeader: false,
   /* config options here */
   typescript: {
     ignoreBuildErrors: true,
@@ -15,6 +31,9 @@ const nextConfig: NextConfig = {
      completes with ~1 GB still free for Postgres + Caddy + the browser. */
   experimental: {
     turbopackMemoryLimit: 1280,
+  },
+  async headers() {
+    return [{ source: "/:path*", headers: securityHeaders }];
   },
 };
 

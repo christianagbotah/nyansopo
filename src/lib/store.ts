@@ -108,7 +108,13 @@ export const useStore = create<Store>()(
       clearQueue: () => set({ queue: [] }),
       removeFromQueue: (clientId) => set((st) => ({ queue: st.queue.filter((q) => q.clientId !== clientId) })),
       setAiOpen: (aiOpen) => set({ aiOpen }),
-      logout: () => set({ session: null, schools: [], currentSchoolId: null, screen: "landing", module: "dashboard", navTarget: null, cashierTab: "collect", queue: [], packAt: null }),
+      logout: () => {
+        // wave 82: also retire the server session cookie (HTTP-only — the
+        // client can't clear it itself). Fire-and-forget; local state clears
+        // regardless so sign-out never waits on the network.
+        try { fetch("/api/auth", { method: "DELETE" }).catch(() => {}); } catch { /* ignore */ }
+        set({ session: null, schools: [], currentSchoolId: null, screen: "landing", module: "dashboard", navTarget: null, cashierTab: "collect", queue: [], packAt: null });
+      },
     }),
     {
       name: "nyansapo-store",
