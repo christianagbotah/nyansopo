@@ -12,6 +12,14 @@
       60% settlement footer note, 3-per-screen pagination + arrow-key nav)
    · LegacyBillsLandscape      ← views/backend/admin/creche_bill_landscape.php
      (A5 landscape two-column arrears/next-term grid, 2-per-screen pagination)
+   Wave 80:
+   · LegacyTabulationSheet     ← views/backend/admin/tabulation_sheet_print_view.php
+     + tabulation_sheet_raw_score_print_view.php
+     (the exams officer's class broadsheet: black rounded EXAM TABULATION
+      SHEET badge, logo | centre | hr header row, students × subjects
+      bordered matrix, uppercase ≤4-char subject heads, bold TOTAL /
+      RAW SCORE + AGGREGATE columns, position in class, 13px popup body,
+      A4-landscape print)
    CSS is scoped under .ci3-doc (the PHP files' `body` selectors) — everything
    else (gradients, mm sizing, print B&W conversion, @page sizes) is verbatim. */
 import { useEffect, useMemo, useRef } from "react";
@@ -922,6 +930,180 @@ ${BILL_BASE_CSS}
         );
       })}
       <BillPagination rootRef={rootRef} itemsPerPage={2} />
+    </div>
+  );
+}
+
+/* ════════════════════════════════════════════════════════════════════════
+   5. TABULATION SHEET — tabulation_sheet_print_view.php (weighted totals)
+      + tabulation_sheet_raw_score_print_view.php (raw score + aggregate)
+   ════════════════════════════════════════════════════════════════════════ */
+
+export type LegacyTabulationData = {
+  school: { name: string; logoUrl?: string | null };
+  term: { name: string; yearName: string };
+  classroom: { name: string };
+  subjects: { id: string; name: string; code: string; isCore?: boolean }[];
+  rows: {
+    studentId: string;
+    name: string;
+    cells: Record<string, { total: number | null; grade: string | null }>;
+    grandTotal: number | null;
+    position: number | null;
+  }[];
+};
+
+/* PHP: $running_year label halves — the raw view prints
+   explode('-', $running_year)[1] ("2026/2027" → "2027") */
+const phpYearHalf = (year: string) => year.split("-")[1] ?? year.split("/")[1] ?? year;
+
+/* PHP get_phrase('term').' '.$term — app term names are "First Term";
+   reduce to the CI3 ordinal ("Term 1") */
+const phpTermNo = (name: string) => {
+  const m = name.match(/(first|second|third|1st|2nd|3rd|\b[123]\b)/i);
+  if (!m) return name;
+  const t = m[1].toLowerCase();
+  if (t === "first" || t === "1st" || t === "1") return 1;
+  if (t === "second" || t === "2nd" || t === "2") return 2;
+  return 3;
+};
+
+/* PHP ucwords(strtolower($student_name)) */
+const phpUcwords = (s: string) => s.toLowerCase().replace(/\b\p{L}/gu, (c) => c.toUpperCase());
+
+/* PHP round($mark, 2) then echo — 68 stays "68", 68.5 stays "68.5" */
+const phpRound2 = (n: number) => {
+  const r = Math.round(n * 100) / 100;
+  return `${r}`;
+};
+
+/* CI3 get_raw_score_grade grade_point — the stored WAEC band letter carries
+   the point (A1→1 … F9→9); fall back to the legacy band cut-offs */
+const gradePointOf = (total: number, grade: string | null) => {
+  if (grade) {
+    const digits = grade.replace(/\D/g, "");
+    if (digits) return parseInt(digits, 10);
+  }
+  const bands: [number, number][] = [[80, 1], [70, 2], [65, 3], [60, 4], [55, 5], [50, 6], [45, 7], [40, 8]];
+  for (const [min, pt] of bands) if (total >= min) return pt;
+  return 9;
+};
+
+/* tabulation_sheet_raw_score_print_view.php aggregation, verbatim doctrine:
+   4 core subjects (status=1, limit 4) + best 2 others (status=0, ordered by
+   mark_obtained desc, limit 2) → Raw Score column = $sum_core + $sum_best2
+   (the picked subjects' marks), Aggregate column = Σ raw-score grade points
+   (lower = better) */
+function ci3Aggregate(d: LegacyTabulationData, cells: Record<string, { total: number | null; grade: string | null }>): { rawScore: number; aggregate: number } | null {
+  const scored = d.subjects
+    .map((s) => ({ core: s.isCore ?? true, total: cells[s.id]?.total ?? null, grade: cells[s.id]?.grade ?? null }))
+    .filter((x): x is { core: boolean; total: number; grade: string | null } => x.total !== null);
+  if (!scored.length) return null;
+  const core = scored.filter((x) => x.core).sort((a, b) => b.total - a.total).slice(0, 4);
+  const others = scored.filter((x) => !x.core).sort((a, b) => b.total - a.total).slice(0, 2);
+  const picked = [...core, ...others];
+  return {
+    rawScore: picked.reduce((s, x) => s + x.total, 0),
+    aggregate: picked.reduce((s, x) => s + gradePointOf(x.total, x.grade), 0),
+  };
+}
+
+const TABULATION_CSS = `
+/* scoped verbatim from tabulation_sheet(_raw_score)_print_view.php:
+   body #fcfcfd, td{padding:5px}, #term badge, popup body font-size 13px */
+.ci3-tab { background: #fcfcfd; font-size: 13px; color: #000; }
+.ci3-tab .sheet { background: #fff; margin: 0 auto; padding: 15px 18px 24px; min-width: 720px; width: fit-content; max-width: 100%; }
+.ci3-tab td { padding: 5px; }
+.ci3-tab .school-name { font-weight: bold; font-size: 25px; letter-spacing: 2px; margin: 0; text-align: center; }
+.ci3-tab .badge-term { background-color: black; padding: 5px 15px; border-radius: 9px; -webkit-border-radius: 9px; -moz-border-radius: 9px; -o-border-radius: 9px; font-size: 24px; letter-spacing: 5px; color: #ffffff; font-weight: bold; display: inline-block; }
+.ci3-tab .top-row { display: flex; align-items: flex-start; gap: 12px; margin-top: 6px; }
+.ci3-tab .top-row .logo { flex: 0 0 25%; }
+.ci3-tab .top-row .logo img { max-height: 120px; }
+.ci3-tab .top-row .centre { flex: 1 1 50%; text-align: center; }
+.ci3-tab .top-row .side { flex: 0 0 25%; }
+.ci3-tab .class-line { font-size: inherit; font-weight: bold; text-align: center; margin: 6px 0 2px; }
+.ci3-tab .term-line { text-align: center; margin-bottom: 2px; }
+.ci3-tab .term-line b { font-size: 25px; }
+.ci3-tab hr.rule { border: 0; border-top: 1px solid #000; margin: 8px 0 0; background: none; height: 0; }
+.ci3-tab table.matrix { width: 100%; border-collapse: collapse; border: 1px solid #000; margin-top: 10px; }
+.ci3-tab table.matrix td { border: 1px solid #000; }
+.ci3-tab table.matrix thead td { text-align: center; }
+.ci3-tab .num-cell { text-align: center; white-space: nowrap; }
+.ci3-tab .print-hint { display: none; }
+@media print {
+  .ci3-tab { background: #fff; }
+  .ci3-tab .sheet { min-width: 0; width: 100%; padding: 0; }
+  .ci3-tab .print-hint { display: block; font-size: 11px; color: #444; text-align: right; }
+}
+`;
+
+export function LegacyTabulationSheet({ data, variant }: { data: LegacyTabulationData; variant: "weighted" | "raw" }) {
+  const isRaw = variant === "raw";
+  /* PHP: subjects with a ≤4-char name print UPPERCASE */
+  const head = (name: string) => (name.length <= 4 ? name.toUpperCase() : name);
+
+  return (
+    <div className="ci3-tab">
+      <style>{TABULATION_CSS}</style>
+      <div className="sheet">
+        {/* screen-only hint — the PHP printed from a popup window */}
+        <div className="print-hint">tabulation_sheet{isRaw ? "_raw_score" : ""}_print_view.php — A4 landscape</div>
+
+        <h3 className="school-name">{data.school.name}</h3>
+
+        <div className="top-row">
+          <div className="logo">
+            {data.school.logoUrl ? <img src={data.school.logoUrl} alt="" /> : null}
+          </div>
+          <div className="centre">
+            <br />
+            <span className="badge-term">EXAM TABULATION SHEET</span>
+            <h3 className="class-line">Class: {data.classroom.name}</h3>
+            <div className="term-line">
+              <b>Term {phpTermNo(data.term.name)} |</b>{" "}
+              <b>{isRaw ? `Sessional Year: ${phpYearHalf(data.term.yearName)}` : `Academic Year: ${data.term.yearName}`}</b>
+            </div>
+          </div>
+          <div className="side" />
+        </div>
+        <hr className="rule" />
+
+        <table className="matrix">
+          <thead>
+            <tr>
+              <td>students ↓ | subjects →</td>
+              {data.subjects.map((s) => (
+                <td key={s.id}>{head(s.name)}</td>
+              ))}
+              {isRaw ? <td>Raw Score</td> : <td>Total</td>}
+              {isRaw ? <td>Aggregate</td> : null}
+              <td>Position in Class</td>
+            </tr>
+          </thead>
+          <tbody>
+            {data.rows.map((r) => (
+              <tr key={r.studentId}>
+                <td>{phpUcwords(r.name)}</td>
+                {data.subjects.map((s) => {
+                  const c = r.cells[s.id];
+                  return <td key={s.id} className="num-cell">{c && c.total !== null ? phpRound2(c.total) : ""}</td>;
+                })}
+                {isRaw ? (() => {
+                  const agg = ci3Aggregate(data, r.cells);
+                  return (
+                    <>
+                      <td className="num-cell">{agg ? <b>{phpRound2(agg.rawScore)}</b> : ""}</td>
+                      <td className="num-cell">{agg ? <b>{agg.aggregate}</b> : ""}</td>
+                    </>
+                  );
+                })() : null}
+                {!isRaw ? <td className="num-cell"><b>{r.grandTotal !== null ? phpRound2(r.grandTotal) : ""}</b></td> : null}
+                <td className="num-cell">{r.position ?? ""}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }
