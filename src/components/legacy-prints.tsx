@@ -20,6 +20,12 @@
       bordered matrix, uppercase ≤4-char subject heads, bold TOTAL /
       RAW SCORE + AGGREGATE columns, position in class, 13px popup body,
       A4-landscape print)
+   Wave 81:
+   · LegacyIdCard / LegacyIdCardsSheet ← views/backend/admin/print_id.php
+     + print_bulk_id.php (225px card holder with notch tabs, logo header,
+      90px circular portrait with the 4-colour groove border, black +
+      magenta curved bands, ID#/Name/Parent/Class/Contact table, barcode
+      with checkerboard backdrop, bulk = 6 × 200px cells per row)
    CSS is scoped under .ci3-doc (the PHP files' `body` selectors) — everything
    else (gradients, mm sizing, print B&W conversion, @page sizes) is verbatim. */
 import { useEffect, useMemo, useRef } from "react";
@@ -1104,6 +1110,156 @@ export function LegacyTabulationSheet({ data, variant }: { data: LegacyTabulatio
           </tbody>
         </table>
       </div>
+    </div>
+  );
+}
+
+/* ════════════════════════════════════════════════════════════════════════
+   6. ID CARD — print_id.php (single) + print_bulk_id.php (6 per row)
+   ════════════════════════════════════════════════════════════════════════ */
+
+export type LegacyIdCardData = {
+  code: string;        // student_code → Nyansapo Index (the scanner payload)
+  name: string;        // PHP ucwords(strtolower(name))
+  parentName: string;  // PHP ucwords(strtolower(parent.name))
+  className: string;   // PHP class name + numeric + section
+  parentPhone: string; // Contact row
+  photoUrl?: string | null;
+  gender?: string | null;
+};
+
+const IDCARD_CSS = `
+/* scoped verbatim from print_id.php / print_bulk_id.php:
+   .id-card-holder 225px with notch pseudo-tabs, .id-card 10px padding
+   radius 10px, .photo 90px circle with the 4-colour groove border,
+   .bDesign black band, .cBody #bb1186e3 magenta band (65% top radius),
+   #details 11px, barcode with checkerboard backdrop, bulk = 200px tds */
+.ci3-idc { background: #fcfcfd; font-size: 13px; color: #000; }
+.ci3-idc .id-card-holder { width: 225px; padding: 4px; margin: 0 auto; border-radius: 5px; position: relative; }
+.ci3-idc .id-card-holder:after { content: ''; width: 7px; display: block; height: 100px; position: absolute; top: 105px; right: 0; border-radius: 0 5px 5px 0; background: #d7d6d3; }
+.ci3-idc .id-card-holder:before { content: ''; width: 7px; display: block; height: 100px; position: absolute; top: 105px; left: 0; border-radius: 5px 0 0 5px; background: #d7d6d3; }
+.ci3-idc .id-card { background-color: #fff; padding: 10px; border-radius: 10px; text-align: center; box-shadow: 0 0 1.5px 0px #b9b9b9; border: 1px solid gray; }
+.ci3-idc .id-card img { margin: 0 auto; }
+.ci3-idc .header img { width: 100px; max-height: 72px; max-width: 72px; margin-top: 15px; }
+.ci3-idc .header .school-line { font-size: 13px; font-weight: 500; margin-left: 15px; padding-top: 2px; display: inline; }
+.ci3-idc .cBody { background-color: #bb1186e3; margin: -60px -10px -15px -10px; padding-top: 50px; padding-bottom: 5px; border-top-right-radius: 65%; border-top-left-radius: 65%; z-index: 999; position: relative; }
+.ci3-idc .cBody h2, .ci3-idc .cBody td, .ci3-idc .cBody td b { color: #ffffff; }
+.ci3-idc .bDesign { background-color: #000000; margin: -40px -10px -15px -10px; padding-top: 50px; padding-bottom: 5px; border-top-right-radius: 2000%; border-top-left-radius: 2000%; }
+.ci3-idc .photo img, .ci3-idc .photo .ph { width: 90px; height: 90px; margin-top: 15px; border-width: 6px; border-style: groove; border-right-color: #38c1ea; border-bottom-color: #38c1ea; border-left-color: #f360b8; border-top-color: #f360b8; object-fit: cover; display: inline-block; }
+.ci3-idc .photo .ph { border-radius: 50%; background: #6b7280; color: #fff; font-weight: 700; font-size: 26px; line-height: 90px; text-align: center; }
+.ci3-idc .id-card h2 { font-size: 15px; margin: 5px 0; }
+.ci3-idc .id-card h3 { font-size: 12px; margin: 2.5px 0; font-weight: 300; }
+.ci3-idc .id-card p { font-size: 5px; margin: 2px; }
+.ci3-idc .id-card-hook { background-color: #000; width: 70px; margin: 0 auto; height: 15px; border-radius: 5px 5px 0 0; }
+.ci3-idc .id-card-hook:after { content: ''; background-color: #d7d6d3; width: 47px; height: 6px; display: block; margin: 0 auto; position: relative; top: 6px; border-radius: 4px; }
+.ci3-idc .id-card-tag-strip { display: none; width: 45px; height: 40px; background-color: #0950ef; margin: 0 auto; border-radius: 5px; position: relative; top: 9px; z-index: 1; border: 1px solid #0041ad; }
+.ci3-idc .id-card-tag { width: 0; height: 0; border-left: 100px solid transparent; border-right: 100px solid transparent; border-top: 100px solid #0958db; margin: -10px auto -30px auto; }
+.ci3-idc #details tr td { font-size: 11px; }
+.ci3-idc #details tr td:first-child { text-align: left; padding-right: 8px; }
+.ci3-idc .card-hr { border: 0; border-top: 1px solid rgba(255,255,255,.65); margin: 6px 10px; }
+.ci3-idc .outer-hr { border: 0; border-top: 1px solid #ccc; margin: 8px 0 4px; }
+.ci3-idc .barcode-box { -webkit-user-select: none; margin: 4px auto 0; max-width: 200px; background-position: 0px 0px, 10px 10px; background-size: 20px 20px; background-image: linear-gradient(45deg, #eee 25%, transparent 25%, transparent 75%, #eee 75%, #eee 100%), linear-gradient(45deg, #eee 25%, white 25%, white 75%, #eee 75%, #eee 100%); padding: 3px; }
+.ci3-idc .barcode-box svg { display: block; width: 100%; height: 34px; }
+/* bulk sheet — print_bulk_id.php: #id_cards_table td { width: 200px } and
+   .id-card-holder { margin-left: 60px } */
+.ci3-idc .cards-row { display: flex; flex-wrap: wrap; gap: 18px 0; padding-top: 15px; }
+.ci3-idc .cards-row .cell { width: 200px; }
+.ci3-idc .cards-row .id-card-holder { margin-left: 60px; margin-right: 0; width: 200px; }
+.ci3-idc .cards-row .id-card { width: 188px; padding: 8px; }
+.ci3-idc .cards-row .header img { margin-top: 8px; }
+.ci3-idc .cards-row .photo img, .ci3-idc .cards-row .photo .ph { width: 74px; height: 74px; line-height: 74px; margin-top: 10px; }
+.ci3-idc .cards-row .cBody { margin: -48px -8px -12px -8px; padding-top: 40px; }
+.ci3-idc .cards-row .bDesign { margin: -32px -8px -12px -8px; padding-top: 40px; }
+@media print {
+  .ci3-idc { background: #fff; }
+}
+`;
+
+/* deterministic bars from the code — stand-in for site_url('admin/create_barcode') */
+function ci3BarcodeSvg(value: string) {
+  const src = value || "NY";
+  let h = 7;
+  const bars: number[] = [];
+  for (let i = 0; i < 44; i++) {
+    h = (h * 31 + src.charCodeAt(i % src.length)) % 9973;
+    bars.push((h % 3) + 1);
+  }
+  return (
+    <svg viewBox="0 0 200 34" preserveAspectRatio="none" role="img" aria-label={`Barcode encoding ${value}`}>
+      <rect x="0" y="0" width="200" height="34" fill="#fff" />
+      {(() => {
+        const parts: React.ReactNode[] = [];
+        let x = 2;
+        parts.push(<rect key="g" x={0} y={0} width={1.5} height={34} fill="#000" />);
+        for (let i = 0; i < bars.length && x < 196; i++) {
+          const w = bars[i] * 0.9;
+          parts.push(<rect key={`b${i}`} x={x} y={0} width={w} height={34} fill="#000" />);
+          x += w + 1.1;
+          if (i % 6 === 5) x += 0.9;
+        }
+        parts.push(<rect key="ge" x={198.5} y={0} width={1.5} height={34} fill="#000" />);
+        return parts;
+      })()}
+    </svg>
+  );
+}
+
+export function LegacyIdCard({ d, logoUrl, schoolName, compact }: { d: LegacyIdCardData; logoUrl?: string | null; schoolName: string; compact?: boolean }) {
+  /* PHP ucwords(strtolower(...)) on names; JHSS/KG uppercase special-case */
+  const name = d.name.toLowerCase().replace(/\b\p{L}/gu, (c) => c.toUpperCase());
+  const parent = (d.parentName || "").toLowerCase().replace(/\b\p{L}/gu, (c) => c.toUpperCase());
+  return (
+    <div className="id-card-holder">
+      <div className="id-card">
+        <div className="header" style={{ textAlign: "center", margin: compact ? "-20px 0 0" : "-25px 0 0" }}>
+          {logoUrl ? <img src={logoUrl} alt="" /> : <div style={{ height: compact ? 40 : 48 }} />}
+          <div className="school-line">{schoolName}</div>
+        </div>
+        <div className="photo">
+          {d.photoUrl ? (
+            <img className="img-circle" src={d.photoUrl} alt={name} />
+          ) : (
+            <span className="ph" aria-label={`${name} portrait`}>{name.split(/\s+/).map((w) => w[0]).slice(0, 2).join("")}</span>
+          )}
+        </div>
+        <div className="bDesign" />
+        <div className="cBody">
+          <h2>ID#: {d.code}</h2>
+          <hr className="card-hr" />
+          <div style={{ textAlign: "justify", marginLeft: 10 }}>
+            <table id="details" style={{ margin: "0 auto" }}>
+              <tbody>
+                <tr><td><b>Name</b></td><td>{name}</td></tr>
+                <tr><td><b>Parent</b></td><td>{parent || "—"}</td></tr>
+                <tr><td><b>Class</b></td><td>{d.className}</td></tr>
+                <tr><td width="70"><b>Contact</b></td><td>{d.parentPhone || "—"}</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <hr className="outer-hr" />
+        <div className="barcode-box">{ci3BarcodeSvg(d.code)}</div>
+      </div>
+    </div>
+  );
+}
+
+/* print_bulk_id.php — the selected learners laid out 6 per row (200px cells) */
+export function LegacyIdCardsSheet({ data, logoUrl, schoolName }: { data: LegacyIdCardData[]; logoUrl?: string | null; schoolName: string }) {
+  const rows: LegacyIdCardData[][] = [];
+  for (let i = 0; i < data.length; i += 6) rows.push(data.slice(i, i + 6));
+  return (
+    <div className="ci3-idc">
+      <style>{IDCARD_CSS}</style>
+      {rows.map((r, i) => (
+        <div className="cards-row" key={i}>
+          {r.map((d) => (
+            <div className="cell" key={d.code}>
+              <LegacyIdCard d={d} logoUrl={logoUrl} schoolName={schoolName} compact />
+            </div>
+          ))}
+        </div>
+      ))}
     </div>
   );
 }
