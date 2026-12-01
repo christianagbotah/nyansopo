@@ -17,9 +17,9 @@ export type ReceiptPayload = {
   lines?: { item: string; qty: number; amount: number }[];
   transport?: { route: string; vehicle?: string | null; term: string; fare: number };
   amount: number;
-  school: { name: string; motto?: string | null; town?: string | null; region?: string | null; phone?: string | null; email?: string | null; logoUrl?: string | null; signatureUrl?: string | null; preferredStyle?: "A5" | "FORMAL" | "MODERN" | "THERMAL" };
+  school: { name: string; motto?: string | null; town?: string | null; region?: string | null; phone?: string | null; email?: string | null; logoUrl?: string | null; signatureUrl?: string | null; preferredStyle?: "LEGACY" | "A5" | "FORMAL" | "MODERN" | "THERMAL" };
   // print styling / watermarks
-  style?: "A5" | "FORMAL" | "MODERN" | "THERMAL";
+  style?: "LEGACY" | "A5" | "FORMAL" | "MODERN" | "THERMAL";
   multiInvoice?: boolean;
   arrears?: boolean;
   creditCreated?: number;
@@ -45,7 +45,7 @@ export async function receiptSchool(db: PrismaClient, schoolId: string) {
     email: s.email ?? null,
     logoUrl: setting("branding.logoUrl"),
     signatureUrl: setting("branding.signatureUrl"),
-    preferredStyle: typeof preferredStyle === "string" && ["A5", "FORMAL", "MODERN", "THERMAL"].includes(preferredStyle) ? preferredStyle as "A5" | "FORMAL" | "MODERN" | "THERMAL" : "A5" as const,
+    preferredStyle: typeof preferredStyle === "string" && ["LEGACY", "A5", "FORMAL", "MODERN", "THERMAL"].includes(preferredStyle) ? preferredStyle as "LEGACY" | "A5" | "FORMAL" | "MODERN" | "THERMAL" : "LEGACY" as const,
   };
 }
 

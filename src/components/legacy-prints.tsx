@@ -1,0 +1,927 @@
+"use client";
+/* Wave 79 — STRICT legacy CI3 (iEduPro/CodeIgniter 3) print templates.
+   Pixel-faithful ports of the school's old system views, verbatim CSS:
+   · LegacyTerminalReportSheet ← views/backend/admin/terminal_report_print.php
+     (Times New Roman report card, TERMINAL REPORT CARD, 30/70 scores,
+      WAEC A1–F9 grade bands, summary grid, remark boxes, signatures)
+   · LegacyReceiptDocument     ← views/backend/admin/receipt.php
+     (Courier New 80mm counter receipt, OFFICIAL RECEIPT badge, S/N·ITEM·AMOUNT
+      table, AMOUNT PAID, balance/credit, cashier signature, watermarks)
+   · LegacyBillsPortrait       ← views/backend/admin/creche_bill.php
+     (A5 148×210mm terminal bills, gradient sections, red TOTAL AMOUNT DUE,
+      60% settlement footer note, 3-per-screen pagination + arrow-key nav)
+   · LegacyBillsLandscape      ← views/backend/admin/creche_bill_landscape.php
+     (A5 landscape two-column arrears/next-term grid, 2-per-screen pagination)
+   CSS is scoped under .ci3-doc (the PHP files' `body` selectors) — everything
+   else (gradients, mm sizing, print B&W conversion, @page sizes) is verbatim. */
+import { useEffect, useMemo, useRef } from "react";
+import type { SheetData } from "@/components/report-sheets";
+import type { ReceiptData } from "@/components/receipts";
+
+/* PHP number_format(x, 2) — thousands separators, 2 decimals */
+const phpNum = (cents: number) => (cents / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+/* PHP date('d M, Y') */
+const phpDate = (d: Date) =>
+  `${String(d.getDate()).padStart(2, "0")} ${d.toLocaleString("en-US", { month: "short" })}, ${d.getFullYear()}`;
+/* PHP date('M j, Y g:i A') */
+const phpDateTime = (iso: string) => {
+  const d = new Date(iso);
+  const h = d.getHours() % 12 || 12;
+  return `${d.toLocaleString("en-US", { month: "short" })} ${d.getDate()}, ${d.getFullYear()} ${h}:${String(d.getMinutes()).padStart(2, "0")} ${d.getHours() < 12 ? "AM" : "PM"}`;
+};
+
+/* ════════════════════════════════════════════════════════════════════════
+   1. TERMINAL REPORT — terminal_report_print.php (exam end-of-term sheet)
+   ════════════════════════════════════════════════════════════════════════ */
+
+/* PHP getGrade() — WAEC-style bands, verbatim */
+function legacyGrade(score: number): string {
+  if (score >= 80) return "A1";
+  if (score >= 70) return "B2";
+  if (score >= 65) return "B3";
+  if (score >= 60) return "C4";
+  if (score >= 55) return "C5";
+  if (score >= 50) return "C6";
+  if (score >= 45) return "D7";
+  if (score >= 40) return "E8";
+  return "F9";
+}
+/* PHP getGradeClass() — verbatim color mapping */
+function legacyGradeClass(grade: string): string {
+  if (grade === "A1") return "grade-a1";
+  if (["B2", "B3"].includes(grade)) return "grade-b";
+  if (["C4", "C5", "C6"].includes(grade)) return "grade-c";
+  if (["D7", "E8"].includes(grade)) return "grade-d";
+  return "grade-f";
+}
+/* PHP subject remark bands — verbatim */
+function legacyRemark(total: number): string {
+  if (total >= 75) return "Excellent";
+  if (total >= 60) return "Very Good";
+  if (total >= 50) return "Good";
+  if (total >= 40) return "Pass";
+  return "Fail";
+}
+
+export function LegacyTerminalReportSheet({ d }: { d: SheetData }) {
+  const scored = d.results.filter((r) => typeof r.total === "number");
+  const totalScore = scored.reduce((s, r) => s + r.total, 0);
+  const average = scored.length ? totalScore / scored.length : 0;
+  return (
+    <div className="ci3-doc ci3-report print-sheet break-inside-avoid">
+      {/* verbatim <style> from terminal_report_print.php, scoped .ci3-doc → body */}
+      <style>{`
+.ci3-report { font-family: 'Times New Roman', serif; font-size: 12pt; margin: 20px; background: white; color: #000; }
+.ci3-report .report-container { max-width: 210mm; margin: 0 auto; background: white; padding: 20px; border: 2px solid #000; }
+.ci3-report .header { text-align: center; border-bottom: 3px double #000; padding-bottom: 10px; margin-bottom: 15px; }
+.ci3-report .school-name { font-size: 20pt; font-weight: bold; text-transform: uppercase; margin-bottom: 5px; }
+.ci3-report .school-info { font-size: 10pt; margin-bottom: 3px; }
+.ci3-report .report-title { font-size: 14pt; font-weight: bold; margin-top: 10px; text-decoration: underline; }
+.ci3-report .student-info { margin: 15px 0; border: 1px solid #000; padding: 10px; }
+.ci3-report .info-row { display: flex; margin-bottom: 5px; }
+.ci3-report .info-label { font-weight: bold; width: 150px; }
+.ci3-report .info-value { flex: 1; border-bottom: 1px dotted #000; }
+.ci3-report .scores-table { width: 100%; border-collapse: collapse; margin: 15px 0; }
+.ci3-report .scores-table th, .ci3-report .scores-table td { border: 1px solid #000; padding: 5px; text-align: center; }
+.ci3-report .scores-table th { background: #f0f0f0; font-weight: bold; font-size: 10pt; }
+.ci3-report .scores-table td { font-size: 11pt; }
+.ci3-report .subject-name { text-align: left !important; padding-left: 10px !important; }
+.ci3-report .grade-a1 { background: #d4edda; } .ci3-report .grade-b { background: #d1ecf1; }
+.ci3-report .grade-c { background: #fff3cd; } .ci3-report .grade-d { background: #f8d7da; }
+.ci3-report .grade-f { background: #f5c6cb; }
+.ci3-report .summary-section { margin: 15px 0; border: 1px solid #000; padding: 10px; }
+.ci3-report .summary-title { font-weight: bold; text-decoration: underline; margin-bottom: 10px; }
+.ci3-report .summary-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.ci3-report .remarks-section { margin: 15px 0; }
+.ci3-report .remark-box { border: 1px solid #000; padding: 10px; margin-bottom: 10px; min-height: 60px; }
+.ci3-report .remark-title { font-weight: bold; margin-bottom: 5px; }
+.ci3-report .signature-section { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-top: 20px; }
+.ci3-report .signature-box { text-align: center; }
+.ci3-report .signature-line { border-top: 1px solid #000; margin-top: 40px; padding-top: 5px; }
+.ci3-report .footer { text-align: center; margin-top: 20px; padding-top: 10px; border-top: 2px solid #000; font-size: 10pt; font-style: italic; }
+@media print { .ci3-report { @page { margin: 0.5cm; } margin: 0; } .ci3-report .no-print { display: none; } }
+`}</style>
+
+      <div className="report-container">
+        {/* Header */}
+        <div className="header">
+          <div className="school-name">{d.school.name}</div>
+          <div className="school-info">{[d.school.town, d.school.region].filter(Boolean).join(", ")}</div>
+          <div className="school-info">{d.school.phone ? `Tel: ${d.school.phone}` : ""}</div>
+          <div className="report-title">TERMINAL REPORT CARD</div>
+          <div style={{ marginTop: 5 }}>Academic Year: {d.termName}</div>
+        </div>
+
+        {/* Student Information */}
+        <div className="student-info">
+          <div className="info-row">
+            <div className="info-label">Student Name:</div>
+            <div className="info-value" style={{ textTransform: "uppercase" }}>{d.student.name}</div>
+          </div>
+          <div className="info-row">
+            <div className="info-label">Class:</div>
+            <div className="info-value">{d.student.classroom}</div>
+          </div>
+          <div className="info-row">
+            <div className="info-label">Index Number:</div>
+            <div className="info-value">{d.student.index ?? "N/A"}</div>
+          </div>
+          <div className="info-row">
+            <div className="info-label">Date of Birth:</div>
+            <div className="info-value">N/A</div>
+          </div>
+        </div>
+
+        {/* Scores Table */}
+        <table className="scores-table">
+          <thead>
+            <tr>
+              <th rowSpan={2} style={{ width: "30%" }}>SUBJECT</th>
+              <th colSpan={2}>SCORES</th>
+              <th rowSpan={2} style={{ width: "12%" }}>TOTAL<br />(100)</th>
+              <th rowSpan={2} style={{ width: "10%" }}>GRADE</th>
+              <th rowSpan={2} style={{ width: "15%" }}>REMARK</th>
+            </tr>
+            <tr>
+              <th style={{ width: "12%" }}>CLASS<br />SCORE<br />(30)</th>
+              <th style={{ width: "12%" }}>EXAM<br />SCORE<br />(70)</th>
+            </tr>
+          </thead>
+          <tbody>
+            {d.results.map((r, i) => {
+              const grade = legacyGrade(r.total);
+              return (
+                <tr key={i}>
+                  <td className="subject-name">{r.subject}</td>
+                  <td>{(r.classScore ?? 0).toFixed(1)}</td>
+                  <td>{(r.examScore ?? 0).toFixed(1)}</td>
+                  <td><strong>{r.total.toFixed(1)}</strong></td>
+                  <td className={legacyGradeClass(grade)}><strong>{grade}</strong></td>
+                  <td>{legacyRemark(r.total)}</td>
+                </tr>
+              );
+            })}
+            <tr style={{ background: "#e9ecef", fontWeight: "bold" }}>
+              <td className="subject-name">TOTAL</td>
+              <td colSpan={2}></td>
+              <td>{totalScore.toFixed(1)}</td>
+              <td colSpan={2}>AVERAGE: {average.toFixed(1)}</td>
+            </tr>
+          </tbody>
+        </table>
+
+        {/* Summary Section */}
+        <div className="summary-section">
+          <div className="summary-title">SUMMARY</div>
+          <div className="summary-grid">
+            <div>
+              <strong>Total Score:</strong> {totalScore.toFixed(1)}<br />
+              <strong>Average Score:</strong> {average.toFixed(1)}%<br />
+              <strong>Position in Class:</strong> {d.position ? `${d.position} of ${d.classSize ?? "—"}` : "_____"}
+            </div>
+            <div>
+              <strong>Attendance:</strong> {d.attendanceSummary ?? "—"}<br />
+              <strong>Conduct:</strong> {d.conduct ?? "N/A"}<br />
+              <strong>Attitude:</strong> {d.interest ?? "N/A"}
+            </div>
+          </div>
+        </div>
+
+        {/* Remarks */}
+        <div className="remarks-section">
+          <div className="remark-box">
+            <div className="remark-title">CLASS TEACHER'S REMARK:</div>
+            <div>{d.teacherRemark ?? ""}</div>
+          </div>
+          <div className="remark-box">
+            <div className="remark-title">HEADMASTER'S REMARK:</div>
+            <div>{d.headRemark ?? ""}</div>
+          </div>
+        </div>
+
+        {/* Signatures */}
+        <div className="signature-section">
+          <div className="signature-box">
+            <div className="signature-line">Class Teacher's Signature &amp; Date</div>
+          </div>
+          <div className="signature-box">
+            <div className="signature-line">Headmaster's Signature &amp; Stamp</div>
+          </div>
+        </div>
+
+        {/* Footer */}
+        <div className="footer">
+          <strong>GRADING SYSTEM:</strong> A1 (80-100) Excellent | B2 (70-79) Very Good | B3 (65-69) Good |{" "}
+          C4-C6 (50-64) Credit | D7-E8 (40-49) Pass | F9 (0-39) Fail
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ════════════════════════════════════════════════════════════════════════
+   2. OFFICIAL RECEIPT — receipt.php (Courier New, 80mm + A4/A5 print modes)
+   ════════════════════════════════════════════════════════════════════════ */
+
+export function LegacyReceiptDocument({ data }: { data: ReceiptData }) {
+  const s = data.school;
+  const rows =
+    data.type === "INVOICE_PAYMENT" && data.invoice ? data.invoice.items.map((it) => ({ label: it.name, amount: it.amount })) :
+    data.type === "DAILY_SERVICES" && data.services ? data.services.map((x) => ({ label: `${x.name}${x.count > 1 ? ` ×${x.count}` : ""}`, amount: x.amount })) :
+    data.type === "POS_SALE" && data.lines ? data.lines.map((l) => ({ label: `${l.item} ×${l.qty}`, amount: l.amount })) :
+    data.type === "TRANSPORT_FARE" && data.transport ? [{ label: `${data.transport.route} fare`, amount: data.transport.fare }] : [];
+  const discount = data.invoice?.discount ?? 0;
+  const balance = data.invoice?.balance ?? 0;
+  const totalPaid = rows.reduce((a, r) => a + r.amount, 0);
+  return (
+    <div className="ci3-doc ci3-receipt">
+      {/* verbatim <style> from receipt.php, scoped .ci3-doc → body */}
+      <style>{`
+.ci3-receipt { font-family: 'Courier New', monospace; font-size: 12px; line-height: 1.3; color: #000; background: #f5f5f5; margin: 0; padding: 20px; display: flex; justify-content: center; align-items: center; min-height: 40vh; }
+.ci3-receipt .page-wrapper { display: flex; flex-direction: column; align-items: center; width: 100%; }
+.ci3-receipt .receipt-container { max-width: 80mm; margin: 0 auto; background: #fff; padding: 3mm; border: 1px solid #000; box-shadow: 0 4px 8px rgba(0,0,0,0.1); position: relative; }
+.ci3-receipt .header { text-align: center; margin-bottom: 8px; border-bottom: 1px solid #000; padding-bottom: 5px; }
+.ci3-receipt .logo { max-height: 35px; width: auto; margin-bottom: 3px; }
+.ci3-receipt .school-name { font-size: 14px; font-weight: bold; margin-bottom: 2px; text-transform: uppercase; }
+.ci3-receipt .school-contact { font-size: 9px; margin-bottom: 2px; }
+.ci3-receipt .receipt-badge { background: #000; color: #fff; padding: 3px 10px; font-size: 10px; font-weight: bold; margin: 3px 0; display: inline-block; }
+.ci3-receipt .receipt-info { margin: 5px 0; font-size: 10px; }
+.ci3-receipt .info-row { display: flex; justify-content: space-between; margin-bottom: 1px; font-size: 10px; }
+.ci3-receipt .items-table { width: 100%; border-collapse: collapse; margin: 5px 0; font-size: 9px; }
+.ci3-receipt .items-table th { border-bottom: 1px solid #000; padding: 2px 1px; text-align: left; font-weight: bold; }
+.ci3-receipt .items-table th.amount { text-align: right; }
+.ci3-receipt .items-table td { padding: 1px; border-bottom: 1px dotted #ccc; }
+.ci3-receipt .amount { text-align: right; font-weight: bold; }
+.ci3-receipt .total-row { border-top: 1px solid #000; font-weight: bold; background: #f0f0f0; }
+.ci3-receipt .discount-row { background: #e8f5e8; font-weight: bold; }
+.ci3-receipt .footer { margin-top: 8px; border-top: 1px solid #000; padding-top: 5px; text-align: center; font-size: 9px; }
+.ci3-receipt .signature-section { margin: 5px 0; font-size: 9px; }
+.ci3-receipt .signature-line { border-bottom: 1px dotted #000; height: 15px; margin: 2px 0; }
+.ci3-receipt .print-buttons { text-align: center; margin-top: 15px; width: 100%; }
+.ci3-receipt .btn { padding: 8px 15px; margin: 0 5px; border: none; cursor: pointer; font-size: 11px; border-radius: 3px; }
+.ci3-receipt .btn-print { background: #28a745; color: white; }
+.ci3-receipt .btn-back { background: #dc3545; color: white; }
+.ci3-receipt .watermark { position: absolute; font-size: 20px; transform: rotate(-35deg); color: #ddd; z-index: 0; top: 50%; left: 50%; transform-origin: center; pointer-events: none; }
+@media print {
+  .ci3-receipt { margin: 0; padding: 5mm; font-size: 10px; background: white; display: block; min-height: auto; }
+  .ci3-receipt .page-wrapper { display: block; }
+  .ci3-receipt .receipt-container { max-width: 80mm; width: 80mm; margin: 0 auto; padding: 3mm; border: none; box-shadow: none; }
+  .ci3-receipt .logo { max-height: 25px; }
+  .ci3-receipt .school-name { font-size: 11px; }
+  .ci3-receipt .school-contact { font-size: 8px; }
+  .ci3-receipt .receipt-badge { font-size: 9px; padding: 2px 8px; }
+  .ci3-receipt .info-row { font-size: 9px; }
+  .ci3-receipt .items-table { font-size: 8px; }
+  .ci3-receipt .items-table th, .ci3-receipt .items-table td { padding: 1px; }
+  .ci3-receipt .footer { font-size: 8px; }
+  .ci3-receipt .signature-section { font-size: 8px; }
+  .ci3-receipt .print-buttons { display: none !important; }
+  .ci3-receipt .watermark { font-size: 15px; }
+}
+@media print and (min-width: 148mm) {
+  .ci3-receipt { font-size: 11px; padding: 15mm; display: flex; justify-content: center; align-items: flex-start; min-height: 100vh; background: white; }
+  .ci3-receipt .page-wrapper { display: block; width: 100%; }
+  .ci3-receipt .receipt-container { max-width: 130mm; width: 130mm; padding: 8mm; margin: 0 auto; box-shadow: none; border: 1px solid #ddd; }
+  .ci3-receipt .logo { max-height: 40px; }
+  .ci3-receipt .school-name { font-size: 13px; }
+  .ci3-receipt .school-contact { font-size: 9px; }
+  .ci3-receipt .receipt-badge { font-size: 10px; }
+  .ci3-receipt .info-row { font-size: 10px; }
+  .ci3-receipt .items-table { font-size: 9px; }
+  .ci3-receipt .footer { font-size: 9px; }
+  .ci3-receipt .signature-section { font-size: 9px; }
+}
+`}</style>
+
+      <div className="page-wrapper">
+        <div className="receipt-container">
+          {(data.multiInvoice || data.arrears) && (
+            <div className="watermark">{data.multiInvoice ? "MULTI-INVOICE" : "ARREARS"}</div>
+          )}
+          <div className="header">
+            {s.logoUrl ? <img src={s.logoUrl} className="logo" alt="School Logo" /> : null}
+            <div className="school-name">{s.name}</div>
+            <div className="school-contact">
+              {s.town ? <div>{s.town}{s.region ? `, ${s.region}` : ""}</div> : null}
+              {s.phone ? <div>{s.phone}</div> : null}
+              {s.email ? <div>{s.email}</div> : null}
+            </div>
+            <div className="receipt-badge">OFFICIAL RECEIPT</div>
+          </div>
+
+          <div className="receipt-info">
+            <div className="info-row"><span><strong>Receipt No:</strong></span><span>{data.receiptNo}</span></div>
+            {data.invoice ? <div className="info-row"><span><strong>Invoice No:</strong></span><span>{data.invoice.no}</span></div> : null}
+            {data.student ? <div className="info-row"><span><strong>Student:</strong></span><span style={{ textTransform: "uppercase" }}>{data.student.name}</span></div> : null}
+            {data.student ? <div className="info-row"><span><strong>Class:</strong></span><span>{data.student.classroom ?? "—"}</span></div> : null}
+            <div className="info-row"><span><strong>Year | Term:</strong></span><span>{data.invoice?.term ?? "—"}</span></div>
+            <div className="info-row"><span><strong>Paid On:</strong></span><span>{phpDateTime(data.date)}</span></div>
+            {discount > 0 && (
+              <div className="info-row" style={{ color: "#27ae60", fontWeight: "bold" }}>
+                <span><strong>Discount Applied:</strong></span><span>-{phpNum(discount)}</span>
+              </div>
+            )}
+          </div>
+
+          <table className="items-table">
+            <thead>
+              <tr>
+                <th style={{ width: "5%" }}>S/N</th>
+                <th style={{ width: "65%" }}>ITEM</th>
+                <th style={{ width: "30%" }} className="amount">AMOUNT</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r, i) => (
+                <tr key={i}>
+                  <td>{i + 1}</td>
+                  <td>{r.label}</td>
+                  <td className="amount">{phpNum(r.amount)}</td>
+                </tr>
+              ))}
+              <tr className="total-row">
+                <td colSpan={2}><strong>AMOUNT PAID:</strong></td>
+                <td className="amount"><strong>{phpNum(data.amount)}</strong></td>
+              </tr>
+              {balance < 0 ? (
+                <tr style={{ background: "#e8f5e8" }}>
+                  <td colSpan={2} style={{ color: "#10b981", fontWeight: "bold" }}>Credit Balance:</td>
+                  <td className="amount" style={{ color: "#10b981", fontWeight: "bold" }}>{phpNum(balance)}</td>
+                </tr>
+              ) : data.invoice ? (
+                <tr>
+                  <td colSpan={2}>Balance Due:</td>
+                  <td className="amount">{phpNum(balance)}</td>
+                </tr>
+              ) : null}
+              {data.creditCreated ? (
+                <>
+                  <tr style={{ borderTop: "2px solid #28a745" }}><td colSpan={3} style={{ padding: 0 }}></td></tr>
+                  <tr style={{ background: "linear-gradient(135deg, #d4edda, #c3e6cb)" }}>
+                    <td colSpan={3} style={{ padding: 8, textAlign: "center" }}>
+                      <div style={{ color: "#155724", fontWeight: "bold", fontSize: 9 }}>
+                        CREDIT CREATED: GH₵ {phpNum(data.creditCreated)}
+                      </div>
+                      <div style={{ color: "#155724", fontSize: 7, marginTop: 2 }}>Will be applied to future bills</div>
+                    </td>
+                  </tr>
+                </>
+              ) : null}
+            </tbody>
+          </table>
+
+          <div className="signature-section">
+            <div className="info-row"><span><strong>Payment Method:</strong></span><span>{data.method}</span></div>
+            {data.cashier ? <div className="info-row"><span><strong>Cashier:</strong></span><span>{data.cashier}</span></div> : null}
+            <div className="signature-line"></div>
+            <div style={{ textAlign: "center", fontSize: 7, marginTop: 2 }}>Cashier Signature</div>
+          </div>
+
+          <div className="footer">
+            {s.motto ? <div><strong>{s.motto}</strong></div> : null}
+            <div style={{ marginTop: 3 }}><strong>THANK YOU!</strong></div>
+            <div style={{ fontSize: 6, marginTop: 2, color: "#666" }}>This is a computer generated receipt</div>
+          </div>
+        </div>
+
+        <div className="print-buttons no-print">
+          <button onClick={() => window.print()} className="btn btn-print">Print Receipt</button>
+          <button onClick={() => window.close()} className="btn btn-back">Close</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ════════════════════════════════════════════════════════════════════════
+   3+4. TERMINAL BILLS — creche_bill.php (portrait) / creche_bill_landscape.php
+   ════════════════════════════════════════════════════════════════════════ */
+
+export type LegacyArrearsInvoice = { title: string; term: string; year: string; due: number };
+export type LegacyNextTermItem = { title: string; gross: number }; // gross = fee before discount
+export type LegacyBill = {
+  student: { name: string; code: string };
+  classDisplay: string;
+  arrearsInvoices: LegacyArrearsInvoice[];
+  feedingOwe: number;
+  classesOwe: number;
+  transportOwe: number;
+  nextTermItems: LegacyNextTermItem[];
+  nextTermDiscount: number; // invoice-level discount (shown as one row, CI3 parity)
+  nextTermTotal: number; // Σ due (net of discount & payments) — CI3 "Total Next Term Bills"
+  studentCredit: number; // prepaid credit balance
+};
+export type LegacyBillsData = {
+  nextTerm: string; // e.g. "First Term"
+  nextYear: string; // e.g. "2026/2027"
+  currency: string; // e.g. "GH₵"
+  school: { name: string; location: string; phone: string; boxNumber: string; digitalAddress: string; logoUrl: string | null };
+  bills: LegacyBill[];
+};
+
+/* shared bill math (both orientations) — creche_bill.php logic, verbatim */
+function billMath(b: LegacyBill) {
+  const invoiceArrearsTotal = b.arrearsInvoices.reduce((s, x) => s + x.due, 0);
+  const dailyFeeArrears = b.feedingOwe + b.classesOwe + b.transportOwe;
+  const arrearsTotal = invoiceArrearsTotal + dailyFeeArrears;
+  const subtotalBeforeCredit = arrearsTotal + b.nextTermTotal;
+  const showCredit = b.studentCredit > 0;
+  const creditToApply = b.studentCredit;
+  const grandTotal = showCredit ? subtotalBeforeCredit - creditToApply : subtotalBeforeCredit;
+  const nextSubtotal = b.nextTermItems.reduce((s, x) => s + x.gross, 0);
+  return { invoiceArrearsTotal, dailyFeeArrears, arrearsTotal, subtotalBeforeCredit, showCredit, creditToApply, grandTotal, nextSubtotal };
+}
+/* first phone only (PHP: preg_split('/[|\\/]/', $system_phone)) */
+const firstPhone = (phone: string) => phone.split(/[|/]/)[0]?.trim() ?? phone;
+
+/* ── shared CSS blocks, verbatim from the PHP files (scoped .ci3-doc → body).
+   NOTE: the per-orientation `page` rule is injected BEFORE this block — the
+   PHP defines `page { … }` first and `@media screen { page { display:none } }`
+   after it, so inactive pages hide on screen; reversing that order would let
+   the base `display:flex` defeat the hide rule (found in browser verification). ── */
+const BILL_BASE_CSS = `
+* { margin: 0; padding: 0; box-sizing: border-box; }
+.ci3-bill { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; color: #2c3e50; background: #f5f5f5; display: flex; justify-content: center; align-items: flex-start; min-height: 100px; }
+.ci3-bill .content-wrapper { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+.ci3-bill .header { border-bottom: 3px solid #3498db; padding-bottom: 8px; margin-bottom: 10px; }
+.ci3-bill .school-logo { max-height: 60px; width: auto; }
+.ci3-bill .school-name { font-size: 15px; font-weight: bold; color: #2c3e50; text-align: center; margin-bottom: 3px; }
+.ci3-bill .school-details { font-size: 11px; color: #34495e; text-align: center; line-height: 1.4; }
+.ci3-bill .report-badge { background: linear-gradient(135deg, #e74c3c, #c0392b); color: white; padding: 4px 8px; border-radius: 4px; font-size: 10px; font-weight: bold; text-transform: uppercase; display: inline-block; }
+.ci3-bill .student-info { background: linear-gradient(135deg, #ecf0f1, #d5dbdb); padding: 7px; margin-bottom: 8px; border-radius: 4px; }
+.ci3-bill .student-info table { width: 100%; font-size: 11px; }
+.ci3-bill .student-info td { padding: 2px 4px; }
+.ci3-bill .student-name { font-weight: bold; text-transform: uppercase; color: #2c3e50; font-size: 13px; }
+.ci3-bill .section-title { font-size: 12px; font-weight: bold; text-align: center; margin: 6px 0 4px 0; background: linear-gradient(135deg, #3498db, #2980b9); color: white; padding: 4px; border-radius: 3px; text-transform: uppercase; }
+.ci3-bill .bills-table { width: 100%; border-collapse: collapse; margin-bottom: 6px; font-size: 11px; }
+.ci3-bill .bills-table th { background: linear-gradient(135deg, #34495e, #2c3e50); color: white; padding: 4px; font-size: 10px; font-weight: bold; text-transform: uppercase; }
+.ci3-bill .bills-table td { padding: 3px 4px; border: 1px solid #bdc3c7; }
+.ci3-bill .bills-table .amount-cell { text-align: right; font-weight: 600; }
+.ci3-bill .arrears-row { background: linear-gradient(135deg, #fadbd8, #f5b7b1); color: #c0392b; }
+.ci3-bill .new-bill-row { background: linear-gradient(135deg, #d5f4e6, #a8e6cf); color: #27ae60; }
+.ci3-bill .total-row { background: linear-gradient(135deg, #ecf0f1, #d5dbdb); font-weight: bold; }
+.ci3-bill .grand-total-row { background: linear-gradient(135deg, #e74c3c, #c0392b); color: white; font-weight: bold; font-size: 12px; }
+.ci3-bill .footer-note { position: absolute; bottom: 10mm; left: 10mm; right: 10mm; padding: 6px; background: #ecf0f1; border-left: 3px solid #e74c3c; font-size: 10px; font-style: italic; }
+.ci3-bill .print-btn { display: none; }
+.ci3-bill .pagination-controls { display: none; }
+@media screen {
+  .ci3-bill { padding: 20px; }
+  /* legacy PHP had these position:fixed on a standalone popup page — inside
+     the app shell, fixed chrome would cover the sidebar/nav, so they stay
+     in-flow at the foot of the bills (same look, embedded-safe) */
+  .ci3-bill .print-btn { display: block; text-align: center; margin: 15px 0; }
+  .ci3-bill .btn { padding: 12px 24px; margin: 0 6px; border: none; border-radius: 6px; font-size: 13px; font-weight: 700; cursor: pointer; box-shadow: 0 4px 6px rgba(0,0,0,0.25); text-transform: uppercase; letter-spacing: 0.5px; transition: all 0.3s ease; }
+  .ci3-bill .btn:hover { transform: translateY(-2px); box-shadow: 0 6px 12px rgba(0,0,0,0.3); }
+  .ci3-bill .btn:active { transform: translateY(0); box-shadow: 0 2px 4px rgba(0,0,0,0.2); }
+  .ci3-bill .btn-print { background: linear-gradient(135deg, #27ae60, #2ecc71); color: white; }
+  .ci3-bill .btn-print:hover { background: linear-gradient(135deg, #2ecc71, #27ae60); }
+  .ci3-bill .btn-close { background: linear-gradient(135deg, #e74c3c, #c0392b); color: white; }
+  .ci3-bill .btn-close:hover { background: linear-gradient(135deg, #c0392b, #e74c3c); }
+  .ci3-bill .pagination-controls { display: flex; align-items: center; justify-content: center; margin: 10px auto; width: fit-content; background: white; padding: 10px 20px; border-radius: 8px; box-shadow: 0 4px 8px rgba(0,0,0,0.2); gap: 12px; }
+  .ci3-bill .btn-nav { padding: 8px 16px; background: linear-gradient(135deg, #3498db, #2980b9); color: white; border: none; border-radius: 4px; font-size: 12px; font-weight: 700; cursor: pointer; transition: all 0.3s ease; }
+  .ci3-bill .btn-nav:hover:not(:disabled) { background: linear-gradient(135deg, #2980b9, #3498db); transform: translateY(-1px); }
+  .ci3-bill .btn-nav:disabled { opacity: 0.4; cursor: not-allowed; }
+  .ci3-bill .page-info { font-size: 13px; font-weight: 600; color: #2c3e50; min-width: 120px; text-align: center; }
+  .ci3-bill page { display: none; }
+  .ci3-bill page.active { display: flex; }
+}
+@media print {
+  .ci3-bill { margin: 0; padding: 0; background: white; display: block; }
+  .ci3-bill page { box-shadow: none; margin: 0 auto; padding: 8mm; padding-bottom: 25mm; width: 148mm; height: 210mm; }
+  .ci3-bill .header { border-bottom: 3px solid #000 !important; background: white !important; color: #000 !important; }
+  .ci3-bill .school-name { color: #000 !important; background: white !important; padding: 4px 8px !important; border-radius: 0 !important; }
+  .ci3-bill .school-details { color: #000 !important; }
+  .ci3-bill .report-badge { background: white !important; color: #000 !important; border: 2px solid #000 !important; font-weight: bold !important; }
+  .ci3-bill .student-info { background: white !important; border: 2px solid #000 !important; }
+  .ci3-bill .student-info strong { background: white !important; padding: 2px 4px !important; border-radius: 0 !important; }
+  .ci3-bill .student-name { background: white !important; padding: 3px 6px !important; border-radius: 0 !important; }
+  .ci3-bill .section-title { background: white !important; color: #000 !important; border: 2px solid #000 !important; border-bottom-width: 2px !important; font-weight: bold !important; padding: 5px 8px !important; }
+  .ci3-bill .bills-table th { background: white !important; color: #000 !important; border: 1px solid #000 !important; font-weight: bold !important; }
+  .ci3-bill .bills-table td { border: 1px solid #000 !important; background: white !important; }
+  .ci3-bill .arrears-row td { background: white !important; color: #000 !important; font-style: italic; }
+  .ci3-bill .new-bill-row td { background: white !important; color: #000 !important; }
+  .ci3-bill .total-row { background: white !important; border-top: 2px solid #000 !important; border-bottom: 2px solid #000 !important; }
+  .ci3-bill .total-row td { background: white !important; }
+  .ci3-bill .grand-total-row { background: white !important; color: #000 !important; border: 2px solid #000 !important; font-weight: bold !important; }
+  .ci3-bill .grand-total-row td { background: white !important; }
+  .ci3-bill tr.credit-green { background: white !important; border: 2px solid #000 !important; }
+  .ci3-bill tr.credit-green td { background: white !important; color: #000 !important; font-weight: bold !important; }
+  .ci3-bill .footer-note { background: white !important; border: 2px solid #000 !important; border-left-width: 3px !important; }
+  .ci3-bill .footer-note strong { background: white !important; padding: 2px 5px !important; border-radius: 0 !important; }
+  .ci3-bill .credit-summary-yellow { background: white !important; border: 2px solid #000 !important; }
+  .ci3-bill .credit-summary-green { background: white !important; border: 2px solid #000 !important; }
+  .ci3-bill body, .ci3-bill td, .ci3-bill th, .ci3-bill div, .ci3-bill span, .ci3-bill p { color: #000 !important; }
+  .ci3-bill .bills-table { border-collapse: collapse !important; }
+  .ci3-bill page { display: flex !important; }
+  @page { size: A5 portrait; margin: 0; }
+  * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+}`;
+
+/* shared footer-note logic — creche_bill.php, verbatim text */
+function BillFooterNote({ data, b, m }: { data: LegacyBillsData; b: LegacyBill; m: ReturnType<typeof billMath> }) {
+  const phone = firstPhone(data.school.phone);
+  return (
+    <div className="footer-note">
+      {m.showCredit && b.studentCredit > 0 && m.subtotalBeforeCredit > 0 ? (
+        <span><strong>Note:</strong> Your prepaid credit of {data.currency} {phpNum(Math.min(b.studentCredit, m.subtotalBeforeCredit))} has been applied to reduce your outstanding balance. Please settle at least 60% of the remaining amount before the next term begins. For inquiries, contact the accounts office on {phone}.</span>
+      ) : m.grandTotal > 0 ? (
+        <span><strong>Note:</strong> Please settle at least 60% of the outstanding amount before the next term begins. For inquiries, contact the accounts office on {phone}.</span>
+      ) : m.subtotalBeforeCredit > 0 ? (
+        <span><strong>Note:</strong> Please settle at least 60% of the outstanding amount before the next term begins. For inquiries, contact the accounts office on {phone}.</span>
+      ) : (
+        <span><strong>Note:</strong> Your account is currently clear. {b.studentCredit > 0 ? `You have a prepaid credit balance of ${data.currency} ${phpNum(b.studentCredit)} which will be applied to future bills.` : ""} For inquiries, contact the accounts office on {phone}.</span>
+      )}
+    </div>
+  );
+}
+
+/* shared pagination chrome — creche_bill.php JS, ported */
+function BillPagination({ rootRef, itemsPerPage }: { rootRef: React.RefObject<HTMLDivElement | null>; itemsPerPage: number }) {
+  const pageInfo = useRef<HTMLSpanElement>(null);
+  const btnPrev = useRef<HTMLButtonElement>(null);
+  const btnNext = useRef<HTMLButtonElement>(null);
+  const showPageRef = useRef<(n: number) => void>(() => {});
+  const currentPageRef = useRef(1);
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root) return;
+    const allPages = Array.from(root.querySelectorAll("page"));
+    const totalPages = Math.max(1, Math.ceil(allPages.length / itemsPerPage));
+    let currentPage = 1;
+    const updatePageInfo = () => {
+      const start = (currentPage - 1) * itemsPerPage + 1;
+      const end = Math.min(currentPage * itemsPerPage, allPages.length);
+      if (pageInfo.current) pageInfo.current.textContent = `Students ${start}-${end} of ${allPages.length}`;
+      if (btnPrev.current) btnPrev.current.disabled = currentPage === 1;
+      if (btnNext.current) btnNext.current.disabled = currentPage === totalPages;
+    };
+    const showPage = (n: number) => {
+      currentPage = Math.max(1, Math.min(totalPages, n));
+      currentPageRef.current = currentPage;
+      allPages.forEach((p) => p.classList.remove("active"));
+      const startIdx = (currentPage - 1) * itemsPerPage;
+      const endIdx = Math.min(startIdx + itemsPerPage, allPages.length);
+      for (let i = startIdx; i < endIdx; i++) allPages[i].classList.add("active");
+      updatePageInfo();
+    };
+    showPageRef.current = showPage;
+    showPage(1);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "ArrowLeft" && currentPage > 1) showPage(currentPage - 1);
+      else if (e.key === "ArrowRight" && currentPage < totalPages) showPage(currentPage + 1);
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [rootRef, itemsPerPage]);
+  return (
+    <>
+      <div className="pagination-controls">
+        <button ref={btnPrev} className="btn-nav" onClick={() => showPageRef.current(currentPageRef.current - 1)}>‹ Previous</button>
+        <span className="page-info" ref={pageInfo}>Page 1 of 1</span>
+        <button ref={btnNext} className="btn-nav" onClick={() => showPageRef.current(currentPageRef.current + 1)}>Next ›</button>
+      </div>
+      <div className="print-btn">
+        <button onClick={() => window.print()} className="btn btn-print">🖨 Print Bills</button>
+        <button onClick={() => window.close()} className="btn btn-close">✖ Close</button>
+      </div>
+    </>
+  );
+}
+
+/* ── 3. PORTRAIT — creche_bill.php (A5 148×210mm, 3 bills per screen) ── */
+export function LegacyBillsPortrait({ data }: { data: LegacyBillsData }) {
+  const rootRef = useRef<HTMLDivElement>(null);
+  const today = useMemo(() => phpDate(new Date()), []);
+  return (
+    <div className="ci3-doc ci3-bill" ref={rootRef}>
+      <style>{`
+.ci3-bill { font-size: 12px; }
+.ci3-bill page { display: flex; flex-direction: column; width: 148mm; height: 210mm; flex-shrink: 0; margin: 0 auto 20px auto; background: white; box-shadow: 0 2px 8px rgba(0,0,0,0.1); padding: 10mm; padding-bottom: 25mm; page-break-after: always; position: relative; overflow: hidden; }
+${BILL_BASE_CSS}
+`}</style>
+      {data.bills.map((b, idx) => {
+        const m = billMath(b);
+        return (
+          <page key={idx}>
+            <div className="content-wrapper">
+              <div className="header">
+                <table style={{ width: "100%" }}>
+                  <tbody>
+                    <tr>
+                      <td style={{ width: 50, verticalAlign: "top" }}>
+                        {data.school.logoUrl ? <img src={data.school.logoUrl} className="school-logo" alt="Logo" /> : null}
+                      </td>
+                      <td style={{ verticalAlign: "top" }}>
+                        <div className="school-name" style={{ textTransform: "uppercase" }}>{data.school.name}</div>
+                        <div className="school-details">
+                          {data.school.location} | {data.school.phone}<br />
+                          {data.school.boxNumber} | {data.school.digitalAddress}
+                        </div>
+                      </td>
+                      <td style={{ width: 100, textAlign: "right", verticalAlign: "top" }}>
+                        <div className="report-badge">Terminal Bills</div>
+                        <div style={{ fontSize: 9, marginTop: 3, fontWeight: 600, color: "#2c3e50" }}>
+                          Term {data.nextTerm} | {data.nextYear}
+                        </div>
+                        <div style={{ fontSize: 9, marginTop: 2, fontWeight: 600 }}>{today}</div>
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+
+              <div className="student-info">
+                <table>
+                  <tbody>
+                    <tr><td style={{ width: "25%" }}><strong>Student:</strong></td><td className="student-name">{b.student.name}</td></tr>
+                    <tr><td><strong>ID:</strong></td><td>{b.student.code}</td></tr>
+                    <tr><td><strong>Class:</strong></td><td>{b.classDisplay}</td></tr>
+                  </tbody>
+                </table>
+              </div>
+
+              {/* Outstanding Arrears */}
+              {m.arrearsTotal > 0 && (
+                <>
+                  <div className="section-title">Outstanding Arrears</div>
+                  <table className="bills-table">
+                    <thead>
+                      <tr>
+                        <th>Item</th>
+                        <th style={{ width: 95, whiteSpace: "nowrap" }}>Amount ({data.currency})</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {b.arrearsInvoices.filter((x) => x.due > 0).map((inv, i) => (
+                        <tr className="arrears-row" key={i}>
+                          <td>{inv.title} [Term {inv.term} | {inv.year}]</td>
+                          <td className="amount-cell">{phpNum(inv.due)}</td>
+                        </tr>
+                      ))}
+                      {b.feedingOwe > 0 && <tr className="arrears-row"><td>Feeding Fee</td><td className="amount-cell">{phpNum(b.feedingOwe)}</td></tr>}
+                      {b.classesOwe > 0 && <tr className="arrears-row"><td>Classes Fee</td><td className="amount-cell">{phpNum(b.classesOwe)}</td></tr>}
+                      {b.transportOwe > 0 && <tr className="arrears-row"><td>Transport Fare</td><td className="amount-cell">{phpNum(b.transportOwe)}</td></tr>}
+                      <tr className="total-row"><td><strong>Total Arrears</strong></td><td className="amount-cell"><strong>{phpNum(m.arrearsTotal)}</strong></td></tr>
+                    </tbody>
+                  </table>
+                </>
+              )}
+
+              {/* Next Term Bills */}
+              {b.nextTermItems.length > 0 && (
+                <>
+                  <div className="section-title">Next Term Bills</div>
+                  <table className="bills-table">
+                    <thead>
+                      <tr>
+                        <th>Item</th>
+                        <th style={{ width: 95, whiteSpace: "nowrap" }}>Amount ({data.currency})</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {b.nextTermItems.map((it, i) => (
+                        <tr className="new-bill-row" key={i}>
+                          <td>{it.title}</td>
+                          <td className="amount-cell">{phpNum(it.gross)}</td>
+                        </tr>
+                      ))}
+                      {b.nextTermDiscount > 0 && (
+                        <>
+                          <tr className="total-row"><td><strong>Subtotal (Before Discount)</strong></td><td className="amount-cell"><strong>{phpNum(m.nextSubtotal)}</strong></td></tr>
+                          <tr className="credit-green" style={{ background: "#d4edda", color: "#28a745" }}>
+                            <td><strong>Discount</strong></td><td className="amount-cell"><strong>- {phpNum(b.nextTermDiscount)}</strong></td>
+                          </tr>
+                        </>
+                      )}
+                      <tr className="total-row"><td><strong>Total Next Term Bills</strong></td><td className="amount-cell"><strong>{phpNum(b.nextTermTotal)}</strong></td></tr>
+                    </tbody>
+                  </table>
+                </>
+              )}
+
+              {/* Grand total — credit-aware (creche_bill.php combined section) */}
+              {m.showCredit ? (
+                <table className="bills-table" style={{ marginTop: 8 }}>
+                  <tbody>
+                    <tr className="credit-summary-yellow" style={{ background: "linear-gradient(135deg, #fff3cd, #ffeaa7)", color: "#856404", fontWeight: "bold" }}>
+                      <td><strong>Subtotal (Arrears + Next Term)</strong></td>
+                      <td className="amount-cell" style={{ width: 95 }}><strong>{phpNum(m.subtotalBeforeCredit)}</strong></td>
+                    </tr>
+                    <tr className="credit-summary-green" style={{ background: "linear-gradient(135deg, #d4edda, #a8e6a0)", color: "#155724", fontWeight: "bold" }}>
+                      <td><strong>LESS: Prepaid Credit Applied</strong></td>
+                      <td className="amount-cell" style={{ width: 95 }}><strong>- {phpNum(m.creditToApply)}</strong></td>
+                    </tr>
+                    <tr className="grand-total-row">
+                      <td><strong>TOTAL AMOUNT DUE</strong></td>
+                      <td className="amount-cell" style={{ width: 95 }}><strong>{phpNum(m.grandTotal)}</strong></td>
+                    </tr>
+                  </tbody>
+                </table>
+              ) : m.subtotalBeforeCredit > 0 ? (
+                <table className="bills-table" style={{ marginTop: 8 }}>
+                  <tbody>
+                    <tr className="grand-total-row">
+                      <td><strong>TOTAL AMOUNT DUE</strong></td>
+                      <td className="amount-cell" style={{ width: 95 }}><strong>{phpNum(m.grandTotal)}</strong></td>
+                    </tr>
+                  </tbody>
+                </table>
+              ) : null}
+            </div>
+
+            <BillFooterNote data={data} b={b} m={m} />
+          </page>
+        );
+      })}
+      <BillPagination rootRef={rootRef} itemsPerPage={3} />
+    </div>
+  );
+}
+
+/* ── 4. LANDSCAPE — creche_bill_landscape.php (A5 210×148mm, 2 per screen) ── */
+export function LegacyBillsLandscape({ data }: { data: LegacyBillsData }) {
+  const rootRef = useRef<HTMLDivElement>(null);
+  return (
+    <div className="ci3-doc ci3-bill ci3-bill-landscape" ref={rootRef}>
+      <style>{`
+.ci3-bill-landscape { font-size: 11px; }
+.ci3-bill-landscape page { display: flex; flex-direction: column; width: 210mm; height: 148mm; flex-shrink: 0; margin: 0 auto 20px auto; background: white; box-shadow: 0 2px 8px rgba(0,0,0,0.1); padding: 8mm; padding-bottom: 20mm; page-break-after: always; position: relative; overflow: hidden; }
+.ci3-bill-landscape .header { border-bottom: 3px solid #3498db; padding-bottom: 6px; margin-bottom: 8px; }
+.ci3-bill-landscape .school-name { font-size: 17px; margin-bottom: 2px; }
+.ci3-bill-landscape .school-details { font-size: 12px; }
+.ci3-bill-landscape .report-badge { padding: 3px 6px; border-radius: 3px; font-size: 9px; }
+.ci3-bill-landscape .student-info { padding: 5px; margin-bottom: 6px; border-radius: 3px; }
+.ci3-bill-landscape .student-info table { font-size: 11px; }
+.ci3-bill-landscape .student-info td { padding: 1px 3px; }
+.ci3-bill-landscape .student-name { font-size: 12px; }
+.ci3-bill-landscape .section-title { font-size: 11px; margin: 4px 0 3px 0; padding: 2px; border-radius: 2px; }
+.ci3-bill-landscape .bills-container { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 50px; }
+.ci3-bill-landscape .bills-table { font-size: 10px; margin-bottom: 5px; }
+.ci3-bill-landscape .bills-table th { padding: 2px; font-size: 9px; }
+.ci3-bill-landscape .bills-table td { padding: 2px; }
+.ci3-bill-landscape .grand-total-row { font-size: 11px; }
+.ci3-bill-landscape .footer-note { position: absolute; bottom: 8mm; left: 8mm; right: 8mm; padding: 4px; font-size: 9px; }
+${BILL_BASE_CSS}
+@media print {
+  .ci3-bill-landscape page { box-shadow: none; margin: 0 auto; padding: 6mm; padding-bottom: 20mm; width: 210mm; height: 148mm; }
+  .ci3-bill-landscape page { display: flex !important; }
+  @page { size: A5 landscape; margin: 0; }
+  .ci3-bill-landscape .arrears-row { font-weight: 600 !important; }
+  .ci3-bill-landscape .no-arrears-row { background: white !important; border: 1px solid #000 !important; }
+}
+`}</style>
+      {data.bills.map((b, idx) => {
+        const m = billMath(b);
+        const noArrears = m.arrearsTotal <= 0;
+        return (
+          <page key={idx}>
+            <div className="content-wrapper">
+              {/* Header */}
+              <div className="header" style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+                {data.school.logoUrl ? <img src={data.school.logoUrl} alt="School Logo" className="school-logo" /> : <span />}
+                <div style={{ flex: 1, textAlign: "center" }}>
+                  <div className="school-name" style={{ textTransform: "uppercase" }}>{data.school.name}</div>
+                  <div className="school-details">
+                    {data.school.location} | {data.school.phone}<br />
+                    {data.school.boxNumber} | {data.school.digitalAddress}
+                  </div>
+                </div>
+                <span className="report-badge">Terminal Bill</span>
+              </div>
+
+              {/* Student Info */}
+              <div className="student-info">
+                <table>
+                  <tbody>
+                    <tr>
+                      <td style={{ width: "60%" }}><strong>Name:</strong> <span className="student-name">{b.student.name}</span></td>
+                      <td style={{ width: "40%" }}><strong>Student ID:</strong> {b.student.code}</td>
+                    </tr>
+                    <tr>
+                      <td><strong>Class:</strong> {b.classDisplay}</td>
+                      <td><strong>Term | Year:</strong> Term {data.nextTerm}, {data.nextYear}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+
+              {/* Two Column Layout for Bills */}
+              <div className="bills-container">
+                {/* Left Column: Arrears */}
+                <div className="arrears-section">
+                  <div className="section-title">Outstanding Arrears</div>
+                  <table className="bills-table">
+                    <thead>
+                      <tr>
+                        <th style={{ width: "70%" }}>Description</th>
+                        <th style={{ width: "30%", whiteSpace: "nowrap", textAlign: "right" }}>Amount (GHC)</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {noArrears ? (
+                        <tr className="no-arrears-row">
+                          <td colSpan={2} style={{ textAlign: "center", padding: 8, color: "#27ae60", fontWeight: 600, background: "#d5f4e6" }}>
+                            No Outstanding Arrears
+                          </td>
+                        </tr>
+                      ) : (
+                        <>
+                          {b.arrearsInvoices.filter((x) => x.due > 0).map((inv, i) => (
+                            <tr className="arrears-row" key={i}>
+                              <td>{inv.title} - [T{inv.term}, {inv.year}]</td>
+                              <td className="amount-cell">{phpNum(inv.due)}</td>
+                            </tr>
+                          ))}
+                          {b.feedingOwe > 0 && <tr className="arrears-row"><td>Feeding Fees (Arrears)</td><td className="amount-cell">{phpNum(b.feedingOwe)}</td></tr>}
+                          {b.classesOwe > 0 && <tr className="arrears-row"><td>Extra Classes (Arrears)</td><td className="amount-cell">{phpNum(b.classesOwe)}</td></tr>}
+                          {b.transportOwe > 0 && <tr className="arrears-row"><td>Transport (Arrears)</td><td className="amount-cell">{phpNum(b.transportOwe)}</td></tr>}
+                        </>
+                      )}
+                      <tr className="total-row">
+                        <td style={{ textAlign: "right" }}><strong>Total Arrears:</strong></td>
+                        <td className="amount-cell"><strong>{phpNum(m.arrearsTotal)}</strong></td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+
+                {/* Right Column: Next Term Bills */}
+                <div className="next-term-section">
+                  {b.nextTermItems.length > 0 && (
+                    <>
+                      <div className="section-title">Next Term Bills</div>
+                      <table className="bills-table">
+                        <thead>
+                          <tr>
+                            <th style={{ width: "65%" }}>Description</th>
+                            <th style={{ width: "35%", whiteSpace: "nowrap", textAlign: "right" }}>Amount (GHC)</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {b.nextTermItems.map((it, i) => (
+                            <tr className="new-bill-row" key={i}>
+                              <td>{it.title}</td>
+                              <td className="amount-cell">{phpNum(it.gross)}</td>
+                            </tr>
+                          ))}
+                          {b.nextTermDiscount > 0 && (
+                            <>
+                              <tr style={{ background: "#f9f9f9" }}>
+                                <td style={{ textAlign: "right" }}><strong>Subtotal:</strong></td>
+                                <td className="amount-cell"><strong>{phpNum(m.nextSubtotal)}</strong></td>
+                              </tr>
+                              <tr style={{ background: "#d5f4e6", color: "#27ae60", fontWeight: 600 }}>
+                                <td style={{ textAlign: "right" }}>Discount Applied:</td>
+                                <td className="amount-cell">-{phpNum(b.nextTermDiscount)}</td>
+                              </tr>
+                            </>
+                          )}
+                          <tr className="total-row">
+                            <td style={{ textAlign: "right" }}><strong>Total Next Term:</strong></td>
+                            <td className="amount-cell"><strong>{phpNum(b.nextTermTotal)}</strong></td>
+                          </tr>
+                        </tbody>
+                      </table>
+                    </>
+                  )}
+                </div>
+              </div>
+
+              {/* Summary Table (Spans Both Columns) */}
+              {m.showCredit ? (
+                <table className="bills-table" style={{ marginTop: 6 }}>
+                  <tbody>
+                    <tr className="credit-summary-yellow" style={{ background: "linear-gradient(135deg, #fff3cd, #ffeaa7)", color: "#856404", fontWeight: "bold" }}>
+                      <td style={{ width: "65%", textAlign: "right" }}><strong>Subtotal (Arrears + Next Term):</strong></td>
+                      <td className="amount-cell" style={{ width: "35%" }}><strong>{phpNum(m.subtotalBeforeCredit)}</strong></td>
+                    </tr>
+                    <tr className="credit-summary-green" style={{ background: "linear-gradient(135deg, #d4edda, #a8e6a0)", color: "#155724", fontWeight: "bold" }}>
+                      <td style={{ textAlign: "right" }}><strong>LESS: Prepaid Credit Applied:</strong></td>
+                      <td className="amount-cell"><strong>- {phpNum(m.creditToApply)}</strong></td>
+                    </tr>
+                    <tr className="grand-total-row">
+                      <td style={{ textAlign: "right", fontSize: 11 }}><strong>TOTAL AMOUNT DUE:</strong></td>
+                      <td className="amount-cell" style={{ fontSize: 11 }}><strong>{phpNum(m.grandTotal)}</strong></td>
+                    </tr>
+                  </tbody>
+                </table>
+              ) : m.subtotalBeforeCredit > 0 ? (
+                <table className="bills-table" style={{ marginTop: 6 }}>
+                  <tbody>
+                    <tr className="grand-total-row">
+                      <td style={{ width: "65%", textAlign: "right", fontSize: 11 }}><strong>TOTAL AMOUNT DUE:</strong></td>
+                      <td className="amount-cell" style={{ width: "35%", fontSize: 11 }}><strong>{phpNum(m.grandTotal)}</strong></td>
+                    </tr>
+                  </tbody>
+                </table>
+              ) : null}
+            </div>
+
+            <BillFooterNote data={data} b={b} m={m} />
+          </page>
+        );
+      })}
+      <BillPagination rootRef={rootRef} itemsPerPage={2} />
+    </div>
+  );
+}

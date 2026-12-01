@@ -157,7 +157,6 @@ export function Fees() {
   const [discDialog, setDiscDialog] = useState<DiscountRow | "new" | null>(null);
   const [applyDialog, setApplyDialog] = useState<DiscountRow | null>(null);
   const [receipt, setReceipt] = useState<any | null>(null);
-  const [receiptStyle, setReceiptStyle] = useState<"A5" | "THERMAL">("A5");
   const [checkedReceipts, setCheckedReceipts] = useState<Set<string>>(new Set());
   const [bulkReceipts, setBulkReceipts] = useState<any[] | null>(null);
   const [bulkBusy, setBulkBusy] = useState(false);
@@ -1304,9 +1303,15 @@ function FlagDialog({ invoice, onOpenChange, onDone }: { invoice: any; onOpenCha
 
 function ReceiptDialog({ receipt, onOpenChange }: { receipt: any; onOpenChange: (o: boolean) => void }) {
   const isPayload = receipt && receipt.type && receipt.school;
-  const [style, setStyle] = useState<ReceiptStyle>("A5");
+  /* wave 79 — LEGACY CI3 is the default receipt print; an explicit user pick
+     overrides the school's preferred style for this viewing (the old code
+     let the server style win, so the style buttons never switched) */
+  const [styleOverride, setStyleOverride] = useState<ReceiptStyle | null>(null);
   const [copy, setCopy] = useState<"ORIGINAL" | "DUPLICATE">("ORIGINAL");
-  const activeStyle = (receipt?.style as ReceiptStyle) ?? style;
+  const activeStyle = styleOverride ?? ((receipt?.style as ReceiptStyle) ?? "LEGACY");
+  // reset the override when a new receipt is viewed (render-time reset pattern)
+  const [prevReceipt, setPrevReceipt] = useState(receipt);
+  if (prevReceipt !== receipt) { setPrevReceipt(receipt); setStyleOverride(null); }
   return (
     <Dialog open={!!receipt} onOpenChange={onOpenChange}>
       <DialogContent className={isPayload ? "max-w-[560px] max-h-[92vh] overflow-y-auto nice-scroll" : "max-w-sm"}>
@@ -1318,7 +1323,7 @@ function ReceiptDialog({ receipt, onOpenChange }: { receipt: any; onOpenChange: 
             <div className="print-area"><ReceiptDocument data={{ ...receipt, style: activeStyle }} copy={copy} /></div>
             <div className="no-print flex flex-wrap items-center justify-center gap-1.5">
               {RECEIPT_STYLES.map((s) => (
-                <Button key={s.value} size="sm" variant={activeStyle === s.value ? "default" : "outline"} className="h-7 text-xs" title={s.hint} onClick={() => setStyle(s.value)}>{s.label}</Button>
+                <Button key={s.value} size="sm" variant={activeStyle === s.value ? "default" : "outline"} className="h-7 text-xs" title={s.hint} onClick={() => setStyleOverride(s.value)}>{s.label}</Button>
               ))}
               <Button size="sm" variant={copy === "DUPLICATE" ? "default" : "outline"} className="h-7 text-xs gap-1" onClick={() => setCopy(copy === "ORIGINAL" ? "DUPLICATE" : "ORIGINAL")} title="Mark this print as a duplicate copy">
                 <CopyIcon className="size-3.5" /> {copy}

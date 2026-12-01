@@ -20,8 +20,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { StatCard, ModuleHeader, LoadingBlock, EmptyState, FilterBar, FilterSelect, FilterSearch } from "@/components/ui-helpers";
 import { fmtCedi, fmtDate, PAYMENT_LABELS } from "@/lib/format";
 import { toast } from "@/hooks/use-toast";
-import { LogoMark, KenteStrip } from "@/components/brand";
-import { amountInWords } from "@/components/receipts";
+import { LegacyBillsPortrait, LegacyBillsLandscape } from "@/components/legacy-prints";
 import { cn } from "@/lib/utils";
 import {
   TrendingUp, Wallet, AlertTriangle, Receipt, PieChart, BookOpenText, Timer, FileText, Plus,
@@ -57,20 +56,8 @@ type FinanceData = {
 };
 type LedgerRow = { date: string; kind: "DEBIT" | "CREDIT"; description: string; reference: string; amount: number; balance: number };
 type Ledger = { student: { name: string; index: string; classroom: string | null; guardian: string; guardianPhone: string }; yearLabel: string; rows: LedgerRow[]; closing: number };
-type TerminalBill = {
-  student: { id: string; name: string; index: string; guardian: string; guardianPhone: string };
-  classroom: string | null;
-  invoiceNo: string;
-  termLabel: string;
-  items: { name: string; amount: number }[];
-  discount: number;
-  discountReason: string | null;
-  paid: number;
-  balance: number;
-  dailyArrears: number;
-  transport: { route: string; fare: number } | null;
-  credit: number; // prepaid credit balance (overpayment) offsetting the total due
-};
+/* wave 79 — strict legacy CI3 creche_bill payload (arrears + next-term + daily split) */
+export type TerminalBillsData = import("@/components/legacy-prints").LegacyBillsData;
 
 const EXPENSE_CATEGORIES: { key: string; label: string }[] = [
   { key: "SALARIES", label: "Salaries & wages" },
@@ -381,10 +368,9 @@ function TerminalBillsTab({ data }: { data: FinanceData }) {
   const [students, setStudents] = useState<{ id: string; name: string }[]>([]);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [feeCategory, setFeeCategory] = useState("ALL");
-  const [bills, setBills] = useState<TerminalBill[] | null>(null);
+  const [bills, setBills] = useState<TerminalBillsData | null>(null);
   const [busy, setBusy] = useState(false);
-  // print orientation (CI3 creche_bill_landscape parity): landscape spreads
-  // wide item names / month grids across the A4 sheet
+  // print orientation — CI3 creche_bill (portrait) vs creche_bill_landscape parity
   const [landscape, setLandscape] = useState(false);
 
   useEffect(() => {
@@ -400,11 +386,11 @@ function TerminalBillsTab({ data }: { data: FinanceData }) {
     if (!currentSchoolId) return;
     setBusy(true);
     try {
-      const res = await apiPost<{ termLabel: string; bills: TerminalBill[] }>(`/api/school/${currentSchoolId}/ops/finance`, {
+      const res = await apiPost<TerminalBillsData>(`/api/school/${currentSchoolId}/ops/finance`, {
         action: "terminal-bills", classroomId: classroomId || undefined, studentIds: Array.from(selected), feeCategory,
       });
-      setBills(res.bills);
-      if (!res.bills.length) toast({ title: "No bills generated", description: "The selected learners have no current-term invoices." });
+      setBills(res);
+      if (!res.bills.length) toast({ title: "No bills generated", description: "The selected learners have no invoices." });
     } catch (e: any) { toast({ title: "Failed", description: e.message, variant: "destructive" }); } finally { setBusy(false); }
   }
 
@@ -459,149 +445,23 @@ function TerminalBillsTab({ data }: { data: FinanceData }) {
       </Card>
 
       {!bills ? (
-        <Card><CardContent><EmptyState icon={<FileText className="size-5" />} title="No terminal bills generated yet" hint="Pick a class, choose learners (or select all), then generate — each learner gets a printable slip with arrears and next-term bill." /></CardContent></Card>
+        <Card><CardContent><EmptyState icon={<FileText className="size-5" />} title="No terminal bills generated yet" hint="Pick a class, choose learners (or select all), then generate — each learner gets the legacy CI3 terminal bill: Outstanding Arrears + Next Term Bills, printed A5 portrait or landscape." /></CardContent></Card>
       ) : (
-        <div className="print-area space-y-4">
-          {landscape && <style>{"@media print { @page { size: A4 landscape; margin: 10mm; } }"}</style>}
-          <div className="no-print flex flex-wrap items-center justify-between gap-2">
-            <div className="text-sm text-muted-foreground">{bills.length} bill{bills.length === 1 ? "" : "s"} ready</div>
+        <div className="print-area">
+          {/* wave 79 — STRICT legacy CI3 templates: creche_bill.php (portrait) /
+              creche_bill_landscape.php (landscape), verbatim ports */}
+          {landscape ? <LegacyBillsLandscape data={bills} /> : <LegacyBillsPortrait data={bills} />}
+          <div className="no-print flex flex-wrap items-center justify-between gap-2 mt-4">
+            <div className="text-sm text-muted-foreground">{bills.bills.length} bill{bills.bills.length === 1 ? "" : "s"} ready — legacy CI3 {landscape ? "landscape" : "portrait"} template</div>
             <div className="flex items-center gap-2">
               <div className="flex rounded-lg border overflow-hidden">
                 <button onClick={() => setLandscape(false)} className={cn("px-3 py-1.5 text-xs font-medium", !landscape ? "bg-primary text-primary-foreground" : "hover:bg-secondary/60")}>Portrait</button>
                 <button onClick={() => setLandscape(true)} className={cn("px-3 py-1.5 text-xs font-medium", landscape ? "bg-primary text-primary-foreground" : "hover:bg-secondary/60")}>Landscape</button>
               </div>
-              <Button size="sm" onClick={() => window.print()} className="gap-1.5"><Printer className="size-4" /> Print all</Button>
             </div>
           </div>
-          {bills.map((b, i) => <TerminalBill key={i} bill={b} landscape={landscape} />)}
         </div>
       )}
-    </div>
-  );
-}
-
-function TerminalBill({ bill, landscape }: { bill: TerminalBill; landscape?: boolean }) {
-  const net = bill.items.reduce((a, x) => a + x.amount, 0);
-  const balance = bill.balance;
-  // prepaid credit (overpayment) offsets the arrears — never the future bus fare
-  const creditApplied = bill.credit > 0 ? Math.min(bill.credit, balance + bill.dailyArrears) : 0;
-  const totalDue = balance + bill.dailyArrears - creditApplied;
-  const grandTotal = totalDue + (bill.transport?.fare ?? 0);
-  // per-item discount breakdown: the invoice-level discount apportioned
-  // pro-rata across the bill items (last row absorbs the rounding difference)
-  const itemsWithDisc = (() => {
-    const gross = bill.items.reduce((s, x) => s + x.amount, 0);
-    if (!bill.discount || gross <= 0) return bill.items.map((x) => ({ ...x, disc: 0 }));
-    let left = bill.discount;
-    return bill.items.map((x, idx) => {
-      const isLast = idx === bill.items.length - 1;
-      const disc = isLast ? left : Math.round((x.amount * bill.discount) / gross);
-      left -= disc;
-      return { ...x, disc };
-    });
-  })();
-  return (
-    <div className={cn("print-sheet a5-sheet mx-auto bg-card text-card-foreground rounded-xl border shadow-sm overflow-hidden", landscape && "landscape-sheet")}>
-      <KenteStrip />
-      <div className="px-6 py-5">
-        <div className="flex items-start justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <LogoMark size={40} />
-            <div className="leading-tight">
-              <div className="font-bold text-base">Terminal Bill</div>
-              <div className="text-[10px] text-muted-foreground">Arrears &amp; next-term fees</div>
-            </div>
-          </div>
-          <div className="text-right">
-            <div className="text-[10px] uppercase tracking-wider text-muted-foreground">Statement of account</div>
-            <div className="font-mono text-xs">{bill.invoiceNo}</div>
-            <div className="text-[10px] text-muted-foreground">{bill.termLabel}</div>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-2 gap-2 mt-4 text-[12.5px]">
-          <div className="rounded-lg bg-secondary/60 p-2.5">
-            <div className="text-[9px] uppercase tracking-wider text-muted-foreground">Learner</div>
-            <div className="font-semibold">{bill.student.name}</div>
-            <div className="text-[11px] text-muted-foreground">{bill.student.index}</div>
-          </div>
-          <div className="rounded-lg bg-secondary/60 p-2.5">
-            <div className="text-[9px] uppercase tracking-wider text-muted-foreground">Class / guardian</div>
-            <div className="font-semibold">{bill.classroom ?? "—"}</div>
-            <div className="text-[11px] text-muted-foreground">{bill.student.guardian}</div>
-          </div>
-        </div>
-
-        {bill.items.length > 0 && (
-          <table className="w-full text-[12px] mt-3">
-            <thead>
-              <tr className="border-b text-left text-[9px] uppercase tracking-wider text-muted-foreground">
-                <th className="py-1.5 font-medium">Current term bill item</th>
-                <th className="py-1.5 font-medium text-right">Gross</th>
-                {bill.discount > 0 && <th className="py-1.5 font-medium text-right">Discount</th>}
-                <th className="py-1.5 font-medium text-right">Net</th>
-              </tr>
-            </thead>
-            <tbody>
-              {itemsWithDisc.map((it, i) => (
-                <tr key={i} className="border-b border-dashed">
-                  <td className="py-1.5">{it.name}</td>
-                  <td className="py-1.5 text-right tabular-nums">{fmtCedi(it.amount)}</td>
-                  {bill.discount > 0 && <td className="py-1.5 text-right tabular-nums text-emerald-700 dark:text-emerald-400">{it.disc ? `−${fmtCedi(it.disc)}` : "—"}</td>}
-                  <td className="py-1.5 text-right tabular-nums font-medium">{fmtCedi(it.amount - it.disc)}</td>
-                </tr>
-              ))}
-              {bill.discount > 0 && (
-                <tr className="border-b border-dashed text-emerald-700 font-medium">
-                  <td className="py-1.5">Total discount{bill.discountReason ? ` — ${bill.discountReason}` : ""}</td>
-                  <td className="py-1.5 text-right tabular-nums">{fmtCedi(net)}</td>
-                  <td className="py-1.5 text-right tabular-nums">−{fmtCedi(bill.discount)}</td>
-                  <td className="py-1.5 text-right tabular-nums">{fmtCedi(net - bill.discount)}</td>
-                </tr>
-              )}
-              <tr className="border-b"><td className="py-1.5 font-semibold" colSpan={bill.discount > 0 ? 3 : 2}>Paid to date</td><td className="py-1.5 text-right font-semibold tabular-nums text-emerald-700">{fmtCedi(bill.paid)}</td></tr>
-            </tbody>
-          </table>
-        )}
-
-        <div className="mt-3 space-y-1.5 text-[12.5px]">
-          {balance > 0 && (
-            <div className="flex justify-between rounded-lg bg-destructive/10 px-3 py-2">
-              <span className="font-medium">Term bill arrears</span>
-              <span className="font-bold tabular-nums text-destructive">{fmtCedi(balance)}</span>
-            </div>
-          )}
-          {bill.dailyArrears > 0 && (
-            <div className="flex justify-between rounded-lg bg-amber-500/10 px-3 py-2">
-              <span className="font-medium">Daily services arrears (meals, water…)</span>
-              <span className="font-bold tabular-nums text-amber-700 dark:text-amber-400">{fmtCedi(bill.dailyArrears)}</span>
-            </div>
-          )}
-          {creditApplied > 0 && (
-            <div className="flex justify-between rounded-lg bg-emerald-500/10 px-3 py-2">
-              <span className="font-medium">LESS: Prepaid credit applied</span>
-              <span className="font-bold tabular-nums text-emerald-700 dark:text-emerald-400">−{fmtCedi(creditApplied)}</span>
-            </div>
-          )}
-          {bill.transport && (
-            <div className="flex justify-between rounded-lg bg-secondary/60 px-3 py-2">
-              <span className="font-medium">Bus route {bill.transport.route} — next term fare</span>
-              <span className="font-semibold tabular-nums">{fmtCedi(bill.transport.fare)}</span>
-            </div>
-          )}
-          <div className="flex justify-between rounded-lg bg-primary/10 px-3 py-2.5">
-            <span className="font-bold">Total to settle / bring for resumption</span>
-            <span className="font-bold tabular-nums text-primary text-lg">{fmtCedi(grandTotal)}</span>
-          </div>
-          {grandTotal > 0 && <div className="text-[10px] italic text-muted-foreground text-right">{amountInWords(grandTotal)}</div>}
-        </div>
-
-        <div className="grid grid-cols-2 gap-8 pt-5 text-[10px] text-muted-foreground">
-          <div className="border-t border-border pt-1">Bursar&apos;s signature</div>
-          <div className="border-t border-border pt-1 text-right">Parent / guardian signature</div>
-        </div>
-      </div>
-      <KenteStrip />
     </div>
   );
 }
