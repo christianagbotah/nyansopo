@@ -112,6 +112,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
           return {
             id: e.student.id, nyansapoIndex: e.student.nyansapoIndex, name: `${e.student.firstName} ${e.student.lastName}`,
             otherNames: e.student.otherNames, gender: e.student.gender, dob: e.student.dateOfBirth,
+            photoUrl: e.student.photoUrl ?? null, // wave 81 — legacy CI3 ID card portrait
             classroom: e.classroom.name, classroomId: e.classroomId, rollNo: e.rollNo,
             guardianName: e.student.guardianName, guardianPhone: e.student.guardianPhone, relationship: e.student.relationship,
             admissionDate: e.admissionDate, status: e.status,
