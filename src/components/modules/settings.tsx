@@ -55,7 +55,7 @@ export function Settings() {
   const [tab, setTab] = useState("profile");
   const [form, setForm] = useState<any>({ motto: "", phone: "", email: "", curriculum: "GES", curricula: ["GES"], nasiaStatus: "", gnacopsStatus: "" });
   // branding & receipts preferences (SchoolSetting-backed)
-  const [branding, setBranding] = useState<{ logoUrl: string | null; signatureUrl: string | null; ssnitLogoUrl: string | null; receiptStyle: string; marksheetStyle: string; crecheStyle: string }>({ logoUrl: null, signatureUrl: null, ssnitLogoUrl: null, receiptStyle: "A5", marksheetStyle: "classic", crecheStyle: "creche" });
+  const [branding, setBranding] = useState<{ logoUrl: string | null; signatureUrl: string | null; ssnitLogoUrl: string | null; receiptStyle: string; marksheetStyle: string; crecheStyle: string }>({ logoUrl: null, signatureUrl: null, ssnitLogoUrl: null, receiptStyle: "LEGACY", marksheetStyle: "classic", crecheStyle: "creche" });
   // CI3 system_settings_modern General/Payment/Security fields (system.* KV)
   const [sys, setSys] = useState<any>({ slogan: "", address: "", boxNumber: "", digitalAddress: "", website: "", ssnitNumber: "", currency: "GHS", halfPaymentBy: "First Week", fullPaymentBy: "", momoAccountName: "", momoAccountNumber: "", autoLock: false });
   // school theme (CI3 app_theme / theme_settings parity)
@@ -76,7 +76,7 @@ export function Settings() {
     apiGet<any>(`/api/school/${currentSchoolId}/settings`).then((d) => {
       setData(d);
       setForm({ motto: d.school.motto ?? "", phone: d.school.phone ?? "", email: d.school.email ?? "", curriculum: d.school.curriculum, curricula: (() => { try { const arr = d.school.curricula ? JSON.parse(d.school.curricula) : [d.school.curriculum]; return Array.isArray(arr) && arr.length ? arr : [d.school.curriculum]; } catch { return [d.school.curriculum]; } })(), nasiaStatus: d.school.nasiaStatus, gnacopsStatus: d.school.gnacopsStatus });
-      setBranding({ logoUrl: d.branding?.logoUrl ?? null, signatureUrl: d.branding?.signatureUrl ?? null, ssnitLogoUrl: d.branding?.ssnitLogoUrl ?? null, receiptStyle: d.branding?.receiptStyle ?? "A5", marksheetStyle: d.templates?.marksheetStyle ?? "classic", crecheStyle: d.templates?.crecheStyle ?? "creche" });
+      setBranding({ logoUrl: d.branding?.logoUrl ?? null, signatureUrl: d.branding?.signatureUrl ?? null, ssnitLogoUrl: d.branding?.ssnitLogoUrl ?? null, receiptStyle: d.branding?.receiptStyle ?? "LEGACY", marksheetStyle: d.templates?.marksheetStyle ?? "classic", crecheStyle: d.templates?.crecheStyle ?? "creche" });
       setSys((prev: any) => ({ ...prev, ...(d.system ?? {}) }));
       const t: SchoolTheme | null = d.theme ?? null;
       const resolved = t && t.primary && t.secondary && t.accent ? t : DEFAULT_THEME;
@@ -314,6 +314,7 @@ export function Settings() {
                   <Select value={branding.receiptStyle} onValueChange={(v) => setBranding({ ...branding, receiptStyle: v })}>
                     <SelectTrigger><SelectValue /></SelectTrigger>
                     <SelectContent>
+                      <SelectItem value="LEGACY">Legacy CI3 — the old system's Courier counter receipt</SelectItem>
                       <SelectItem value="A5">Standard A5 — kente-accented, itemised</SelectItem>
                       <SelectItem value="FORMAL">Formal Bursar A5 — serif, dotted fields, amount in words</SelectItem>
                       <SelectItem value="MODERN">Modern Gradient — bold paid banner</SelectItem>
@@ -463,6 +464,7 @@ export function Settings() {
                 <Select value={branding.receiptStyle} onValueChange={(v) => setBranding({ ...branding, receiptStyle: v })}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>
+                      <SelectItem value="LEGACY">Legacy CI3 — the old system's Courier counter receipt</SelectItem>
                     <SelectItem value="A5">Standard A5 &mdash; kente-accented, itemised</SelectItem>
                     <SelectItem value="FORMAL">Formal Bursar A5 &mdash; serif, dotted fields, amount in words</SelectItem>
                     <SelectItem value="MODERN">Modern Gradient &mdash; bold paid banner</SelectItem>

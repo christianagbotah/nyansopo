@@ -278,7 +278,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
         staff: staff.map((s) => ({ id: s.id, fullName: s.fullName, role: s.role, title: s.title })),
         remarkTemplates: remarkTemplates.map((t) => ({ id: t.id, category: t.category, minPercent: t.minPercent, maxPercent: t.maxPercent, text: t.text, active: t.active })),
         conductItems: conductItems.map((c) => ({ id: c.id, name: c.name, kind: c.kind, active: c.active })),
-        branding: { logoUrl: pref("branding.logoUrl"), signatureUrl: pref("branding.signatureUrl"), ssnitLogoUrl: pref("branding.ssnitLogoUrl"), receiptStyle: pref("receipts.style") ?? "A5" },
+        branding: { logoUrl: pref("branding.logoUrl"), signatureUrl: pref("branding.signatureUrl"), ssnitLogoUrl: pref("branding.ssnitLogoUrl"), receiptStyle: pref("receipts.style") ?? "LEGACY" },
         templates: {
           marksheetStyle: pref("marksheets.style") ?? "classic",
           crecheStyle: pref("marksheets.crecheStyle") ?? "creche",
@@ -1080,7 +1080,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         const ssnitKind = saneImage(ssnitLogoUrl);
         if (ssnitKind) entries.push(["branding.ssnitLogoUrl", ssnitKind === "null" ? JSON.stringify(null) : JSON.stringify(await storeMedia({ db, schoolId, kind: "LOGO", dataUrl: ssnitLogoUrl as string }))]);
         if (receiptStyle != null) {
-          if (!["A5", "FORMAL", "MODERN", "THERMAL"].includes(receiptStyle)) return NextResponse.json({ error: "Unknown receipt style" }, { status: 400 });
+          if (!["LEGACY", "A5", "FORMAL", "MODERN", "THERMAL"].includes(receiptStyle)) return NextResponse.json({ error: "Unknown receipt style" }, { status: 400 });
           entries.push(["receipts.style", JSON.stringify(receiptStyle)]);
         }
         if (marksheetStyle != null) {
