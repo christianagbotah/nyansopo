@@ -459,7 +459,32 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
             if (!missing.length) { skipped++; continue; }
             for (const r of missing) await db.invoiceItem.create({ data: { invoiceId: have.id, name: r.title.toUpperCase(), amountCents: Math.round(Number(r.amountCents)) } });
             const added = missing.reduce((s, r) => s + Math.round(Number(r.amountCents)), 0);
-            await db.invoice.update({ where: { id: have.id }, data: { totalCents: have.totalCents + added, status: have.paidCents >= have.totalCents + added - have.discountCents ? have.status : have.status === "PAID" ? "PARTIAL" : have.status } });
+            // wave-82 audit fix: re-apply the learner's ACTIVE auto-apply discounts
+            // against the new gross so appended items get the same treatment as a
+            // fresh bill (CI3 updates the existing bill — subsidies ride with it).
+            // Manual discounts (no active apps) are left untouched.
+            const newTotal = have.totalCents + added;
+            const apps = appByStudent[e.studentId] ?? [];
+            if (apps.length) {
+              let pct = 0, fixed = 0;
+              const names: string[] = [];
+              for (const a of apps) {
+                const src = a.discountId
+                  ? { kind: "discount" as const, id: a.discountId, name: a.discount!.name, type: a.discount!.type, value: a.discount!.value, scope: a.discount!.scope }
+                  : { kind: "profile" as const, id: a.profileId!, name: a.profile!.name, type: a.profile!.method, value: a.profile!.value, category: a.profile!.category };
+                const eff = await effectiveValue(src, e.studentId, e.classroom.name);
+                const v = a.valueOverride ?? eff.value;
+                if (src.type === "PERCENT") pct += v;
+                else fixed += v;
+                names.push(src.name);
+              }
+              const amount = Math.min(newTotal, Math.round((newTotal * Math.min(100, pct)) / 100) + Math.min(newTotal, fixed));
+              const balance = newTotal - amount;
+              const status = have.paidCents >= balance ? "PAID" : have.paidCents > 0 ? "PARTIAL" : "UNPAID";
+              await db.invoice.update({ where: { id: have.id }, data: { totalCents: newTotal, discountCents: amount, discountReason: names.join(" + "), status } });
+            } else {
+              await db.invoice.update({ where: { id: have.id }, data: { totalCents: newTotal, status: have.paidCents >= newTotal - have.discountCents ? have.status : have.status === "PAID" ? "PARTIAL" : have.status } });
+            }
             updated++;
             totalBilled += added;
             continue;
