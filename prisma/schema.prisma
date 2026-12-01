@@ -2157,7 +2157,7 @@ model DiscountApplication {
   school         School           @relation(fields: [schoolId], references: [id])
   serviceId      String? // for DAILY_SERVICE scope: which service gets the subsidised rate
   valueOverride  Int? // per-application override of the discount value
-  status         String           @default("PENDING") // PENDING | APPROVED | REJECTED | REVOKED | EXPIRED
+  status         String           @default("PENDING") // PENDING | ACTIVE | REJECTED | REVOKED | EXPIRED (approve → ACTIVE; windows checked at read time)
   validFrom      DateTime?
   validTo        DateTime?
   reason         String?
