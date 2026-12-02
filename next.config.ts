@@ -7,11 +7,16 @@ import type { NextConfig } from "next";
  * ──────────────────────────────────────────────────────────────────── */
 const securityHeaders = [
   { key: "X-Content-Type-Options", value: "nosniff" },
-  { key: "X-Frame-Options", value: "SAMEORIGIN" },
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
   { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(self)" },
 ];
 if (process.env.NODE_ENV === "production") {
+  // X-Frame-Options: SAMEORIGIN breaks the sandbox preview panel, which
+  // embeds the app cross-origin in an iframe (browser shows the blocked
+  // icon instead of the page). Internal print-preview iframes are
+  // same-origin and unaffected either way. Production keeps the
+  // clickjacking protection; the sandbox dev server must not send it.
+  securityHeaders.push({ key: "X-Frame-Options", value: "SAMEORIGIN" });
   securityHeaders.push({ key: "Strict-Transport-Security", value: "max-age=31536000; includeSubDomains" });
 }
 
