@@ -233,7 +233,7 @@ function NavList({ items, current, target, onSelect }: { items: NavItem[]; curre
             <div className="pt-3 pb-1.5 px-3 text-[10px] font-semibold uppercase tracking-widest text-sidebar-foreground/40">{g.section}</div>
           )}
           {g.items.map((item) => (
-            <NavNode key={item.id} item={item} current={current} target={target} onSelect={onSelect} />
+            <NavNode key={`${item.id}-${item.target?.tab ?? ""}`} item={item} current={current} target={target} onSelect={onSelect} />
           ))}
         </div>
       ))}
