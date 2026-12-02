@@ -57,6 +57,58 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
       myStatus: r.status, myNote: r.note, myScore: r.score, myFeedback: r.feedback,
     });
 
+    // wave 84 — the people & events around each child: subject teachers (from
+    // the timetable's staffed slots), the class's exam timetable, and the
+    // family's discounts/scholarships. Classrooms are cached across children.
+    const teacherCache = new Map<string, { subject: string; teachers: { name: string; phone: string | null }[] }[]>();
+    const subjectTeachersFor = async (classroomId: string | null | undefined) => {
+      if (!classroomId) return [];
+      const hit = teacherCache.get(classroomId);
+      if (hit) return hit;
+      const slots = await db.timetableSlot.findMany({
+        where: { classroomId, staffId: { not: null } },
+        include: { subject: { select: { name: true } }, staff: { select: { fullName: true, phone: true } } },
+        orderBy: [{ dayOfWeek: "asc" }, { startMinute: "asc" }],
+      });
+      const bySubject = new Map<string, Map<string, { name: string; phone: string | null }>>();
+      for (const sl of slots) {
+        const subj = sl.subject?.name ?? sl.subjectName;
+        if (!subj || !sl.staff) continue;
+        if (!bySubject.has(subj)) bySubject.set(subj, new Map());
+        bySubject.get(subj)!.set(sl.staff.id, { name: sl.staff.fullName, phone: sl.staff.phone });
+      }
+      const arr = [...bySubject.entries()].map(([subject, ts]) => ({ subject, teachers: [...ts.values()] }));
+      teacherCache.set(classroomId, arr);
+      return arr;
+    };
+    const examCache = new Map<string, { id: string; examName: string; subject: string; date: string; startMinute: number; durationMin: number; venue: string | null }[]>();
+    const examTimetableFor = async (classroomId: string | null | undefined) => {
+      if (!classroomId) return [];
+      const hit = examCache.get(classroomId);
+      if (hit) return hit;
+      const entries = await db.examTimetableEntry.findMany({ where: { classroomId }, orderBy: [{ date: "asc" }, { startMinute: "asc" }] });
+      const arr = entries.map((e) => ({ id: e.id, examName: e.examName, subject: e.subjectName, date: e.date.toISOString(), startMinute: e.startMinute, durationMin: e.durationMin, venue: e.venue }));
+      examCache.set(classroomId, arr);
+      return arr;
+    };
+    // discounts & scholarships across the whole family — one query, filtered per child in the loop
+    const discountRows = await db.discountApplication.findMany({
+      where: { studentId: { in: user.linkedStudentIds } },
+      include: {
+        discount: { select: { name: true, type: true, value: true } },
+        profile: { select: { name: true, method: true, value: true } },
+      },
+      orderBy: { createdAt: "desc" },
+    });
+    const mapDiscount = (d: (typeof discountRows)[number]) => {
+      const src = d.discount ?? d.profile;
+      return {
+        id: d.id, name: src?.name ?? "Discount", method: src?.method ?? src?.type ?? "PERCENT", value: src?.value ?? 0,
+        status: d.status, reason: d.reason, appliedByName: d.appliedByName, approvedByName: d.approvedByName,
+        validFrom: d.validFrom?.toISOString() ?? null, validTo: d.validTo?.toISOString() ?? null, createdAt: d.createdAt.toISOString(),
+      };
+    };
+
     const children: any[] = [];
     for (const sid of user.linkedStudentIds) {
       const s = await db.student.findUnique({
@@ -68,11 +120,13 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
           reportCards: { orderBy: { createdAt: "desc" }, take: 3, include: { term: { include: { academicYear: true } }, results: true } },
           transportAssignments: { where: { active: true }, include: { route: true } },
           wallet: true,
-          libraryLoans: { where: { returnedAt: null }, include: { book: true }, orderBy: { dueAt: "asc" } },
+          libraryLoans: { include: { book: true }, orderBy: { issuedAt: "desc" }, take: 60 },
           bookRequests: { include: { book: true }, orderBy: { createdAt: "desc" }, take: 30 },
         },
       });
       if (!s) continue;
+      const classroomId = s.enrollments[0]?.classroom?.id ?? null;
+      const [subjectTeachers, examTimetable] = await Promise.all([subjectTeachersFor(classroomId), examTimetableFor(classroomId)]);
       const att = s.attendanceRecords;
       const presentish = att.filter((r) => r.status === "PRESENT" || r.status === "LATE").length;
       const activeAssignment = s.transportAssignments[0] ?? null;
@@ -84,6 +138,9 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
         gender: s.gender, status: s.status, guardianPhone: s.guardianPhone,
         classroom: s.enrollments[0]?.classroom?.name ?? null,
         classTeacher: s.enrollments[0]?.classroom?.classTeacher?.fullName ?? null,
+        classTeacherPhone: s.enrollments[0]?.classroom?.classTeacher?.phone ?? null,
+        subjectTeachers,
+        examTimetable,
         invoices: (s.invoices ?? []).map((i) => ({
           id: i.id, invoiceNo: i.invoiceNo, status: i.status, dueDate: i.dueDate, createdAt: i.createdAt,
           total: i.totalCents, discount: i.discountCents, paid: i.paidCents,
@@ -104,7 +161,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
           average: rc.average, position: rc.classPosition, classSize: rc.classSize, conduct: rc.conduct,
           interest: rc.interest, attendance: rc.attendance, teacherRemark: rc.teacherRemark, headRemark: rc.headRemark,
           promotion: rc.promotion, published: rc.published,
-          results: rc.results.map((r) => ({ subject: r.subjectName, isCore: r.isCore, total: r.total, grade: r.grade, remark: r.remark, position: r.position })),
+          results: rc.results.map((r) => ({ subject: r.subjectName, isCore: r.isCore, classScore: r.classScore, examScore: r.examScore, total: r.total, grade: r.grade, remark: r.remark, position: r.position })),
         })),
         transport: activeAssignment ? {
           route: activeAssignment.route.name, vehicleReg: activeAssignment.route.vehicleReg,
@@ -115,7 +172,9 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
           recentBoardings: boardings.map((b) => ({ date: b.date, direction: b.direction, fare: b.fareCents, paid: b.paidCents })),
         } : null,
         wallet: s.wallet ? { prepaid: s.wallet.prepaidCents, transport: s.wallet.transportCents } : null,
-        library: (s.libraryLoans ?? []).map((l) => ({ book: l.book.title, dueAt: l.dueAt, overdue: l.dueAt < now })),
+        discounts: discountRows.filter((d) => d.studentId === s.id).map(mapDiscount),
+        library: (s.libraryLoans ?? []).filter((l) => !l.returnedAt).map((l) => ({ book: l.book.title, dueAt: l.dueAt, overdue: l.dueAt < now })),
+        libraryHistory: (s.libraryLoans ?? []).filter((l) => !!l.returnedAt).slice(0, 15).map((l) => ({ book: l.book.title, author: l.book.author, issuedAt: l.issuedAt, returnedAt: l.returnedAt, fine: l.fineCents })),
         bookRequests: (s.bookRequests ?? []).map(mapBookRequest),
         homework: homeworkRows.filter((r) => r.studentId === s.id).map(mapHw),
       });

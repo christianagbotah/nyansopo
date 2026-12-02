@@ -10,7 +10,6 @@ import { Input } from "@/components/ui/input";
 import { DateField } from "@/components/date-field";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
@@ -19,7 +18,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { toast } from "@/hooks/use-toast";
 import { initials, avatarColor } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { Home, Wallet, CalendarCheck, GraduationCap, Bus, MessageSquareText, Megaphone, Phone, ArrowUpRight, CheckCircle2, AlertTriangle, Receipt, BookOpen, BookPlus, Hourglass, XCircle, Send, UtensilsCrossed, Clock, Loader2, Store, ShoppingCart, Trash2, ExternalLink, Package } from "lucide-react";
+import { Home, Users, School, CalendarDays, BookPlus, BarChart3, CalendarCheck, Wallet, BadgePercent, BookOpen, Bus, UtensilsCrossed, Store, MessageSquareText, Megaphone, Phone, ArrowUpRight, CheckCircle2, AlertTriangle, Receipt, GraduationCap, Hourglass, XCircle, Send, Clock, Loader2, ShoppingCart, Trash2, ExternalLink, Package, UserRound } from "lucide-react";
 import { PortalMessenger } from "@/components/portal-messenger";
 
 type Invoice = {
@@ -31,11 +30,15 @@ type ReportCard = {
   id: string; term: string; classroom: string; average: number | null; position: number | null; classSize: number | null;
   conduct: string | null; interest: string | null; attendance: string | null; teacherRemark: string | null; headRemark: string | null;
   promotion: string | null; published: boolean;
-  results: { subject: string; isCore: boolean; total: number | null; grade: string | null; remark: string | null; position: number | null }[];
+  results: { subject: string; isCore: boolean; classScore: number | null; examScore: number | null; total: number | null; grade: string | null; remark: string | null; position: number | null }[];
 };
 type Child = {
   id: string; name: string; otherNames: string | null; nyansapoIndex: string; gender: string; status: string; guardianPhone: string;
-  classroom: string | null; classTeacher: string | null;
+  classroom: string | null; classTeacher: string | null; classTeacherPhone: string | null;
+  // wave 84 — the people & events around the child (from timetable / exam docket / bursar)
+  subjectTeachers: { subject: string; teachers: { name: string; phone: string | null }[] }[];
+  examTimetable: { id: string; examName: string; subject: string; date: string; startMinute: number; durationMin: number; venue: string | null }[];
+  discounts: DiscountRow[];
   invoices: Invoice[];
   payments: { receiptNo: string; amount: number; method: string; paidAt: string; invoiceNo: string }[];
   attendance: { total: number; present: number; late: number; absent: number; rate: number | null; recent: { date: string; status: string }[] };
@@ -48,8 +51,15 @@ type Child = {
   wallet: null | { prepaid: number; transport: number };
   // iEduPro parity: library loans + book requests per child
   library: { book: string; dueAt: string; overdue: boolean }[];
+  libraryHistory: { book: string; author: string | null; issuedAt: string; returnedAt: string; fine: number }[];
   bookRequests: BookRequestLite[];
   homework: HwLite[];
+};
+// wave 84 — a discount / scholarship granted to a child (bursar-approved)
+type DiscountRow = {
+  id: string; name: string; method: string; value: number; status: string;
+  reason: string | null; appliedByName: string; approvedByName: string | null;
+  validFrom: string | null; validTo: string | null; createdAt: string;
 };
 // iEduPro parity: parents request books on behalf of their children
 type BookRequestLite = {
@@ -141,6 +151,49 @@ const PURPOSE_LABEL: Record<string, string> = { INVOICE: "School fees", WALLET: 
 // wave 78 — Ghana payment gateways the school can collect through
 const PROVIDER_NAMES: Record<string, string> = { HUBTEL: "Hubtel", PAYSTACK: "Paystack", FLUTTERWAVE: "Flutterwave" };
 
+/* ── wave 84 — the parent portal's full navigation menu ──────────────
+ * Grouped like a Ghanaian school report folder: Family, Academics,
+ * Finance, School life. Rendered as a sticky sidebar on desktop and a
+ * horizontally-scrolling pill bar on mobile. ─────────────────────── */
+const NAV: { group: string; items: { id: string; label: string; icon: React.ReactNode }[] }[] = [
+  { group: "Home", items: [{ id: "overview", label: "Overview", icon: <Home className="size-4" /> }] },
+  { group: "Family", items: [
+    { id: "children", label: "My children", icon: <Users className="size-4" /> },
+    { id: "teachers", label: "Teachers", icon: <School className="size-4" /> },
+  ] },
+  { group: "Academics", items: [
+    { id: "homework", label: "Homework", icon: <BookPlus className="size-4" /> },
+    { id: "exams", label: "Exams", icon: <CalendarDays className="size-4" /> },
+    { id: "assessment", label: "Assessment reports", icon: <BarChart3 className="size-4" /> },
+    { id: "attendance", label: "Attendance", icon: <CalendarCheck className="size-4" /> },
+  ] },
+  { group: "Finance", items: [
+    { id: "fees", label: "Fees & payments", icon: <Wallet className="size-4" /> },
+    { id: "discounts", label: "Scholarships & discounts", icon: <BadgePercent className="size-4" /> },
+  ] },
+  { group: "School life", items: [
+    { id: "library", label: "Library", icon: <BookOpen className="size-4" /> },
+    { id: "meals", label: "Meals & dining", icon: <UtensilsCrossed className="size-4" /> },
+    { id: "shop", label: "School shop", icon: <Store className="size-4" /> },
+    { id: "messages", label: "Messages", icon: <MessageSquareText className="size-4" /> },
+  ] },
+];
+// transport is appended per-child (only when the child rides a route)
+const navItemsFor = (child: Child | null) => {
+  const nav = NAV.map((g) => ({ ...g, items: [...g.items] }));
+  const life = nav.find((g) => g.group === "School life")!;
+  if (child?.transport) life.items.splice(life.items.findIndex((i) => i.id === "shop"), 0, { id: "transport", label: "Transport", icon: <Bus className="size-4" /> });
+  return nav;
+};
+// wave 84 — discount / scholarship application statuses (parent-facing)
+const DISCOUNT_STATUS: Record<string, { label: string; className: string }> = {
+  ACTIVE: { label: "Active", className: "bg-emerald-600" },
+  PENDING: { label: "Awaiting approval", className: "bg-amber-600" },
+  REJECTED: { label: "Declined", className: "bg-destructive" },
+  REVOKED: { label: "Revoked", className: "bg-zinc-500" },
+  EXPIRED: { label: "Expired", className: "bg-zinc-500" },
+};
+
 /** wave 78 — gateway chips: pick which gateway collects this payment.
  *  "live" = credentials on the deployment; "sandbox" = no keys at all, every
  *  gateway runs the rehearse flow (pay page simulate button). */
@@ -173,6 +226,8 @@ export function ParentPortal() {
   const [data, setData] = useState<ParentData | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [childIdx, setChildIdx] = useState(0);
+  // wave 84 — the active navigation section (grouped menu, not a flat tab strip)
+  const [section, setSection] = useState("overview");
   const [requestOpen, setRequestOpen] = useState(false);
   // wave 77 — the shared online-payment dialog target (fee invoice / wallet top-up)
   const [payTarget, setPayTarget] = useState<PayTarget | null>(null);
@@ -229,20 +284,40 @@ export function ParentPortal() {
         <StatTile icon={<Bus className="size-4" />} label={child.transport ? "Transport" : "Transport"} value={child.transport ? child.transport.route : "Not enrolled"} sub={child.transport ? `${child.transport.pickupStop ?? "—"} → school` : "no route assigned"} />
       </div>
 
-      <Tabs defaultValue="overview">
-        <TabsList className="flex-wrap h-auto">
-          <TabsTrigger value="overview">Overview</TabsTrigger>
-          <TabsTrigger value="homework" className="gap-1.5"><BookPlus className="size-4" /> Homework</TabsTrigger>
-          <TabsTrigger value="fees">Fees & Payments</TabsTrigger>
-          <TabsTrigger value="shop" className="gap-1.5"><Store className="size-4" /> Shop</TabsTrigger>
-          <TabsTrigger value="attendance">Attendance</TabsTrigger>
-          <TabsTrigger value="reports">Reports</TabsTrigger>
-          <TabsTrigger value="library">Library</TabsTrigger>
-          {child.transport && <TabsTrigger value="transport">Transport</TabsTrigger>}
-          <TabsTrigger value="messages">Messages</TabsTrigger>
-        </TabsList>
+      {/* ── wave 84 · grouped navigation: sticky sidebar on desktop,
+          scrollable pill bar on mobile ── */}
+      <div className="lg:grid lg:grid-cols-[224px_1fr] lg:gap-6">
+        {/* mobile pill bar */}
+        <nav aria-label="Portal sections" className="lg:hidden -mx-4 px-4 mb-3">
+          <div className="flex gap-1.5 overflow-x-auto pb-1 nice-scroll">
+            {navItemsFor(child).flatMap((g) => g.items).map((item) => (
+              <button key={item.id} onClick={() => setSection(item.id)} aria-current={section === item.id ? "page" : undefined}
+                className={`flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors ${section === item.id ? "border-primary bg-primary text-primary-foreground" : "bg-background hover:bg-secondary/70"}`}>
+                {item.icon} {item.label}
+              </button>
+            ))}
+          </div>
+        </nav>
+        {/* desktop sidebar */}
+        <nav aria-label="Portal sections" className="hidden lg:flex flex-col gap-4 self-start sticky top-4 max-h-[calc(100vh-2rem)] overflow-y-auto nice-scroll pr-1">
+          {navItemsFor(child).map((g) => (
+            <div key={g.group}>
+              <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground mb-1.5 px-2.5">{g.group}</div>
+              <div className="space-y-0.5">
+                {g.items.map((item) => (
+                  <button key={item.id} onClick={() => setSection(item.id)} aria-current={section === item.id ? "page" : undefined}
+                    className={cn("flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm transition-colors text-left", section === item.id ? "bg-primary/10 text-primary font-medium" : "text-foreground/80 hover:bg-secondary/60 hover:text-foreground")}>
+                    {item.icon} {item.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ))}
+        </nav>
 
-        <TabsContent value="overview" className="mt-3 space-y-4">
+        <div className="min-w-0">
+        {section === "overview" && (
+        <div className="space-y-4">
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
             <Card className="lg:col-span-2">
               <CardHeader className="pb-2"><CardTitle className="text-base flex items-center gap-2"><Receipt className="size-4" /> Bills this year</CardTitle></CardHeader>
@@ -309,8 +384,111 @@ export function ParentPortal() {
             </Card>
           )}
 
-          {/* meal opt-in / opt-out — skip lunch on a day or join optional breakfast */}
-          {!!data.mealServices?.length && (
+        </div>
+        )}
+
+        {/* ── MY CHILDREN (wave 84 — profiles for every linked learner) ── */}
+        {section === "children" && (
+          <div className="space-y-4">
+            {data.children.map((c) => {
+              const cBal = c.invoices.reduce((s2, i2) => s2 + i2.balance, 0);
+              const cAvg = c.reportCards.filter((r2) => r2.published)[0]?.average ?? null;
+              const on = c.id === child.id;
+              return (
+                <Card key={c.id} className={cn(on && "border-primary")}>
+                  <CardContent className="p-4">
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <span className="flex size-11 shrink-0 items-center justify-center rounded-full text-sm font-bold text-white" style={{ background: avatarColor(c.id) }}>{initials(c.name)}</span>
+                        <div className="min-w-0">
+                          <div className="font-semibold leading-tight">{c.name}{c.otherNames ? ` ${c.otherNames}` : ""}</div>
+                          <div className="text-xs text-muted-foreground mt-0.5">
+                            {c.classroom ?? "—"} · {/^m|male|boy$/i.test(c.gender) ? "Boy" : "Girl"} · <span className="font-mono">{c.nyansapoIndex}</span>
+                          </div>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <Badge variant={c.status === "ACTIVE" ? "secondary" : "outline"}>{c.status}</Badge>
+                        {!on && <Button size="sm" variant="outline" className="h-8" onClick={() => setChildIdx(data.children.findIndex((x) => x.id === c.id))}>Select</Button>}
+                        {on && <Badge className="bg-primary">viewing</Badge>}
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-3">
+                      <MiniStat label="Fee balance" value={fmtCedi(cBal, { compact: true })} tone={cBal > 0 ? "bad" : "good"} />
+                      <MiniStat label="Attendance" value={c.attendance.rate != null ? `${c.attendance.rate}%` : "—"} />
+                      <MiniStat label="Latest avg" value={cAvg != null ? `${cAvg}%` : "—"} />
+                      <MiniStat label="Class teacher" value={c.classTeacher ?? "—"} />
+                    </div>
+                  </CardContent>
+                </Card>
+              );
+            })}
+          </div>
+        )}
+
+        {/* ── TEACHERS (wave 84 — class teacher + subject teachers from the timetable) ── */}
+        {section === "teachers" && (
+          <div className="space-y-4">
+            <Card>
+              <CardHeader className="pb-2">
+                <CardTitle className="text-base flex items-center gap-2"><UserRound className="size-4" /> Class teacher — {child.classroom ?? "—"}</CardTitle>
+              </CardHeader>
+              <CardContent>
+                {child.classTeacher ? (
+                  <div className="flex flex-wrap items-center gap-3">
+                    <span className="flex size-10 items-center justify-center rounded-full text-xs font-bold text-white" style={{ background: avatarColor(child.classTeacher) }}>{initials(child.classTeacher)}</span>
+                    <div>
+                      <div className="text-sm font-semibold">{child.classTeacher}</div>
+                      <div className="text-xs text-muted-foreground">Form teacher of {child.classroom} · first point of contact for {child.name.split(" ")[0]}</div>
+                    </div>
+                    {child.classTeacherPhone && <Badge variant="outline" className="gap-1.5"><Phone className="size-3" /> {child.classTeacherPhone}</Badge>}
+                  </div>
+                ) : <EmptyState title="No class teacher assigned yet" hint="The school will assign one when the class register is finalised." />}
+              </CardContent>
+            </Card>
+            <Card>
+              <CardHeader className="pb-2">
+                <CardTitle className="text-base flex items-center gap-2"><School className="size-4" /> Subject teachers — {child.name}</CardTitle>
+                <p className="text-xs text-muted-foreground mt-1">Read from the class timetable — who actually stands in front of {child.name.split(" ")[0]}, subject by subject.</p>
+              </CardHeader>
+              <CardContent>
+                {child.subjectTeachers.length ? (
+                  <Table>
+                    <TableHeader>
+                      <TableRow><TableHead>Subject</TableHead><TableHead>Teacher</TableHead><TableHead className="hidden sm:table-cell">Contact</TableHead></TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {child.subjectTeachers.map((st) => (
+                        <TableRow key={st.subject}>
+                          <TableCell className="font-medium">{st.subject}</TableCell>
+                          <TableCell>
+                            <div className="flex flex-col">
+                              {st.teachers.map((t) => (
+                                <span key={t.name} className="text-sm leading-5">{t.name}</span>
+                              ))}
+                            </div>
+                          </TableCell>
+                          <TableCell className="hidden sm:table-cell">
+                            <div className="flex flex-col">
+                              {st.teachers.map((t) => (
+                                <span key={t.name} className="text-xs text-muted-foreground leading-5 font-mono">{t.phone ?? "—"}</span>
+                              ))}
+                            </div>
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                ) : <EmptyState icon={<School className="size-8" />} title="Timetable not published yet" hint="Subject teachers appear here once the school fills the class timetable." />}
+              </CardContent>
+            </Card>
+          </div>
+        )}
+
+        {/* ── MEALS & DINING (wave 84 — promoted out of the overview) ── */}
+        {section === "meals" && (
+          <div className="space-y-4">
+            {!!data.mealServices?.length ? (
             <Card>
               <CardHeader className="pb-2">
                 <CardTitle className="text-base flex items-center gap-2"><UtensilsCrossed className="size-4" /> Meals &amp; dining — {child.name}</CardTitle>
@@ -392,16 +570,76 @@ export function ParentPortal() {
                 </div>
               </CardContent>
             </Card>
-          )}
-        </TabsContent>
+            ) : <EmptyState icon={<UtensilsCrossed className="size-8" />} title="No meal services this term" hint="The school hasn't set up dining services yet — the canteen still runs as usual." />}
+          </div>
+        )}
 
         {/* wave 65 — Homework: what the teachers posted for this child, with a
             one-tap "submit" the parent can do on the learner's behalf */}
-        <TabsContent value="homework" className="mt-3">
+        {section === "homework" && (
+        <div className="mt-3">
           <ParentHomework child={child} onChanged={load} />
-        </TabsContent>
+        </div>
+        )}
 
-        <TabsContent value="fees" className="mt-3 space-y-4">
+        {/* ── EXAMS (wave 84 — the class's exam docket, up next + written) ── */}
+        {section === "exams" && (
+          <div className="space-y-4">
+            {(() => {
+              const today = new Date().toISOString().slice(0, 10);
+              const upcoming = child.examTimetable.filter((e) => e.date >= today);
+              const written = child.examTimetable.filter((e) => e.date < today).sort((a, b) => b.date.localeCompare(a.date));
+              const fmtTime = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+              return (
+                <>
+                  <Card>
+                    <CardHeader className="pb-2">
+                      <CardTitle className="text-base flex items-center gap-2"><CalendarDays className="size-4" /> Exam timetable — {child.classroom ?? "—"}</CardTitle>
+                      <p className="text-xs text-muted-foreground mt-1">Papers, venues and invigilation times for {child.name.split(" ")[0]}'s class, straight from the exam docket.</p>
+                    </CardHeader>
+                    <CardContent>
+                      {upcoming.length ? (
+                        <div className="space-y-2">
+                          {upcoming.map((e, i) => (
+                            <div key={e.id} className={`flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2.5 ${i === 0 ? "border-primary bg-primary/5" : ""}`}>
+                              <div className="min-w-0">
+                                <div className="text-sm font-medium">{e.subject}{i === 0 && <Badge className="bg-primary ml-2 text-[9px]">next paper</Badge>}</div>
+                                <div className="text-xs text-muted-foreground">{e.examName} · {fmtDate(e.date)} · {fmtTime(e.startMinute)} · {e.durationMin} min{e.venue ? ` · ${e.venue}` : ""}</div>
+                              </div>
+                              <Badge variant="outline" className="shrink-0">{fmtDate(e.date)}</Badge>
+                            </div>
+                          ))}
+                        </div>
+                      ) : <EmptyState icon={<CalendarDays className="size-8" />} title="No papers scheduled" hint="When the school publishes the exam timetable for this class, every paper shows here." />}
+                    </CardContent>
+                  </Card>
+                  <Card>
+                    <CardHeader className="pb-2"><CardTitle className="text-base">Written papers</CardTitle></CardHeader>
+                    <CardContent>
+                      {written.length ? (
+                        <div className="space-y-1.5">
+                          {written.slice(0, 12).map((e) => (
+                            <div key={e.id} className="flex items-center justify-between rounded-lg border px-3 py-2">
+                              <div className="text-sm">{e.subject} <span className="text-xs text-muted-foreground">· {e.examName}</span></div>
+                              <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                                <span>{fmtDate(e.date)}</span>
+                                <Badge variant="secondary" className="gap-1"><CheckCircle2 className="size-3" /> written</Badge>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      ) : <EmptyState title="Nothing written yet" hint="Past papers appear here once exam season starts." />}
+                      <p className="mt-3 text-xs text-muted-foreground">Marked scripts become term results — see <button className="underline font-medium text-foreground" onClick={() => setSection("assessment")}>Assessment reports</button>.</p>
+                    </CardContent>
+                  </Card>
+                </>
+              );
+            })()}
+          </div>
+        )}
+
+        {section === "fees" && (
+        <div className="mt-3 space-y-4">
           <Card>
             <CardHeader className="pb-2">
               <CardTitle className="text-base">Bills & balances — {child.name}</CardTitle>
@@ -509,14 +747,57 @@ export function ParentPortal() {
               </CardContent>
             </Card>
           )}
-        </TabsContent>
+        </div>
+        )}
 
-        {/* wave 77 — school shop: catalog + basket + checkout (online or at the counter) */}
-        <TabsContent value="shop" className="mt-3">
-          <ParentShop data={data} schoolId={currentSchoolId!} defaultStudentId={child.id} onChanged={load} />
-        </TabsContent>
+        {/* ── SCHOLARSHIPS & DISCOUNTS (wave 84 — what the bursar granted, in plain language) ── */}
+        {section === "discounts" && (
+          <div className="space-y-4">
+            <Card className="bg-secondary/30">
+              <CardHeader className="pb-2"><CardTitle className="text-base flex items-center gap-2"><BadgePercent className="size-4" /> How discounts work</CardTitle></CardHeader>
+              <CardContent className="text-sm text-muted-foreground space-y-2">
+                <p>Scholarships and fee discounts are granted by the school office — they apply <b className="text-foreground">automatically to the bills</b>, so the amounts below are already reflected on every invoice and receipt.</p>
+                <p>Ask the bursar about sibling discounts, staff-ward concessions and need-based scholarships; applications decided here are visible to you the moment they are approved.</p>
+              </CardContent>
+            </Card>
+            {child.discounts.length ? (
+              <div className="space-y-2">
+                {child.discounts.map((d) => {
+                  const st = DISCOUNT_STATUS[d.status] ?? { label: d.status, className: "bg-secondary" };
+                  return (
+                    <Card key={d.id}>
+                      <CardContent className="p-4 flex flex-wrap items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="font-semibold text-sm">{d.name}</span>
+                            <Badge className={st.className}>{st.label}</Badge>
+                          </div>
+                          {d.reason && <p className="text-xs text-muted-foreground mt-1">{d.reason}</p>}
+                          <p className="text-[11px] text-muted-foreground mt-1">
+                            Applied by {d.appliedByName}{d.approvedByName ? ` · approved by ${d.approvedByName}` : ""}
+                            {d.validFrom ? ` · valid ${fmtDate(d.validFrom)}${d.validTo ? " → " + fmtDate(d.validTo) : " onwards"}` : ""}
+                          </p>
+                        </div>
+                        <div className="text-right shrink-0">
+                          <div className="text-lg font-bold tabular-nums text-emerald-600 dark:text-emerald-400">
+                            {d.method === "PERCENT" ? `${d.value}%` : fmtCedi(d.value)}
+                          </div>
+                          <div className="text-[10px] text-muted-foreground">{d.method === "PERCENT" ? "off the bill" : "off, each term"}</div>
+                        </div>
+                      </CardContent>
+                    </Card>
+                  );
+                })}
+              </div>
+            ) : (
+              <EmptyState icon={<BadgePercent className="size-8" />} title="No discounts on record" hint="If the school grants a scholarship or fee discount for your child, it will appear here with its value and validity."
+              />
+            )}
+          </div>
+        )}
 
-        <TabsContent value="attendance" className="mt-3 space-y-4">
+        {section === "attendance" && (
+        <div className="mt-3 space-y-4">
           <Card>
             <CardHeader className="pb-3"><CardTitle className="text-base">Attendance — {child.name}</CardTitle></CardHeader>
             <CardContent>
@@ -548,9 +829,12 @@ export function ParentPortal() {
               ) : <EmptyState title="No attendance recorded yet" />}
             </CardContent>
           </Card>
-        </TabsContent>
+        </div>
+        )}
 
-        <TabsContent value="reports" className="mt-3 space-y-4">
+        {/* ── ASSESSMENT REPORTS (wave 84 — terminal sheets with the CA + exam breakdown) ── */}
+        {section === "assessment" && (
+        <div className="mt-3 space-y-4">
           {/* wave 21 — parents see only PUBLISHED results; the school
               publishes (and can recall) from Results & Report Cards */}
           {pubCards.length ? pubCards.map((rc) => (
@@ -572,13 +856,15 @@ export function ParentPortal() {
                 </div>
                 <Table>
                   <TableHeader>
-                    <TableRow><TableHead>Subject</TableHead><TableHead>Score</TableHead><TableHead>Grade</TableHead><TableHead className="hidden sm:table-cell">Remark</TableHead></TableRow>
+                    <TableRow><TableHead>Subject</TableHead><TableHead>CA (30)</TableHead><TableHead>Exam (70)</TableHead><TableHead>Total</TableHead><TableHead>Grade</TableHead><TableHead className="hidden sm:table-cell">Remark</TableHead></TableRow>
                   </TableHeader>
                   <TableBody>
                     {rc.results.map((r, i) => (
                       <TableRow key={i}>
                         <TableCell className="font-medium">{r.subject}{r.isCore && <Badge variant="outline" className="ml-1.5 text-[9px]">core</Badge>}</TableCell>
-                        <TableCell className="tabular-nums">{r.total != null ? `${r.total}%` : "—"}</TableCell>
+                        <TableCell className="tabular-nums">{r.classScore != null ? r.classScore : "—"}</TableCell>
+                        <TableCell className="tabular-nums">{r.examScore != null ? r.examScore : "—"}</TableCell>
+                        <TableCell className="tabular-nums font-semibold">{r.total != null ? `${r.total}%` : "—"}</TableCell>
                         <TableCell>{r.grade ? <Badge variant="secondary">{r.grade}</Badge> : "—"}</TableCell>
                         <TableCell className="hidden sm:table-cell text-xs text-muted-foreground">{r.remark ?? "—"}</TableCell>
                       </TableRow>
@@ -590,10 +876,12 @@ export function ParentPortal() {
               </CardContent>
             </Card>
           )) : <EmptyState icon={<GraduationCap className="size-8" />} title={child.reportCards.length ? "Results not published yet" : "No reports yet"} hint={child.reportCards.length ? "The school has compiled results for this term but hasn't published them — check back after the head teacher releases them." : "Terminal reports appear here once the school publishes them."} />}
-        </TabsContent>
+        </div>
+        )}
 
         {/* ── LIBRARY (iEduPro parity): books out + request on behalf of the child ── */}
-        <TabsContent value="library" className="mt-3 space-y-4">
+        {section === "library" && (
+        <div className="mt-3 space-y-4">
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             <Card>
               <CardHeader className="pb-2 flex-row items-center justify-between space-y-0">
@@ -657,10 +945,41 @@ export function ParentPortal() {
               </CardContent>
             </Card>
           </div>
-        </TabsContent>
 
-        {child.transport && (
-          <TabsContent value="transport" className="mt-3 space-y-4">
+          {/* wave 84 — borrowing history: every book the child has taken and returned */}
+          <Card>
+            <CardHeader className="pb-2">
+              <CardTitle className="text-base flex items-center gap-2"><BookOpen className="size-4" /> Borrowing history — {child.name}</CardTitle>
+              <p className="text-xs text-muted-foreground mt-1">Every book {child.name.split(" ")[0]} has taken from the library and returned{child.libraryHistory.some((h) => h.fine > 0) ? " — late returns carry the fine shown" : ""}.</p>
+            </CardHeader>
+            <CardContent>
+              {child.libraryHistory.length ? (
+                <Table>
+                  <TableHeader>
+                    <TableRow><TableHead>Book</TableHead><TableHead className="hidden sm:table-cell">Taken</TableHead><TableHead>Returned</TableHead><TableHead>Fine</TableHead></TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {child.libraryHistory.map((h, i) => (
+                      <TableRow key={i}>
+                        <TableCell>
+                          <div className="font-medium text-sm">{h.book}</div>
+                          {h.author && <div className="text-xs text-muted-foreground">{h.author}</div>}
+                        </TableCell>
+                        <TableCell className="hidden sm:table-cell text-xs text-muted-foreground">{fmtDate(h.issuedAt)}</TableCell>
+                        <TableCell className="text-sm">{fmtDate(h.returnedAt)}</TableCell>
+                        <TableCell>{h.fine > 0 ? <Badge className="bg-amber-600">{fmtCedi(h.fine)}</Badge> : <Badge variant="secondary" className="gap-1"><CheckCircle2 className="size-3" /> none</Badge>}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              ) : <EmptyState title="No borrowing history yet" hint="Completed loans will be listed here — currently all books taken are still out." />}
+            </CardContent>
+          </Card>
+        </div>
+        )}
+
+        {child.transport && section === "transport" && (
+          <div className="mt-3 space-y-4">
             <Card>
               <CardHeader className="pb-2"><CardTitle className="text-base flex items-center gap-2"><Bus className="size-4" /> {child.transport.route}</CardTitle></CardHeader>
               <CardContent>
@@ -688,10 +1007,11 @@ export function ParentPortal() {
                 {child.transport.driverPhone && <p className="mt-3 text-xs text-muted-foreground">Driver contact: <b>{child.transport.driverPhone}</b></p>}
               </CardContent>
             </Card>
-          </TabsContent>
+          </div>
         )}
 
-        <TabsContent value="messages" className="mt-3 space-y-4">
+        {section === "messages" && (
+        <div className="mt-3 space-y-4">
           {/* wave 40 — two-way conversations with the school office (the staff
               Messages module replies from its own two-pane inbox) */}
           <PortalMessenger />
@@ -713,8 +1033,10 @@ export function ParentPortal() {
               ) : <EmptyState title="No messages yet" hint="SMS alerts about attendance, fees and results will appear here." />}
             </CardContent>
           </Card>
-        </TabsContent>
-      </Tabs>
+        </div>
+        )}
+        </div>{/* /min-w-0 content column */}
+      </div>{/* /nav grid */}
 
       {/* iEduPro parity: request a book on behalf of the selected child */}
       <BookRequestDialog
