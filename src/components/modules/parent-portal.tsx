@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useStore } from "@/lib/store";
+import { useStore, type NavTarget } from "@/lib/store";
 import { apiGet, apiPost } from "@/lib/api";
 import { ModuleHeader, LoadingBlock, EmptyState } from "@/components/ui-helpers";
 import { fmtCedi, fmtDate, PAYMENT_LABELS } from "@/lib/format";
@@ -174,17 +174,14 @@ const NAV: { group: string; items: { id: string; label: string; icon: React.Reac
   { group: "School life", items: [
     { id: "library", label: "Library", icon: <BookOpen className="size-4" /> },
     { id: "meals", label: "Meals & dining", icon: <UtensilsCrossed className="size-4" /> },
+    { id: "transport", label: "Transport", icon: <Bus className="size-4" /> },
     { id: "shop", label: "School shop", icon: <Store className="size-4" /> },
     { id: "messages", label: "Messages", icon: <MessageSquareText className="size-4" /> },
   ] },
 ];
-// transport is appended per-child (only when the child rides a route)
-const navItemsFor = (child: Child | null) => {
-  const nav = NAV.map((g) => ({ ...g, items: [...g.items] }));
-  const life = nav.find((g) => g.group === "School life")!;
-  if (child?.transport) life.items.splice(life.items.findIndex((i) => i.id === "shop"), 0, { id: "transport", label: "Transport", icon: <Bus className="size-4" /> });
-  return nav;
-};
+// wave 85 — every section id the portal renders (transport always offered;
+// non-riding children see a "not enrolled" note there)
+const VALID_SECTIONS = new Set(NAV.flatMap((g) => g.items.map((i) => i.id)));
 // wave 84 — discount / scholarship application statuses (parent-facing)
 const DISCOUNT_STATUS: Record<string, { label: string; className: string }> = {
   ACTIVE: { label: "Active", className: "bg-emerald-600" },
@@ -221,13 +218,11 @@ function GatewayPicker({ providers, value, onChange }: { providers: string[]; va
   );
 }
 
-export function ParentPortal() {
-  const { currentSchoolId, session } = useStore();
+export function ParentPortal({ target }: { target?: NavTarget | null }) {
+  const { currentSchoolId, session, setModule } = useStore();
   const [data, setData] = useState<ParentData | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [childIdx, setChildIdx] = useState(0);
-  // wave 84 — the active navigation section (grouped menu, not a flat tab strip)
-  const [section, setSection] = useState("overview");
   const [requestOpen, setRequestOpen] = useState(false);
   // wave 77 — the shared online-payment dialog target (fee invoice / wallet top-up)
   const [payTarget, setPayTarget] = useState<PayTarget | null>(null);
@@ -250,6 +245,12 @@ export function ParentPortal() {
   if (!data.children.length) return <EmptyState icon={<Home className="size-8" />} title="No children linked" hint="Ask the school office to link your children to this account." />;
 
   const child = data.children[Math.min(childIdx, data.children.length - 1)];
+  /* wave 85 — the active section now comes from the app sidebar's tab target
+     (ONE navigation instead of two): unknown/stale tabs fall back to the
+     overview, and in-page links jump by setting the same target. */
+  const requested = target?.tab ?? "overview";
+  const section = VALID_SECTIONS.has(requested) ? requested : "overview";
+  const go = (tab: string) => setModule("portal", { tab });
   const balance = child.invoices.reduce((s, i) => s + i.balance, 0);
   /* wave 21 — only published terminal reports reach parents */
   const pubCards = child.reportCards.filter((rc) => rc.published);
@@ -284,38 +285,8 @@ export function ParentPortal() {
         <StatTile icon={<Bus className="size-4" />} label={child.transport ? "Transport" : "Transport"} value={child.transport ? child.transport.route : "Not enrolled"} sub={child.transport ? `${child.transport.pickupStop ?? "—"} → school` : "no route assigned"} />
       </div>
 
-      {/* ── wave 84 · grouped navigation: sticky sidebar on desktop,
-          scrollable pill bar on mobile ── */}
-      <div className="lg:grid lg:grid-cols-[224px_1fr] lg:gap-6">
-        {/* mobile pill bar */}
-        <nav aria-label="Portal sections" className="lg:hidden -mx-4 px-4 mb-3">
-          <div className="flex gap-1.5 overflow-x-auto pb-1 nice-scroll">
-            {navItemsFor(child).flatMap((g) => g.items).map((item) => (
-              <button key={item.id} onClick={() => setSection(item.id)} aria-current={section === item.id ? "page" : undefined}
-                className={`flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors ${section === item.id ? "border-primary bg-primary text-primary-foreground" : "bg-background hover:bg-secondary/70"}`}>
-                {item.icon} {item.label}
-              </button>
-            ))}
-          </div>
-        </nav>
-        {/* desktop sidebar */}
-        <nav aria-label="Portal sections" className="hidden lg:flex flex-col gap-4 self-start sticky top-4 max-h-[calc(100vh-2rem)] overflow-y-auto nice-scroll pr-1">
-          {navItemsFor(child).map((g) => (
-            <div key={g.group}>
-              <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground mb-1.5 px-2.5">{g.group}</div>
-              <div className="space-y-0.5">
-                {g.items.map((item) => (
-                  <button key={item.id} onClick={() => setSection(item.id)} aria-current={section === item.id ? "page" : undefined}
-                    className={cn("flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm transition-colors text-left", section === item.id ? "bg-primary/10 text-primary font-medium" : "text-foreground/80 hover:bg-secondary/60 hover:text-foreground")}>
-                    {item.icon} {item.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-          ))}
-        </nav>
-
-        <div className="min-w-0">
+      {/* wave 85 — the grouped navigation moved into the app sidebar (single
+          menu); the page renders the active section full-width */}
         {section === "overview" && (
         <div className="space-y-4">
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
@@ -629,7 +600,7 @@ export function ParentPortal() {
                           ))}
                         </div>
                       ) : <EmptyState title="Nothing written yet" hint="Past papers appear here once exam season starts." />}
-                      <p className="mt-3 text-xs text-muted-foreground">Marked scripts become term results — see <button className="underline font-medium text-foreground" onClick={() => setSection("assessment")}>Assessment reports</button>.</p>
+                      <p className="mt-3 text-xs text-muted-foreground">Marked scripts become term results — see <button className="underline font-medium text-foreground" onClick={() => go("assessment")}>Assessment reports</button>.</p>
                     </CardContent>
                   </Card>
                 </>
@@ -978,7 +949,7 @@ export function ParentPortal() {
         </div>
         )}
 
-        {child.transport && section === "transport" && (
+        {section === "transport" && (child.transport ? (
           <div className="mt-3 space-y-4">
             <Card>
               <CardHeader className="pb-2"><CardTitle className="text-base flex items-center gap-2"><Bus className="size-4" /> {child.transport.route}</CardTitle></CardHeader>
@@ -1008,7 +979,11 @@ export function ParentPortal() {
               </CardContent>
             </Card>
           </div>
-        )}
+        ) : (
+          <div className="mt-3">
+            <EmptyState icon={<Bus className="size-8" />} title="No route assigned" hint="Your child is not enrolled in school transport — contact the school office to add a route." />
+          </div>
+        ))}
 
         {section === "messages" && (
         <div className="mt-3 space-y-4">
@@ -1035,8 +1010,6 @@ export function ParentPortal() {
           </Card>
         </div>
         )}
-        </div>{/* /min-w-0 content column */}
-      </div>{/* /nav grid */}
 
       {/* iEduPro parity: request a book on behalf of the selected child */}
       <BookRequestDialog

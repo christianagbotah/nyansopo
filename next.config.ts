@@ -35,6 +35,10 @@ const nextConfig: NextConfig = {
      repeatedly at 768 (three silent deaths mid-"Compiling /"), while 1280
      completes with ~1 GB still free for Postgres + Caddy + the browser. */
   experimental: {
+    /* wave 85 note — 768 was tried before and silently died mid-"Compiling /";
+       1280 is the proven floor for this app. The V8 side of next dev is now
+       capped at 1024 (package.json NODE_OPTIONS) instead of 1536 to shave the
+       4 GB sandbox's OOM margin. */
     turbopackMemoryLimit: 1280,
   },
   async headers() {
