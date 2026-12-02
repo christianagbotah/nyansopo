@@ -104,12 +104,12 @@ import {
   PanelLeftClose, PanelLeftOpen, Palette, SlidersHorizontal, Archive, FileText, BookMarked, Target, PiggyBank, Award, IdCard,
   MessagesSquare, Landmark as LedgerIcon, DatabaseBackup, Gavel, HeartPulse, Stethoscope, Ruler, Trophy, Footprints,
   DoorOpen, CalendarClock, FileBadge, History, Truck, AlarmClock, Globe, BadgeCheck, ClipboardCheck,
-  BookPlus, HandHeart, Store, Radar,
+  BookPlus, HandHeart, Store, Radar, BadgePercent,
 } from "lucide-react";
 
 type NavLeaf = { id: string; label: string; icon?: any; target?: NavTarget };
 type NavChild = NavLeaf & { children?: NavLeaf[] };
-type NavItem = { id: ModuleId; label: string; icon: any; section?: string; children?: NavChild[] };
+type NavItem = { id: ModuleId; label: string; icon: any; section?: string; target?: NavTarget; children?: NavChild[] };
 
 /* permission-based navigation (RBAC): each module is gated by the session's
    effective permissions — role defaults plus any per-user overrides from the
@@ -165,9 +165,27 @@ const SCHOOL_NAV: NavItem[] = [
   { id: "sync", label: "Sync Center", icon: RefreshCcw, section: "Support" },
 ];
 
-const PORTAL_NAV: NavItem[] = [
-  { id: "portal", label: "Parent Portal", icon: Home, section: "My Children" },
-  { id: "campus", label: "My Learning", icon: Backpack, section: "My Record" },
+/* wave 85 — the parent portal's grouped navigation lives IN the app sidebar
+   (ONE menu, not two): every entry opens the portal module with a tab target
+   the page renders. Groups mirror the report-folder layout — Home, Family,
+   Academics, Finance, School life — replacing the flat "Parent Portal" link
+   plus the second in-page sidebar/pill-bar. Transport is always offered;
+   non-riding children see a "not enrolled" note on the section. */
+const PARENT_MENU: NavItem[] = [
+  { id: "portal", label: "Overview", icon: Home, section: "Home", target: { tab: "overview" } },
+  { id: "portal", label: "My children", icon: Users, section: "Family", target: { tab: "children" } },
+  { id: "portal", label: "Teachers", icon: School, section: "Family", target: { tab: "teachers" } },
+  { id: "portal", label: "Homework", icon: BookPlus, section: "Academics", target: { tab: "homework" } },
+  { id: "portal", label: "Exams", icon: CalendarDays, section: "Academics", target: { tab: "exams" } },
+  { id: "portal", label: "Assessment reports", icon: BarChart3, section: "Academics", target: { tab: "assessment" } },
+  { id: "portal", label: "Attendance", icon: CalendarCheck, section: "Academics", target: { tab: "attendance" } },
+  { id: "portal", label: "Fees & payments", icon: Wallet, section: "Finance", target: { tab: "fees" } },
+  { id: "portal", label: "Scholarships & discounts", icon: BadgePercent, section: "Finance", target: { tab: "discounts" } },
+  { id: "portal", label: "Library", icon: BookOpen, section: "School life", target: { tab: "library" } },
+  { id: "portal", label: "Meals & dining", icon: UtensilsCrossed, section: "School life", target: { tab: "meals" } },
+  { id: "portal", label: "Transport", icon: Bus, section: "School life", target: { tab: "transport" } },
+  { id: "portal", label: "School shop", icon: Store, section: "School life", target: { tab: "shop" } },
+  { id: "portal", label: "Messages", icon: MessageSquareText, section: "School life", target: { tab: "messages" } },
 ];
 
 /* iEduPro level bands — classroom gradeLevel → the CI3 class groups
@@ -208,7 +226,7 @@ function NavList({ items, current, target, onSelect }: { items: NavItem[]; curre
     else groups.push({ section: item.section, items: [item] });
   }
   return (
-    <nav className="flex-1 space-y-1 px-3 py-4 overflow-y-auto nice-scroll">
+    <nav aria-label="Main navigation" className="flex-1 space-y-1 px-3 py-4 overflow-y-auto nice-scroll">
       {groups.map((g, gi) => (
         <div key={gi}>
           {g.section && (
@@ -237,24 +255,30 @@ function NavNode({ item, current, target, onSelect }: { item: NavItem; current: 
   );
   const expanded = open ?? branchContainsActive;
   const isPlainLink = !item.children?.length;
+  /* wave 85 — flat links carrying a tab target (the parent portal menu) light
+     up only on their own tab; "overview" is the portal's default landing
+     section, so it also matches a cleared target. Branch items keep the old
+     rule (highlight on the module root only). */
+  const tabMatch = !item.target?.tab || (target?.tab ?? "overview") === item.target.tab;
+  const active = current === item.id && (isPlainLink ? tabMatch : !target);
   return (
     <div>
       <button
-        onClick={() => (isPlainLink ? onSelect(item.id) : setOpen(!expanded))}
+        onClick={() => (isPlainLink ? onSelect(item.id, item.target) : setOpen(!expanded))}
         aria-expanded={isPlainLink ? undefined : expanded}
+        aria-current={isPlainLink && active ? "page" : undefined}
         className={cn(
           "group relative w-full flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-all text-left",
-          current === item.id && (!target || !item.children?.some((c) => c.target?.tab || c.target?.classroomId) || branchContainsActive === false && isPlainLink)
+          active
             ? "bg-sidebar-accent text-sidebar-accent-foreground shadow-sm"
             : "text-sidebar-foreground/70 hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground hover:translate-x-0.5",
-          current === item.id && isPlainLink && "bg-sidebar-accent text-sidebar-accent-foreground shadow-sm",
         )}
       >
         <span
           aria-hidden
           className={cn(
             "absolute left-0 top-1/2 -translate-y-1/2 h-0 w-[3px] rounded-full transition-all duration-200",
-            current === item.id && isPlainLink ? "h-5 opacity-100" : "opacity-0 group-hover:h-3 group-hover:opacity-60",
+            active ? "h-5 opacity-100" : "opacity-0 group-hover:h-3 group-hover:opacity-60",
           )}
           style={{ background: "linear-gradient(180deg, var(--theme-primary), var(--theme-accent))" }}
         />
@@ -625,10 +649,10 @@ export function AppShell() {
       const idx = items.findIndex((i) => i.id === "reports");
       if (idx >= 0) items.splice(idx + 1, 0, { id: "branches", label: "Branch Console", icon: Building2, section: "Academic" });
     }
-    // parent & learner portals
-    for (const item of PORTAL_NAV) {
-      if (canModule(gatingRole, session?.permissions, item.id)) items.push(item);
-    }
+    // parent & learner portals — wave 85: parents get the portal's full
+    // grouped menu inline (single navigation); students keep the campus link.
+    if (canModule(gatingRole, session?.permissions, "portal")) items.push(...PARENT_MENU);
+    if (canModule(gatingRole, session?.permissions, "campus")) items.push({ id: "campus", label: "My Learning", icon: Backpack, section: "My Record" });
     return items;
   }, [assocScope, isGroupOwner, session?.role, session?.permissions, classrooms]);
 
@@ -1016,12 +1040,13 @@ export function AppShell() {
             <nav className="flex-1 flex flex-col items-center gap-0.5 py-3 overflow-y-auto nice-scroll">
               {navItems.map((item) => {
                 const Icon = item.icon;
+                const railActive = module === item.id && (!item.target?.tab || (navTarget?.tab ?? "overview") === item.target.tab);
                 return (
-                  <button key={item.id} type="button" title={item.label}
-                    onClick={() => setModule(item.id)}
+                  <button key={`${item.id}-${item.target?.tab ?? ""}`} type="button" title={item.label}
+                    onClick={() => setModule(item.id, item.target)}
                     className={cn(
                       "grid place-items-center size-10 rounded-lg transition-colors",
-                      module === item.id ? "bg-sidebar-accent text-sidebar-accent-foreground shadow-sm" : "text-sidebar-foreground/60 hover:bg-sidebar-accent/60 hover:text-sidebar-foreground",
+                      railActive ? "bg-sidebar-accent text-sidebar-accent-foreground shadow-sm" : "text-sidebar-foreground/60 hover:bg-sidebar-accent/60 hover:text-sidebar-foreground",
                     )}>
                     {Icon && <Icon className="size-6" />}
                   </button>
@@ -1095,7 +1120,7 @@ export function AppShell() {
              module === "cashier" && show("cashier") ? <CashierConsole /> :
              module === "conductor" && show("conductor") ? <ConductorPortal /> :
              module === "staffhub" && show("staffhub") ? <StaffPortal /> :
-             module === "portal" && show("portal") ? <ParentPortal /> :
+             module === "portal" && show("portal") ? <ParentPortal target={navTarget} /> :
              module === "campus" && show("campus") ? <StudentPortal /> :
              module === "branches" && show("branches") ? <BranchConsole /> :
              module === "ai" && show("ai") ? <AiCenter /> :
@@ -1104,7 +1129,7 @@ export function AppShell() {
              navItems.length ? (
                (() => {
                  const First = navItems[0];
-                 return First.id === "portal" ? <ParentPortal /> :
+                 return First.id === "portal" ? <ParentPortal target={navTarget} /> :
                    First.id === "campus" ? <StudentPortal /> :
                    First.id === "staffhub" ? <StaffPortal /> :
                    First.id === "conductor" ? <ConductorPortal /> :
