@@ -18,7 +18,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { toast } from "@/hooks/use-toast";
 import { initials, avatarColor } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { Home, Users, School, CalendarDays, BookPlus, BarChart3, CalendarCheck, Wallet, BadgePercent, BookOpen, Bus, UtensilsCrossed, Store, MessageSquareText, Megaphone, Phone, ArrowUpRight, CheckCircle2, AlertTriangle, Receipt, GraduationCap, Hourglass, XCircle, Send, Clock, Loader2, ShoppingCart, Trash2, ExternalLink, Package, UserRound } from "lucide-react";
+import { Home, Users, School, CalendarDays, BookPlus, BarChart3, CalendarCheck, Wallet, BadgePercent, BookOpen, Bus, UtensilsCrossed, Store, MessageSquareText, Megaphone, Phone, ArrowUpRight, CheckCircle2, AlertTriangle, Receipt, GraduationCap, Hourglass, XCircle, Send, Clock, Loader2, ShoppingCart, Trash2, ExternalLink, Package, UserRound, ChevronRight } from "lucide-react";
 import { PortalMessenger } from "@/components/portal-messenger";
 
 type Invoice = {
@@ -226,6 +226,8 @@ export function ParentPortal({ target }: { target?: NavTarget | null }) {
   const [requestOpen, setRequestOpen] = useState(false);
   // wave 77 — the shared online-payment dialog target (fee invoice / wallet top-up)
   const [payTarget, setPayTarget] = useState<PayTarget | null>(null);
+  // wave 86 — the bill being inspected from the dashboard's "Bills this year" rows
+  const [billView, setBillView] = useState<Invoice | null>(null);
   // meal opt-in / opt-out form
   const [mealDate, setMealDate] = useState(new Date().toISOString().slice(0, 10));
   const [mealService, setMealService] = useState("");
@@ -296,17 +298,26 @@ export function ParentPortal({ target }: { target?: NavTarget | null }) {
                 {child.invoices.length ? (
                   <div className="space-y-2">
                     {child.invoices.slice(0, 4).map((inv) => (
-                      <div key={inv.id} className="flex items-center justify-between rounded-lg border px-3 py-2">
+                      <button key={inv.id} onClick={() => setBillView(inv)}
+                        aria-label={`View details of bill ${inv.invoiceNo}`}
+                        className="w-full flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-left transition-colors hover:bg-secondary/50">
                         <div className="min-w-0">
                           <div className="text-sm font-medium truncate">{inv.invoiceNo} {inv.term && <span className="text-xs text-muted-foreground">· {inv.term}</span>}</div>
                           <div className="text-xs text-muted-foreground">{inv.items.length} item{inv.items.length > 1 ? "s" : ""}{inv.dueDate ? ` · due ${fmtDate(inv.dueDate)}` : ""}</div>
                         </div>
-                        <div className="text-right shrink-0">
-                          <div className="text-sm font-semibold tabular-nums">{fmtCedi(inv.balance)}</div>
-                          <Badge className={inv.status === "PAID" ? "bg-emerald-600" : inv.status === "PARTIAL" ? "bg-amber-600" : "bg-destructive"}>{inv.status}</Badge>
+                        <div className="text-right shrink-0 flex items-center gap-2.5">
+                          <div>
+                            <div className="text-sm font-semibold tabular-nums">{fmtCedi(inv.balance)}</div>
+                            <Badge className={inv.status === "PAID" ? "bg-emerald-600" : inv.status === "PARTIAL" ? "bg-amber-600" : "bg-destructive"}>{inv.status}</Badge>
+                          </div>
+                          <span className="flex items-center gap-0.5 text-[11px] font-medium text-primary">View <ChevronRight className="size-3" /></span>
                         </div>
-                      </div>
+                      </button>
                     ))}
+                    <button onClick={() => go("fees")}
+                      className="flex w-full items-center justify-center gap-1 rounded-lg border border-dashed px-3 py-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-secondary/50 hover:text-foreground">
+                      All bills, receipts & online payments <ArrowUpRight className="size-3" />
+                    </button>
                   </div>
                 ) : <EmptyState title="No bills yet" hint="Invoices will appear here when the school issues them." />}
               </CardContent>
@@ -985,6 +996,14 @@ export function ParentPortal({ target }: { target?: NavTarget | null }) {
           </div>
         ))}
 
+        {/* wave 86 — the school shop was never mounted (the tab existed in the
+            menu but no section rendered it) — the portal page went blank. */}
+        {section === "shop" && (
+          <div className="mt-3">
+            <ParentShop data={data} schoolId={currentSchoolId!} defaultStudentId={child.id} onChanged={load} />
+          </div>
+        )}
+
         {section === "messages" && (
         <div className="mt-3 space-y-4">
           {/* wave 40 — two-way conversations with the school office (the staff
@@ -1031,7 +1050,106 @@ export function ParentPortal({ target }: { target?: NavTarget | null }) {
         providers={data.paymentsProviders ?? []}
         onDone={load}
       />
+
+      {/* wave 86 — bill detail from the dashboard's "Bills this year" rows */}
+      <BillDetailDialog
+        invoice={billView}
+        child={child}
+        open={!!billView}
+        onOpenChange={(o) => { if (!o) setBillView(null); }}
+        onPay={(inv) => {
+          setBillView(null);
+          setPayTarget({ kind: "fees", invoiceId: inv.id, invoiceNo: inv.invoiceNo, balance: inv.balance, studentId: child.id, studentName: child.name, phone: child.guardianPhone });
+        }}
+      />
     </div>
+  );
+}
+
+/* ── wave 86 — bill detail: one bill, everything about it — its line items,
+   the scholarship/discount applied, every payment receipted against it,
+   status & dates, plus pay-online and full-statement actions. Opened by
+   clicking a bill row on the dashboard's "Bills this year" card. ── */
+function BillDetailDialog({ invoice, child, open, onOpenChange, onPay }: {
+  invoice: Invoice | null; child: Child; open: boolean; onOpenChange: (o: boolean) => void;
+  onPay: (inv: Invoice) => void;
+}) {
+  const payments = invoice ? child.payments.filter((p) => p.invoiceNo === invoice.invoiceNo) : [];
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-lg max-h-[85vh] overflow-y-auto nice-scroll">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2"><Receipt className="size-4.5" /> Bill {invoice?.invoiceNo ?? ""}</DialogTitle>
+          <DialogDescription>
+            {invoice ? `${child.name}${invoice.term ? ` · ${invoice.term}` : ""} — issued ${fmtDate(invoice.createdAt)}${invoice.dueDate ? ` · due ${fmtDate(invoice.dueDate)}` : ""}` : ""}
+          </DialogDescription>
+        </DialogHeader>
+        {invoice && (
+          <div className="space-y-4">
+            {/* line items */}
+            <div className="rounded-lg border overflow-hidden">
+              <div className="bg-muted/50 px-3 py-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Bill items</div>
+              <div className="divide-y">
+                {invoice.items.map((it, i) => (
+                  <div key={i} className="flex items-center justify-between gap-2 px-3 py-2 text-sm">
+                    <span className="min-w-0 truncate">{it.name}</span>
+                    <span className="tabular-nums shrink-0">{fmtCedi(it.amount)}</span>
+                  </div>
+                ))}
+                {!invoice.items.length && <div className="px-3 py-2 text-sm text-muted-foreground">No line items on this bill.</div>}
+              </div>
+            </div>
+
+            {/* totals & status */}
+            <div className="rounded-lg border p-3 space-y-1.5 text-sm">
+              <div className="flex justify-between"><span className="text-muted-foreground">Total</span><span className="tabular-nums">{fmtCedi(invoice.total)}</span></div>
+              {invoice.discount > 0 && (
+                <div className="flex justify-between text-emerald-600 dark:text-emerald-400"><span>Scholarship / discount applied</span><span className="tabular-nums">−{fmtCedi(invoice.discount)}</span></div>
+              )}
+              <div className="flex justify-between font-medium border-t pt-1.5"><span>Payable</span><span className="tabular-nums">{fmtCedi(invoice.total - invoice.discount)}</span></div>
+              <div className="flex justify-between text-emerald-600 dark:text-emerald-400"><span>Paid so far</span><span className="tabular-nums">{fmtCedi(invoice.paid)}</span></div>
+              <div className="flex justify-between font-semibold border-t pt-1.5">
+                <span>{invoice.balance > 0 ? "Balance owing" : "Fully settled"}</span>
+                <span className={cn("tabular-nums", invoice.balance > 0 ? "text-destructive" : "text-emerald-600 dark:text-emerald-400")}>{fmtCedi(invoice.balance)}</span>
+              </div>
+              <div className="pt-1"><Badge className={invoice.status === "PAID" ? "bg-emerald-600" : invoice.status === "PARTIAL" ? "bg-amber-600" : "bg-destructive"}>{invoice.status}</Badge></div>
+            </div>
+
+            {/* payment history receipted against this bill */}
+            <div>
+              <div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-2">Payments on this bill</div>
+              {payments.length ? (
+                <div className="space-y-1.5">
+                  {payments.map((p, i) => (
+                    <div key={i} className="flex items-center justify-between rounded-lg border px-3 py-2">
+                      <div>
+                        <div className="text-sm font-medium">{fmtCedi(p.amount)} · {PAYMENT_LABELS[p.method] ?? p.method}</div>
+                        <div className="text-xs text-muted-foreground">{fmtDate(p.paidAt)}</div>
+                      </div>
+                      <span className="text-[10px] font-mono text-muted-foreground">{p.receiptNo}</span>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-sm text-muted-foreground">No payments recorded on this bill yet. When paying by Mobile Money, use your child&apos;s index <b className="text-foreground">{child.nyansapoIndex}</b> as the reference.</p>
+              )}
+            </div>
+
+            {/* actions */}
+            <div className="flex flex-wrap gap-2">
+              {invoice.balance > 0 && (
+                <Button className="flex-1 gap-1.5" onClick={() => onPay(invoice)}>
+                  <Wallet className="size-4" /> Pay {fmtCedi(invoice.balance)} online
+                </Button>
+              )}
+              <Button variant="outline" className="gap-1.5" onClick={() => window.open(`/invoice/${invoice.id}`, "_blank")}>
+                Full statement <ArrowUpRight className="size-3.5" />
+              </Button>
+            </div>
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
   );
 }
 

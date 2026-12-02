@@ -816,13 +816,59 @@ export function AppShell() {
         ],
       },
     ];
-    return defs
+    /* wave 86 — the parent's Start wall mirrors the portal sidebar exactly
+       (Home & Family / Academics / Finance / School life): every portal
+       section is a tile, so the Start screen and the sidebar tell one
+       story. The strict CI3 "exactly 6 tiles per section" rule stays for
+       the staff walls; parent groups are sized by their content, exactly
+       like the sidebar groups are. */
+    const parentDefs: { title: string; tiles: { key: string; label: string; icon: any; module: string; target?: any; color: string }[] }[] =
+      open("portal") ? [
+        {
+          title: "Home & Family",
+          tiles: [
+            { key: "p-overview", label: "Overview", icon: Home, module: "portal", target: { tab: "overview" }, color: C.blue },
+            { key: "p-children", label: "My children", icon: Users, module: "portal", target: { tab: "children" }, color: C.teal },
+            { key: "p-teachers", label: "Teachers", icon: School, module: "portal", target: { tab: "teachers" }, color: C.purple },
+          ],
+        },
+        {
+          title: "Academics",
+          tiles: [
+            { key: "p-homework", label: "Homework", icon: BookPlus, module: "portal", target: { tab: "homework" }, color: C.green },
+            { key: "p-exams", label: "Exams", icon: CalendarDays, module: "portal", target: { tab: "exams" }, color: C.violet },
+            { key: "p-assessment", label: "Assessment reports", icon: BarChart3, module: "portal", target: { tab: "assessment" }, color: C.amber },
+            { key: "p-attendance", label: "Attendance", icon: CalendarCheck, module: "portal", target: { tab: "attendance" }, color: C.orange },
+          ],
+        },
+        {
+          title: "Finance",
+          tiles: [
+            { key: "p-fees", label: "Fees & payments", icon: Wallet, module: "portal", target: { tab: "fees" }, color: C.emerald },
+            { key: "p-discounts", label: "Scholarships & discounts", icon: BadgePercent, module: "portal", target: { tab: "discounts" }, color: C.pink },
+          ],
+        },
+        {
+          title: "School life",
+          tiles: [
+            { key: "p-library", label: "Library", icon: BookOpen, module: "portal", target: { tab: "library" }, color: C.orange },
+            { key: "p-meals", label: "Meals & dining", icon: UtensilsCrossed, module: "portal", target: { tab: "meals" }, color: C.teal },
+            { key: "p-transport", label: "Transport", icon: Bus, module: "portal", target: { tab: "transport" }, color: C.cyan },
+            { key: "p-shop", label: "School shop", icon: Store, module: "portal", target: { tab: "shop" }, color: C.red },
+            { key: "p-messages", label: "Messages", icon: MessageSquareText, module: "portal", target: { tab: "messages" }, color: C.blue },
+          ],
+        },
+      ] : [];
+    const tileOut = ({ key, label, icon, module: m, target, color }: { key: string; label: string; icon: any; module: string; target?: any; color: string }) =>
+      ({ id: key, label, icon, module: m, target, color });
+    const staffSections = defs
       .map((d) => ({ title: d.title, tiles: d.tiles.filter((t) => t.when !== false).slice(0, 6) }))
       .filter((d) => d.tiles.length === 6)
-      .map((d) => ({
-        title: d.title,
-        tiles: d.tiles.map(({ key, label, icon, module: m, target, color }) => ({ id: key, label, icon, module: m, target, color })),
-      }));
+      .map((d) => ({ title: d.title, tiles: d.tiles.map(tileOut) }));
+    const parentSections = parentDefs
+      .map((d) => ({ title: d.title, tiles: d.tiles.map(tileOut) }))
+      .filter((d) => d.tiles.length > 0);
+    return [...staffSections, ...parentSections];
   }, [gatingRole, session?.permissions]);
 
   // plain function — the React compiler memoizes it; a manual useCallback here
