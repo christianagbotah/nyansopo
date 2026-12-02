@@ -19,7 +19,7 @@ import {
   Trophy, Medal, BookUser, Footprints, Truck, AlarmClock, Target,
   DoorOpen, CalendarClock, PhoneCall, Mailbox, CalendarRange, BellRing, FileBadge, Stamp, Gauge, GitMerge, History,
   Table2, Database, Globe, Newspaper, Image, Inbox, FileText, IdCard, Megaphone, BookPlus, UserCheck, Grid3x3,
-  HandHeart,
+  HandHeart, Radar,
 } from "lucide-react";
 
 export type PageEntry = {
@@ -166,6 +166,7 @@ export const PAGE_INDEX: PageEntry[] = [
   { id: "pg-results", label: "Results Broadsheet", section: S.academic, module: "results", target: { tab: "grid" }, perm: ["reports.view"], icon: Award, keywords: ["term results", "report cards", "bece grades", "positions", "aggregate", "publish"] },
   { id: "pg-results-tabulation", label: "Exam Tabulation Sheet", section: S.academic, module: "results", target: { tab: "tabulation" }, perm: ["reports.view"], icon: Table2, keywords: ["tabulation", "master sheet", "exams officer", "raw scores", "class exam total", "ca 30 exam 70", "cummulative pack", "print tabulation"] },
   { id: "pg-results-analytics", label: "Term Analytics", section: S.academic, module: "results", target: { tab: "analytics" }, perm: ["reports.view"], icon: BarChart3, keywords: ["waec distribution", "pass rate", "weak subjects", "distinctions", "a1 f9", "term analytics"] },
+  { id: "pg-radar", label: "Early-Warning Radar", section: S.academic, module: "radar", perm: ["ai.use"], icon: Radar, keywords: ["at risk", "arrears", "attendance", "early warning", "intervention", "guardian sms", "risk score", "flagged learners"] },
   { id: "pg-discipline", label: "Conduct Register", section: S.academic, module: "discipline", target: { tab: "register" }, perm: ["discipline.view"], icon: Gavel, keywords: ["discipline", "incident", "offence", "suspension", "warning", "conduct register"] },
   { id: "pg-commendations", label: "Commendations", section: S.academic, module: "discipline", target: { tab: "commendations" }, perm: ["discipline.view"], icon: Award, keywords: ["awards", "good deed", "merit", "praise", "positive conduct"] },
   { id: "pg-discipline-profiles", label: "Learner Conduct Profiles", section: S.academic, module: "discipline", target: { tab: "profiles" }, perm: ["discipline.view"], icon: ScrollText, keywords: ["conduct history", "behaviour record", "repeat offender", "case timeline"] },

@@ -92,6 +92,7 @@ const StaffCpd = dynamic(() => import("@/components/modules/staff-cpd").then((m:
 const Emis = dynamic(() => import("@/components/modules/emis").then((m: any) => m.Emis), { loading: () => <ModuleSkeleton /> });
 const Office = dynamic(() => import("@/components/modules/office").then((m: any) => m.Office), { loading: () => <ModuleSkeleton /> });
 const Homework = dynamic(() => import("@/components/modules/homework").then((m: any) => m.HomeworkModule), { loading: () => <ModuleSkeleton /> });
+const EarlyWarning = dynamic(() => import("@/components/modules/early-warning").then((m: any) => m.EarlyWarning), { loading: () => <ModuleSkeleton /> });
 import { applyThemeToDOM, type SchoolTheme } from "@/lib/theme";
 import { sortClassrooms } from "@/lib/classes";
 import {
@@ -103,7 +104,7 @@ import {
   PanelLeftClose, PanelLeftOpen, Palette, SlidersHorizontal, Archive, FileText, BookMarked, Target, PiggyBank, Award, IdCard,
   MessagesSquare, Landmark as LedgerIcon, DatabaseBackup, Gavel, HeartPulse, Stethoscope, Ruler, Trophy, Footprints,
   DoorOpen, CalendarClock, FileBadge, History, Truck, AlarmClock, Globe, BadgeCheck, ClipboardCheck,
-  BookPlus, HandHeart, Store,
+  BookPlus, HandHeart, Store, Radar,
 } from "lucide-react";
 
 type NavLeaf = { id: string; label: string; icon?: any; target?: NavTarget };
@@ -143,6 +144,7 @@ const SCHOOL_NAV: NavItem[] = [
   { id: "gradebook", label: "Gradebook", icon: ClipboardList, section: "Academic" },
   { id: "homework", label: "Homework & Assignments", icon: BookPlus, section: "Academic" },
   { id: "results", label: "Results & Report Cards", icon: Award, section: "Academic" },
+  { id: "radar", label: "Early-Warning Radar", icon: Radar, section: "Academic" },
   { id: "certificates", label: "Certificates & Documents", icon: FileBadge, section: "Academic" },
   { id: "curriculum", label: "Curriculum & Notes", icon: NotebookPen, section: "Academic" },
   { id: "reports", label: "Exams & Reports", icon: GraduationCap, section: "Academic" },
@@ -1079,6 +1081,7 @@ export function AppShell() {
              module === "gradebook" && show("gradebook") ? <Gradebook /> :
              module === "homework" && show("homework") ? <Homework /> :
              module === "results" && show("results") ? <Results /> :
+             module === "radar" && show("radar") ? <EarlyWarning /> :
              module === "curriculum" && show("curriculum") ? <Curriculum /> :
              module === "reports" && show("reports") ? <Reports /> :
              module === "exams" && show("exams") ? <OnlineExams /> :
