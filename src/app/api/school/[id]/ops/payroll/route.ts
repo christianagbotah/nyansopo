@@ -372,10 +372,21 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   if (action === "pay-run") {
     const run = await db.payrollRun.findUnique({ where: { id: body.runId } });
     if (!run || run.schoolId !== schoolId) return NextResponse.json({ error: "Run not found" }, { status: 404 });
-    if (run.status !== "APPROVED") return NextResponse.json({ error: "Approve the run before paying" }, { status: 400 });
-    await db.payslip.updateMany({ where: { payrollRunId: run.id }, data: { status: "PAID", paidAt: new Date() } });
-    const updated = await db.payrollRun.update({ where: { id: run.id }, data: { status: "PAID", paidAt: new Date() } });
-    return NextResponse.json({ run: updated });
+    if (run.status !== "APPROVED") return NextResponse.json({ error: "Approve the run before marking it paid" }, { status: 400 });
+    // honesty: this action only RECORDS that the run was paid elsewhere — no
+    // disbursement happens here. The payment date lands on paidAt (the only
+    // suitable existing column); PayrollRun has no reference / marked-by
+    // columns, so the reference and the acting user ride the response as an
+    // audit note instead of a schema change.
+    const parsed = body.paymentDate ? new Date(body.paymentDate) : new Date();
+    const paidAt = Number.isFinite(parsed.getTime()) ? parsed : new Date();
+    const paymentReference = typeof body.paymentReference === "string" && body.paymentReference.trim() ? body.paymentReference.trim() : null;
+    await db.payslip.updateMany({ where: { payrollRunId: run.id }, data: { status: "PAID", paidAt } });
+    const updated = await db.payrollRun.update({ where: { id: run.id }, data: { status: "PAID", paidAt } });
+    return NextResponse.json({
+      run: updated,
+      audit: { paymentReference, paymentDate: paidAt, markedPaidBy: user.fullName, markedPaidAt: new Date() },
+    });
   }
 
   return NextResponse.json({ error: "Unknown action" }, { status: 400 });

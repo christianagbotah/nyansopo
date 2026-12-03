@@ -16,7 +16,7 @@ import { fmtCedi, fmtDate, PAYMENT_LABELS } from "@/lib/format";
 import { canAny } from "@/lib/rbac";
 import { toast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
-import { Banknote, Receipt, AlertTriangle, CheckCircle2, Plus, X, Flag, Printer, Wallet, Ticket, Percent, UserPlus, XCircle, ListChecks, Copy as CopyIcon, Eye, Link2, ClipboardList, ShieldCheck, Undo2, PencilLine, Trash2, FileWarning, Ban, Download, History, ArrowRightLeft, PiggyBank, HandCoins, CopyPlus, FileUp, Smartphone, Search, UserRound, GraduationCap, Mail, HeartHandshake, Truck, AlarmClock, Loader2, CalendarClock, Send } from "lucide-react";
+import { Banknote, Receipt, AlertTriangle, CheckCircle2, Plus, X, Flag, Printer, Wallet, Ticket, Percent, UserPlus, XCircle, ListChecks, Copy as CopyIcon, Eye, Link2, ClipboardList, ShieldCheck, Undo2, PencilLine, Trash2, FileWarning, Ban, Download, History, ArrowRightLeft, PiggyBank, HandCoins, CopyPlus, FileUp, Smartphone, Search, UserRound, GraduationCap, Mail, HeartHandshake, Truck, AlarmClock, Loader2, CalendarClock, Send, Pause, Play } from "lucide-react";
 import { DateField } from "@/components/date-field";
 import { ReceiptDocument, BulkReceiptsDocument, RECEIPT_STYLES, type ReceiptStyle } from "@/components/receipts";
 import { BillItemsTab, CreateInvoicesTab, type BillItemRow, type RosterRow } from "@/components/modules/fees-billing";
@@ -1357,6 +1357,8 @@ function DiscountsTab({ discounts, invoices, onEdit, onApply, onRefresh }: {
 }) {
   const { currentSchoolId } = useStore();
   const [sub, setSub] = useState("catalog");
+  const [deleteFor, setDeleteFor] = useState<DiscountRow | null>(null);
+  const [deleteBusy, setDeleteBusy] = useState(false);
   const students = useMemo(() => {
     const seen = new Map<string, { id: string; name: string; classroom: string | null }>();
     invoices.forEach((i) => seen.set(i.studentId, { id: i.studentId, name: i.student, classroom: i.classroom }));
@@ -1367,6 +1369,25 @@ function DiscountsTab({ discounts, invoices, onEdit, onApply, onRefresh }: {
     await apiPost(`/api/school/${currentSchoolId}/ops/discounts`, { action: "revoke", applicationId });
     toast({ title: "Discount revoked" });
     onRefresh();
+  }
+
+  async function toggleDiscount(d: DiscountRow) {
+    try {
+      await apiPost(`/api/school/${currentSchoolId}/ops/discounts`, { action: "toggle-discount", id: d.id });
+      toast({ title: d.active ? "Discount paused" : "Discount resumed", description: `"${d.name}" is ${d.active ? "paused — existing applications stay, but it is no longer offered" : "active again"}.` });
+      onRefresh();
+    } catch (e: any) { toast({ title: "Failed", description: e.message, variant: "destructive" }); }
+  }
+
+  async function deleteDiscount() {
+    if (!deleteFor) return;
+    setDeleteBusy(true);
+    try {
+      await apiPost(`/api/school/${currentSchoolId}/ops/discounts`, { action: "delete-discount", id: deleteFor.id });
+      toast({ title: "Discount deleted", description: `"${deleteFor.name}" removed from the catalog.` });
+      setDeleteFor(null);
+      onRefresh();
+    } catch (e: any) { toast({ title: "Failed", description: e.message, variant: "destructive" }); } finally { setDeleteBusy(false); }
   }
 
   return (
@@ -1406,9 +1427,24 @@ function DiscountsTab({ discounts, invoices, onEdit, onApply, onRefresh }: {
                 <Badge variant="secondary" className="text-[10px]">{d.applied} learner{d.applied === 1 ? "" : "s"}</Badge>
               </div>
               {d.notes && <p className="text-xs text-muted-foreground leading-relaxed">{d.notes}</p>}
-              <div className="flex gap-2 pt-1">
+              <div className="flex flex-wrap gap-2 pt-1">
                 <Button size="sm" className="h-7 flex-1 gap-1" onClick={() => onApply(d)}><UserPlus className="size-3.5" /> Apply to learner</Button>
                 <Button size="sm" variant="ghost" className="h-7" onClick={() => onEdit(d)}>Edit</Button>
+                <Button
+                  size="sm" variant="outline" className="h-7 gap-1"
+                  title={d.active ? "Pause — stop offering this discount (existing applications stay)" : "Resume offering this discount"}
+                  onClick={() => toggleDiscount(d)}
+                >
+                  {d.active ? <><Pause className="size-3.5" /> Pause</> : <><Play className="size-3.5" /> Resume</>}
+                </Button>
+                <Button
+                  size="sm" variant="ghost" className="h-7 w-7 p-0 text-destructive"
+                  title={d.applied > 0 ? "Applied to learners — pause it instead of deleting" : "Delete discount"}
+                  disabled={d.applied > 0}
+                  onClick={() => setDeleteFor(d)}
+                >
+                  <Trash2 className="size-3.5" />
+                </Button>
               </div>
             </CardContent>
           </Card>
@@ -1468,6 +1504,21 @@ function DiscountsTab({ discounts, invoices, onEdit, onApply, onRefresh }: {
           <DiscountApprovalsTab data={discounts} onRefresh={onRefresh} defaultFilter="ALL" />
         </TabsContent>
       </Tabs>
+
+      <Dialog open={!!deleteFor} onOpenChange={(o) => !o && !deleteBusy && setDeleteFor(null)}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2"><AlertTriangle className="size-4 text-destructive" /> Delete discount</DialogTitle>
+            <DialogDescription>
+              Remove <b>{deleteFor?.name}</b> from the catalog? This cannot be undone — discounts already applied to learners cannot be deleted, only paused.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setDeleteFor(null)} disabled={deleteBusy}>Cancel</Button>
+            <Button variant="destructive" onClick={deleteDiscount} disabled={deleteBusy}>{deleteBusy ? "Deleting…" : "Delete discount"}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
@@ -2059,6 +2110,7 @@ function CreditsTab({ onHistory }: { onHistory: (studentId: string, name: string
   const [adjustFor, setAdjustFor] = useState<CreditRow | null>(null);
   const [transferFor, setTransferFor] = useState<CreditRow | null>(null);
   const [dailyFor, setDailyFor] = useState<CreditRow | null>(null);
+  const [refundFor, setRefundFor] = useState<CreditRow | null>(null);
   const [search, setSearch] = useState("");
 
   const load = () => {
@@ -2125,6 +2177,7 @@ function CreditsTab({ onHistory }: { onHistory: (studentId: string, name: string
                         <Button size="sm" variant="ghost" className="h-7 gap-1" title="Adjust the balance (±)" onClick={() => setAdjustFor(r)}><PencilLine className="size-3.5" /> Adjust</Button>
                         <Button size="sm" variant="ghost" className="h-7 gap-1" title="Transfer credit to another learner" disabled={r.balanceCents <= 0} onClick={() => setTransferFor(r)}><ArrowRightLeft className="size-3.5" /> Transfer</Button>
                         <Button size="sm" variant="ghost" className="h-7 gap-1" title="Send credit to the daily-services prepaid wallet" disabled={r.balanceCents <= 0} onClick={() => setDailyFor(r)}><HandCoins className="size-3.5" /> Daily wallet</Button>
+                        <Button size="sm" variant="ghost" className="h-7 gap-1" title="Refund the prepaid balance to the guardian (graduation / withdrawal)" disabled={r.balanceCents <= 0} onClick={() => setRefundFor(r)}><Undo2 className="size-3.5" /> Refund</Button>
                       </div>
                     </td>
                   </tr>
@@ -2140,6 +2193,7 @@ function CreditsTab({ onHistory }: { onHistory: (studentId: string, name: string
       <AdjustCreditDialog row={adjustFor} onOpenChange={(o) => !o && setAdjustFor(null)} onDone={() => { setAdjustFor(null); load(); }} />
       <TransferCreditDialog row={transferFor} students={data.students} onOpenChange={(o) => !o && setTransferFor(null)} onDone={() => { setTransferFor(null); load(); }} />
       <ToDailyWalletDialog row={dailyFor} onOpenChange={(o) => !o && setDailyFor(null)} onDone={() => { setDailyFor(null); load(); }} />
+      <RefundCreditDialog row={refundFor} onOpenChange={(o) => !o && setRefundFor(null)} onDone={() => { setRefundFor(null); load(); }} />
     </div>
   );
 }
@@ -2464,6 +2518,63 @@ function ToDailyWalletDialog({ row, onOpenChange, onDone }: { row: CreditRow | n
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
           <Button onClick={submit} disabled={busy || !cents || cents <= 0 || cents > (row?.balanceCents ?? 0)}>{busy ? "Converting…" : "Send to daily wallet"}</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/* refund the prepaid balance back to the guardian (graduation / withdrawal) */
+function RefundCreditDialog({ row, onOpenChange, onDone }: { row: CreditRow | null; onOpenChange: (o: boolean) => void; onDone: () => void }) {
+  const { currentSchoolId } = useStore();
+  const [amount, setAmount] = useState("");
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => { if (row) { setAmount((row.balanceCents / 100).toFixed(2)); setNote(""); } }, [row]);
+  const cents = Math.round(parseFloat(amount || "0") * 100);
+  const tooMuch = cents > (row?.balanceCents ?? 0);
+
+  async function submit() {
+    if (!row) return;
+    if (!cents || cents <= 0) { toast({ title: "Enter a refund amount above zero" }); return; }
+    if (tooMuch) { toast({ title: "Amount exceeds the balance", description: `${row.name} holds ${fmtCedi(row.balanceCents)}.` }); return; }
+    setBusy(true);
+    try {
+      const res = await apiPost<{ payment: { receiptNo: string } }>(`/api/school/${currentSchoolId}/ops/finance`, { action: "credit-refund", studentId: row.studentId, amountCents: cents, note: note || undefined });
+      toast({ title: "Refund paid to guardian", description: `${fmtCedi(cents)} refunded — receipt ${res.payment.receiptNo}.` });
+      onDone();
+    } catch (e: any) { toast({ title: "Failed", description: e.message, variant: "destructive" }); } finally { setBusy(false); }
+  }
+
+  return (
+    <Dialog open={!!row} onOpenChange={onOpenChange}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2"><Undo2 className="size-4 text-primary" /> Refund to guardian — {row?.name}</DialogTitle>
+          <DialogDescription>
+            Pay the prepaid balance back to the guardian — for a graduating or withdrawn learner. A refund receipt is issued and the wallet is debited.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="space-y-3">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label>Amount (₵) *</Label>
+              <Input type="number" step="0.01" min={0.01} max={row ? row.balanceCents / 100 : undefined} value={amount} onChange={(e) => setAmount(e.target.value)} className={tooMuch ? "border-destructive" : undefined} />
+              <p className="text-[11px] text-muted-foreground">Available credit: {row ? fmtCedi(row.balanceCents) : ""}</p>
+            </div>
+            <div className="space-y-1.5">
+              <Label>Note</Label>
+              <Input value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Learner graduated — balance paid to guardian" />
+            </div>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Recorded as an ADJUST ledger row flagged REFUND plus a formal refund receipt ({row ? fmtCedi(Math.min(cents || 0, row.balanceCents)) : ""}) — both audited with your name.
+          </p>
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
+          <Button onClick={submit} disabled={busy || !cents || cents <= 0 || tooMuch}>{busy ? "Refunding…" : "Refund to guardian"}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

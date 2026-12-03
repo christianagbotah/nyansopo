@@ -102,10 +102,29 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       unitCostCents: Number(unitCostCents) || 0, sellPriceCents: sellPriceCents ? Number(sellPriceCents) : null,
       reorderLevel: Number(reorderLevel) || 10, location: location || null,
     };
-    const item = id
-      ? await db.inventoryItem.update({ where: { id }, data })
-      : await db.inventoryItem.create({ data: { ...data, schoolId, stockQty: Number(initialQty) || 0 } });
+    let item;
+    if (id) {
+      // wave 87 — school-scoped update: an item id from another school must 404
+      const existing = await db.inventoryItem.findUnique({ where: { id } });
+      if (!existing || existing.schoolId !== schoolId) return NextResponse.json({ error: "Item not found" }, { status: 404 });
+      item = await db.inventoryItem.update({ where: { id }, data });
+    } else {
+      item = await db.inventoryItem.create({ data: { ...data, schoolId, stockQty: Number(initialQty) || 0 } });
+    }
     return NextResponse.json({ item });
+  }
+
+  // wave 87 — mis-created items can be removed, but only before any stock or
+  // movement history exists (an item with stock/movements must be corrected
+  // via movements so the ledger stays truthful).
+  if (action === "delete-item") {
+    const item = await db.inventoryItem.findUnique({ where: { id: body.id } });
+    if (!item || item.schoolId !== schoolId) return NextResponse.json({ error: "Item not found" }, { status: 404 });
+    if (item.stockQty !== 0) return NextResponse.json({ error: "Item still has stock — issue or adjust it to zero first" }, { status: 400 });
+    const movements = await db.stockMovement.count({ where: { itemId: item.id } });
+    if (movements > 0) return NextResponse.json({ error: `Item has ${movements} stock movement${movements > 1 ? "s" : ""} on record and cannot be deleted` }, { status: 400 });
+    await db.inventoryItem.delete({ where: { id: item.id } });
+    return NextResponse.json({ ok: true });
   }
 
   if (action === "movement") {
@@ -197,12 +216,23 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     const { id, name, phone, email, itemsSupplied, notes } = body;
     if (!name) return NextResponse.json({ error: "Supplier name is required" }, { status: 400 });
     const data = { name, phone: phone || null, email: email || null, itemsSupplied: itemsSupplied || null, notes: notes || null };
-    const sup = id ? await db.supplier.update({ where: { id }, data }) : await db.supplier.create({ data: { ...data, schoolId } });
+    let sup;
+    if (id) {
+      // wave 87 — school-scoped update: a supplier id from another school must 404
+      const existing = await db.supplier.findUnique({ where: { id } });
+      if (!existing || existing.schoolId !== schoolId) return NextResponse.json({ error: "Supplier not found" }, { status: 404 });
+      sup = await db.supplier.update({ where: { id }, data });
+    } else {
+      sup = await db.supplier.create({ data: { ...data, schoolId } });
+    }
     return NextResponse.json({ supplier: sup });
   }
 
   if (action === "delete-supplier") {
-    await db.supplier.delete({ where: { id: body.id } }).catch(() => null);
+    // wave 87 — school-scoped delete (was an unscoped delete-by-id)
+    const sup = await db.supplier.findUnique({ where: { id: body.id } });
+    if (!sup || sup.schoolId !== schoolId) return NextResponse.json({ error: "Supplier not found" }, { status: 404 });
+    await db.supplier.delete({ where: { id: sup.id } });
     return NextResponse.json({ ok: true });
   }
 

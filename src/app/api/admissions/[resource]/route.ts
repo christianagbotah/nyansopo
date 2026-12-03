@@ -83,6 +83,9 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ res
       return NextResponse.json({ inquiry: inq, match: match ? { id: match.id, name: `${match.firstName} ${match.lastName}`, nyansapoIndex: match.nyansapoIndex, activeFlags } : null });
     }
     if (body.action === "decline") {
+      const existing = await db.admissionInquiry.findUnique({ where: { id: body.inquiryId } });
+      if (!existing) return NextResponse.json({ error: "Inquiry not found" }, { status: 404 });
+      if (!canOperateSchool(user, existing.schoolId)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
       const inq = await db.admissionInquiry.update({ where: { id: body.inquiryId }, data: { status: "DECLINED", notes: body.note ?? "Application declined." } });
       return NextResponse.json({ inquiry: inq });
     }

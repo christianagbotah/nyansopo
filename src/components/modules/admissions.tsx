@@ -36,6 +36,9 @@ export function Admissions() {
   const [matches, setMatches] = useState<any[] | null>(null);
   const [reqFor, setReqFor] = useState<any | null>(null);
   const [respondTo, setRespondTo] = useState<any | null>(null);
+  const [declineInqFor, setDeclineInqFor] = useState<any | null>(null);
+  const [focusInquiry, setFocusInquiry] = useState<any | null>(null);
+  const [declineTransferFor, setDeclineTransferFor] = useState<any | null>(null);
 
   const load = () => {
     if (!currentSchoolId) return;
@@ -93,6 +96,21 @@ export function Admissions() {
 
         {/* ── ADMISSION WIZARD ── */}
         <TabsContent value="admit" className="mt-4">
+          {focusInquiry && (
+            <Card className="mb-4 border-primary/40 bg-primary/[0.04] no-print">
+              <CardContent className="pt-4 pb-4 flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <div className="text-xs font-semibold uppercase tracking-wide text-primary">Starting admission from inquiry</div>
+                  <div className="font-semibold mt-0.5">{focusInquiry.studentName} <span className="text-sm font-normal text-muted-foreground">→ {focusInquiry.classAppliedFor}</span></div>
+                  <div className="text-xs text-muted-foreground mt-0.5">
+                    Guardian: {focusInquiry.guardianName} · {focusInquiry.guardianPhone}{focusInquiry.dob ? ` · DOB ${fmtDate(focusInquiry.dob)}` : ""}
+                  </div>
+                  <div className="text-[11px] text-muted-foreground mt-1">Use these details in the wizard below — the inquiry stays highlighted until you dismiss it.</div>
+                </div>
+                <Button size="sm" variant="ghost" onClick={() => setFocusInquiry(null)}>Dismiss</Button>
+              </CardContent>
+            </Card>
+          )}
           {currentSchoolId ? (
             <AdmissionWizard key={currentSchoolId} schoolId={currentSchoolId} onAdmitted={load} />
           ) : (
@@ -147,6 +165,18 @@ export function Admissions() {
                     </div>
                   )}
                   {inq.notes && <div className="text-xs text-muted-foreground mt-2">{inq.notes}</div>}
+
+                  {/* per-inquiry actions — resolve the dead-end */}
+                  {!["ENROLLED", "DECLINED"].includes(inq.status) && (
+                    <div className="flex flex-wrap gap-2 mt-3 pt-3 border-t">
+                      <Button size="sm" className="h-8 gap-1" onClick={() => { setFocusInquiry(inq); setTab("admit"); }}>
+                        <UserPlus className="size-3.5" /> Start admission
+                      </Button>
+                      <Button size="sm" variant="outline" className="h-8 gap-1 text-destructive" onClick={() => setDeclineInqFor(inq)}>
+                        <Ban className="size-3.5" /> Decline
+                      </Button>
+                    </div>
+                  )}
                 </CardContent>
               </Card>
             ))}
@@ -331,11 +361,7 @@ export function Admissions() {
                           toast({ title: "Transfer released", description: "Documents released — the receiving school can now complete admission." });
                           load();
                         }}><CheckCheck className="size-3.5" /> Release documents</Button>
-                        <Button size="sm" variant="destructive" className="h-8 gap-1" onClick={async () => {
-                          await apiPost(`/api/student/${t.studentId}`, { action: "release-transfer", transferId: t.id, approve: false, note: "Release declined pending fee settlement." });
-                          toast({ title: "Transfer declined", description: "The receiving school and the association will be notified." });
-                          load();
-                        }}><Ban className="size-3.5" /> Decline</Button>
+                        <Button size="sm" variant="destructive" className="h-8 gap-1" onClick={() => setDeclineTransferFor(t)}><Ban className="size-3.5" /> Decline</Button>
                       </div>
                     )}
                   </div>
@@ -368,7 +394,78 @@ export function Admissions() {
       <RequestDialog student={reqFor} onOpenChange={(o) => !o && setReqFor(null)} onDone={load} />
       {/* respond */}
       <RespondDialog request={respondTo} onOpenChange={(o) => !o && setRespondTo(null)} onDone={load} />
+      {/* decline inquiry (confirm) */}
+      <DeclineInquiryDialog inquiry={declineInqFor} onOpenChange={(o) => !o && setDeclineInqFor(null)} onDone={() => { setDeclineInqFor(null); load(); }} />
+      {/* decline transfer — captures the reason instead of a hardcoded note */}
+      <DeclineTransferDialog transfer={declineTransferFor} onOpenChange={(o) => !o && setDeclineTransferFor(null)} onDone={() => { setDeclineTransferFor(null); load(); }} />
     </div>
+  );
+}
+
+/* ── decline an admission inquiry — confirm before the status flip ── */
+function DeclineInquiryDialog({ inquiry, onOpenChange, onDone }: { inquiry: any | null; onOpenChange: (o: boolean) => void; onDone: () => void }) {
+  const [busy, setBusy] = useState(false);
+  if (!inquiry) return null;
+  return (
+    <Dialog open={!!inquiry} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-md">
+        <DialogHeader>
+          <DialogTitle>Decline inquiry — {inquiry.studentName}?</DialogTitle>
+          <DialogDescription>
+            Marks the {inquiry.classAppliedFor} application as declined. The guardian is not contacted automatically — follow up by phone ({inquiry.guardianPhone}) if needed.
+          </DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
+          <Button variant="destructive" className="gap-1.5" disabled={busy} onClick={async () => {
+            setBusy(true);
+            try {
+              await apiPost(`/api/admissions/inquiries`, { action: "decline", inquiryId: inquiry.id });
+              toast({ title: "Inquiry declined", description: `${inquiry.studentName}'s application was marked as declined.` });
+              onDone();
+            } catch (e: any) { toast({ title: "Failed", description: e.message, variant: "destructive" }); }
+            finally { setBusy(false); }
+          }}><Ban className="size-4" /> {busy ? "Declining…" : "Decline"}</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/* ── decline a transfer release — captures a reason for the receiving school ── */
+function DeclineTransferDialog({ transfer, onOpenChange, onDone }: { transfer: any | null; onOpenChange: (o: boolean) => void; onDone: () => void }) {
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+  if (!transfer) return null;
+  return (
+    <Dialog open={!!transfer} onOpenChange={(o) => { if (!o) { setReason(""); onOpenChange(false); } }}>
+      <DialogContent className="max-w-md">
+        <DialogHeader>
+          <DialogTitle>Decline release — {transfer.student}?</DialogTitle>
+          <DialogDescription>
+            Give the receiving school ({transfer.to?.name ?? "—"}) a reason. It is stored on the transfer record and shared with the association.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="space-y-1.5">
+          <Label htmlFor="transfer-decline-reason">Reason</Label>
+          <Textarea id="transfer-decline-reason" rows={3} placeholder="e.g. outstanding balance of the current term must be settled first"
+            value={reason} onChange={(e) => setReason(e.target.value)} />
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
+          <Button variant="destructive" className="gap-1.5" disabled={busy} onClick={async () => {
+            setBusy(true);
+            try {
+              await apiPost(`/api/student/${transfer.studentId}`, { action: "release-transfer", transferId: transfer.id, approve: false, note: reason.trim() || "Release declined pending fee settlement." });
+              toast({ title: "Transfer declined", description: "The receiving school and the association will be notified." });
+              setReason("");
+              onDone();
+            } catch (e: any) { toast({ title: "Failed", description: e.message, variant: "destructive" }); }
+            finally { setBusy(false); }
+          }}><Ban className="size-4" /> {busy ? "Declining…" : "Decline release"}</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
 
