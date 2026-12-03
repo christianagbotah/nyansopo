@@ -41,6 +41,8 @@
     "scripts",
     "prisma",
     "examples",
-    "skills"
+    "skills",
+    "mobile",
+    "desktop"
   ]
 }
