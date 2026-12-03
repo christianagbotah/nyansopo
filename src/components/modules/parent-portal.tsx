@@ -18,7 +18,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { toast } from "@/hooks/use-toast";
 import { initials, avatarColor } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { Home, Users, School, CalendarDays, BookPlus, BarChart3, CalendarCheck, Wallet, BadgePercent, BookOpen, Bus, UtensilsCrossed, Store, MessageSquareText, Megaphone, Phone, ArrowUpRight, CheckCircle2, AlertTriangle, Receipt, GraduationCap, Hourglass, XCircle, Send, Clock, Loader2, ShoppingCart, Trash2, ExternalLink, Package, UserRound, ChevronRight } from "lucide-react";
+import { Home, Users, School, CalendarDays, BookPlus, BarChart3, CalendarCheck, Wallet, BadgePercent, BookOpen, Bus, UtensilsCrossed, Store, MessageSquareText, Megaphone, Phone, ArrowUpRight, CheckCircle2, AlertTriangle, Receipt, GraduationCap, Hourglass, XCircle, Send, Clock, Loader2, ShoppingCart, Trash2, ExternalLink, Package, UserRound, ChevronRight, Sparkles } from "lucide-react";
 import { PortalMessenger } from "@/components/portal-messenger";
 
 type Invoice = {
@@ -228,6 +228,22 @@ export function ParentPortal({ target }: { target?: NavTarget | null }) {
   const [payTarget, setPayTarget] = useState<PayTarget | null>(null);
   // wave 86 — the bill being inspected from the dashboard's "Bills this year" rows
   const [billView, setBillView] = useState<Invoice | null>(null);
+  // wave 88 — the AI weekly digest per child (keyed by student id so switching
+  // children shows the right digest without a reset effect)
+  const [digests, setDigests] = useState<Record<string, { digest: string; prompts: string[]; source: string }>>({});
+  const [digestBusyId, setDigestBusyId] = useState<string | null>(null);
+  const loadDigest = useCallback(async (studentId: string) => {
+    if (!currentSchoolId || digestBusyId) return;
+    setDigestBusyId(studentId);
+    try {
+      const r = await apiPost<{ digest: string; prompts: string[]; source: string }>(`/api/school/${currentSchoolId}/ops/portal`, { action: "digest.get", studentId });
+      setDigests((m) => ({ ...m, [studentId]: r }));
+    } catch (e: any) {
+      toast({ title: "Could not load the digest", description: e?.message ?? "Please try again shortly.", variant: "destructive" });
+    } finally {
+      setDigestBusyId(null);
+    }
+  }, [currentSchoolId, digestBusyId]);
   // meal opt-in / opt-out form
   const [mealDate, setMealDate] = useState(new Date().toISOString().slice(0, 10));
   const [mealService, setMealService] = useState("");
@@ -291,6 +307,43 @@ export function ParentPortal({ target }: { target?: NavTarget | null }) {
           menu); the page renders the active section full-width */}
         {section === "overview" && (
         <div className="space-y-4">
+          {/* wave 88 — "This week, explained": the AI narrates the child's last
+              7 days from verified numbers, with conversation prompts for the home. */}
+          {(() => {
+            const dg = digests[child.id];
+            const busy = digestBusyId === child.id;
+            return (
+              <Card className="border-primary/30 bg-primary/5">
+                <CardContent className="p-4">
+                  <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+                    <span className="flex size-10 items-center justify-center rounded-full bg-primary/10 shrink-0"><Sparkles className="size-5 text-primary" /></span>
+                    <div className="min-w-0 flex-1">
+                      <div className="text-sm font-semibold">This week, explained</div>
+                      <div className="text-xs text-muted-foreground">A plain-language reading of {child.name.split(" ")[0]}'s last 7 days — attendance, homework, fees and more, with ideas to talk about at home.</div>
+                    </div>
+                    <Button size="sm" variant="outline" className="gap-1.5 shrink-0 bg-background" disabled={busy} onClick={() => loadDigest(child.id)}>
+                      {busy ? <Loader2 className="size-3.5 animate-spin" /> : <Sparkles className="size-3.5" />} {dg ? "Refresh" : "Explain the week"}
+                    </Button>
+                  </div>
+                  {dg && (
+                    <div className="mt-3 space-y-2.5">
+                      <p className="text-sm leading-relaxed">{dg.digest}</p>
+                      {dg.prompts.length > 0 && (
+                        <div>
+                          <div className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground mb-1.5">Talk about it at home</div>
+                          <ul className="space-y-1">
+                            {dg.prompts.map((p, i) => (
+                              <li key={i} className="flex gap-2 text-xs text-muted-foreground"><MessageSquareText className="size-3.5 shrink-0 mt-0.5 text-primary" /><span className="text-foreground/90">{p}</span></li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            );
+          })()}
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
             <Card className="lg:col-span-2">
               <CardHeader className="pb-2"><CardTitle className="text-base flex items-center gap-2"><Receipt className="size-4" /> Bills this year</CardTitle></CardHeader>
