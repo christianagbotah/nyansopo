@@ -131,7 +131,10 @@ if ! pgrep -f "watchdog-loop.sh" >/dev/null 2>&1; then
 fi
 
 echo "REPORT $(date '+%F %T') PG=$PG DEPS=$DEPS SEEDED=$SEEDED BK=$BK COMMIT=$COMMIT PUSH=$PUSH LOCAL=$LOCAL ORIGIN=$ORIGIN SERVER=$SERVER"
-if [ "$PG" = "up" ] && [ "$SERVER" = "up" ] && [ "$LOCAL" = "$ORIGIN" ]; then
+# full health = the cron contract: PG up, dev server up, push ok, backup ok,
+# git in sync. (wave 87 fix: the old verdict ignored BK and PUSH, so a failed
+# backup or failed push still printed OK.)
+if [ "$PG" = "up" ] && [ "$SERVER" = "up" ] && [ "$PUSH" = "ok" ] && [[ "$BK" == ok* ]] && [ "$LOCAL" = "$ORIGIN" ]; then
   echo "=== safety-net OK ==="
 else
   echo "=== safety-net DEGRADED ==="
