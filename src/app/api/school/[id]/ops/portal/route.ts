@@ -4,6 +4,7 @@ import { getUser } from "@/lib/session";
 import { attStats, leaveBalances } from "@/lib/staff-duty-core";
 import { createPaymentRequest, checkPaymentRequest, publicPayUrl, paymentsProvider, availablePaymentProviders } from "@/lib/payment-requests";
 import { nextOrderNo } from "@/lib/shop";
+import { rateLimit } from "@/lib/rate-limit";
 
 // ── GET /api/school/[id]/ops/portal?view=parent|student|staff
 //    Self-service portal data — strictly scoped to the signed-in account:
@@ -540,6 +541,121 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       },
     });
     return NextResponse.json({ ok: true, caseNo: created.caseNo, school: school?.name ?? "School" });
+  }
+
+  // ── wave 88 — the parent's weekly AI digest: "This week, explained".
+  //    The verified numbers for the child's last 7 days (attendance,
+  //    homework, fees, results, library) are narrated by the AI in a warm
+  //    Ghanaian-parent tone with 2–3 conversation prompts for the home.
+  //    Grounded like every Nyansapo AI surface: the model may only use the
+  //    figures it is handed, and a deterministic fallback composes from the
+  //    same numbers when the AI service is down — the button never dead-ends. ──
+  if (body.action === "digest.get") {
+    if (user.role !== "PARENT") {
+      return NextResponse.json({ error: "Only parent accounts can read the weekly digest" }, { status: 403 });
+    }
+    const { studentId } = body;
+    if (!studentId || !user.linkedStudentIds.includes(studentId)) {
+      return NextResponse.json({ error: "You can only read the digest for your own child" }, { status: 403 });
+    }
+    const rl = rateLimit(`digest:${user.id}`, 6, 60_000);
+    if (!rl.ok) return NextResponse.json({ error: `One moment — try again in ${rl.retryAfterS}s` }, { status: 429 });
+
+    const school = await db.school.findUnique({ where: { id: schoolId }, select: { name: true } });
+    const year = await db.academicYear.findFirst({ where: { schoolId, isCurrent: true }, include: { terms: true } });
+    const term = year?.terms.find((t) => t.isCurrent) ?? null;
+    const weekAgo = new Date(Date.now() - 7 * 864e5);
+    const weekAhead = new Date(Date.now() + 7 * 864e5);
+
+    const student = await db.student.findUnique({
+      where: { id: studentId },
+      include: {
+        enrollments: { where: { status: "ACTIVE" }, take: 1, include: { classroom: { select: { name: true } } } },
+        attendanceRecords: { where: { session: { date: { gte: weekAgo } } }, include: { session: true } },
+        invoices: term ? { where: { schoolId, termId: term.id }, include: { payments: true } } : { where: { schoolId }, include: { payments: true } },
+        reportCards: { where: { published: true }, orderBy: { createdAt: "desc" }, take: 3 },
+        libraryLoans: { where: { returnedAt: null }, include: { book: { select: { title: true } } } },
+      },
+    });
+    if (!student) return NextResponse.json({ error: "Child not found" }, { status: 404 });
+
+    const hwRows = await db.homeworkSubmission.findMany({
+      where: { studentId, homework: { dueDate: { gte: weekAgo } } },
+      include: { homework: { select: { title: true, subjectName: true, dueDate: true, maxScore: true } } },
+      orderBy: { homework: { dueDate: "asc" } },
+    });
+
+    // ── verified numbers for the week (the ONLY facts the AI may use) ──
+    const att = student.attendanceRecords;
+    const countAtt = (s: string) => att.filter((r) => r.status === s).length;
+    const presentish = countAtt("PRESENT") + countAtt("LATE");
+    const attRate = att.length ? Math.round((presentish / att.length) * 100) : null;
+    const hwDueSoon = hwRows.filter((r) => r.homework.dueDate >= new Date() && r.homework.dueDate <= weekAhead && (r.status === "PENDING")).length;
+    const hwDone = hwRows.filter((r) => ["SUBMITTED", "GRADED", "EXCUSED"].includes(r.status)).length;
+    const hwLate = hwRows.filter((r) => r.status === "LATE").length;
+    const gradedThisWeek = hwRows.filter((r) => r.status === "GRADED" && r.score !== null);
+    const hwAvg = gradedThisWeek.length ? Math.round(gradedThisWeek.reduce((s, r) => s + (r.score ?? 0), 0) / gradedThisWeek.length) : null;
+    const hwSubjects = [...new Set(gradedThisWeek.map((r) => r.homework.subjectName))].slice(0, 3);
+    const weekPayments = (student.invoices ?? []).flatMap((i) => i.payments).filter((p) => p.paidAt >= weekAgo);
+    const paidThisWeek = weekPayments.reduce((s, p) => s + p.amountCents, 0);
+    const termBilled = (student.invoices ?? []).reduce((s, i) => s + i.totalCents - i.discountCents, 0);
+    const termPaid = (student.invoices ?? []).reduce((s, i) => s + i.paidCents, 0);
+    const balance = termBilled - termPaid;
+    const freshCard = student.reportCards.find((rc) => rc.createdAt >= weekAgo) ?? null;
+    const overdueBooks = student.libraryLoans.filter((l) => l.dueAt < new Date());
+
+    const payload = {
+      child: `${student.firstName} ${student.lastName}`,
+      classroom: student.enrollments[0]?.classroom?.name ?? null,
+      school: school?.name ?? "the school", term: term?.name ?? "the term",
+      week: {
+        attendance: att.length ? { days: att.length, present: countAtt("PRESENT"), late: countAtt("LATE"), absent: countAtt("ABSENT"), sick: countAtt("SICK") + countAtt("SICK_HOME") + countAtt("SICK_CLINIC"), ratePct: attRate } : "no register this week",
+        homework: { dueThisWeek: hwRows.length, done: hwDone, late: hwLate, dueSoon: hwDueSoon, averageScore: hwAvg === null ? "none graded yet" : hwAvg, gradedSubjects: hwSubjects },
+        fees: { paidThisWeekGHS: +(paidThisWeek / 100).toFixed(2), termBalanceGHS: +(balance / 100).toFixed(2), balanceStatus: balance <= 0 ? "fees settled" : "balance outstanding" },
+        results: freshCard ? { published: true, term: freshCard.termId === term?.id ? term.name : "a term", average: freshCard.average, position: freshCard.classPosition, classSize: freshCard.classSize } : "no new report card this week",
+        library: { overdueBooks: overdueBooks.length, titles: overdueBooks.slice(0, 2).map((l) => l.book.title) },
+      },
+    };
+
+    const fmtGHS = (cents: number) => `GHS ${(cents / 100).toFixed(2)}`;
+    const fallbackDigest = (() => {
+      const first = student.firstName;
+      const bits: string[] = [];
+      bits.push(att.length
+        ? attRate !== null && attRate >= 90
+          ? `${first} attended ${presentish} of ${att.length} school days this week (${attRate}%) — a strong week.`
+          : `${first} attended ${presentish} of ${att.length} school days this week (${attRate !== null ? attRate : 0}%).`
+        : `No attendance register was taken for ${first} this week.`);
+      if (hwRows.length) bits.push(`${hwDone} of ${hwRows.length} homework item${hwRows.length > 1 ? "s" : ""} due were done${hwAvg !== null ? `, averaging ${hwAvg}% on the graded work` : ""}${hwDueSoon ? `; ${hwDueSoon} more due in the coming days` : ""}.`);
+      if (paidThisWeek > 0) bits.push(`Thank you — ${fmtGHS(paidThisWeek)} was received this week${balance > 0 ? `, leaving a term balance of ${fmtGHS(balance)}` : "; fees are fully settled"}.`);
+      else if (balance > 0) bits.push(`The term fee balance stands at ${fmtGHS(balance)} — the office is happy to arrange instalments.`);
+      else if (termBilled > 0) bits.push(`Fees are fully settled — thank you.`);
+      if (overdueBooks.length) bits.push(`${overdueBooks.length} library book${overdueBooks.length > 1 ? "s are" : " is"} overdue ("${overdueBooks[0].book.title}"${overdueBooks.length > 1 ? " and others" : ""}).`);
+      return bits.join(" ");
+    })();
+    const fallbackPrompts = [
+      hwLate > 0 ? `Ask ${student.firstName} what made the late homework hard — often it is one topic.` : `Praise ${student.firstName} for the homework completed this week.`,
+      balance > 0 ? `Plan a small instalment towards the ${fmtGHS(balance)} balance.` : `Celebrate the settled fees with ${student.firstName}.`,
+    ].filter(Boolean);
+
+    try {
+      const { default: ZAI } = await import("z-ai-web-dev-sdk");
+      const client = await ZAI.create();
+      const completion = await client.chat.completions.create({
+        messages: [
+          { role: "system", content: `You are Nyansapo's family digest writer for a Ghanaian basic school (GES context, currency GHS). You are given VERIFIED numbers for one child's last 7 days. Reply with STRICT JSON only — no prose outside JSON: {"digest": "<=90 words, warm encouraging tone for the parent, second person, name the child, celebrate good news first, mention every notable number, never invent or estimate numbers, no advice that contradicts the data", "prompts": ["two or three short conversation starters for the home, <=18 words each, actionable and specific to this child's week"]}. Address the parent as "you". Never mention fees in a shaming way.` },
+          { role: "user", content: JSON.stringify(payload) },
+        ],
+        thinking: { type: "disabled" },
+      });
+      const raw = completion.choices[0]?.message?.content ?? "";
+      const parsed = (() => { try { const m = raw.match(/\{[\s\S]*\}/); return m ? JSON.parse(m[0]) : null; } catch { return null; } })();
+      const digest = typeof parsed?.digest === "string" && parsed.digest.trim().length > 20 ? parsed.digest.trim() : fallbackDigest;
+      const prompts = Array.isArray(parsed?.prompts) ? parsed.prompts.filter((p: unknown) => typeof p === "string" && p.trim()).slice(0, 3) : [];
+      return NextResponse.json({ digest, prompts: prompts.length ? prompts : fallbackPrompts, source: parsed ? "ai" : "fallback" });
+    } catch {
+      return NextResponse.json({ digest: fallbackDigest, prompts: fallbackPrompts, source: "fallback" });
+    }
   }
 
   if (body.action === "book-request.create") {

@@ -16,7 +16,7 @@ import { fmtCedi, fmtDate, PAYMENT_LABELS } from "@/lib/format";
 import { canAny } from "@/lib/rbac";
 import { toast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
-import { Banknote, Receipt, AlertTriangle, CheckCircle2, Plus, X, Flag, Printer, Wallet, Ticket, Percent, UserPlus, XCircle, ListChecks, Copy as CopyIcon, Eye, Link2, ClipboardList, ShieldCheck, Undo2, PencilLine, Trash2, FileWarning, Ban, Download, History, ArrowRightLeft, PiggyBank, HandCoins, CopyPlus, FileUp, Smartphone, Search, UserRound, GraduationCap, Mail, HeartHandshake, Truck, AlarmClock, Loader2, CalendarClock, Send, Pause, Play } from "lucide-react";
+import { Banknote, Receipt, AlertTriangle, CheckCircle2, Plus, X, Flag, Printer, Wallet, Ticket, Percent, UserPlus, XCircle, ListChecks, Copy as CopyIcon, Eye, Link2, ClipboardList, ShieldCheck, Undo2, PencilLine, Trash2, FileWarning, Ban, Download, History, ArrowRightLeft, PiggyBank, HandCoins, CopyPlus, FileUp, Smartphone, Search, UserRound, GraduationCap, Mail, HeartHandshake, Truck, AlarmClock, Loader2, CalendarClock, Send, Pause, Play, Sparkles } from "lucide-react";
 import { DateField } from "@/components/date-field";
 import { ReceiptDocument, BulkReceiptsDocument, RECEIPT_STYLES, type ReceiptStyle } from "@/components/receipts";
 import { BillItemsTab, CreateInvoicesTab, type BillItemRow, type RosterRow } from "@/components/modules/fees-billing";
@@ -125,6 +125,8 @@ export function Fees() {
   }, [tab, plans, currentSchoolId]);
   /* wave 38 — receivables aging + reminder letters (CI3 aging_report / print_payment_reminders parity) */
   const [remindersOpen, setRemindersOpen] = useState(false);
+  /* task 88-b — AI fee-collections campaign (draft → review → send) */
+  const [aiOutreachOpen, setAiOutreachOpen] = useState(false);
 
   const loadBenefits = (t?: string | null) => {
     if (!currentSchoolId) return;
@@ -258,6 +260,21 @@ export function Fees() {
   useEffect(() => { load(); }, [currentSchoolId]);
 
   const overdue = useMemo(() => (data?.invoices ?? []).filter((i) => i.status === "OVERDUE" || (i.status === "UNPAID" && i.balance > 0)).sort((a, b) => b.balance - a.balance), [data]);
+  /* task 88-b — AI fee-collections campaign: the chase-list rolled up to one
+     row per family (a learner can hold several invoices in a term) */
+  const arrearsFamilies = useMemo(() => {
+    const byStudent = new Map<string, { studentId: string; name: string; classroom: string | null; balance: number; dueDate: string | null; guardianPhone: string }>();
+    for (const inv of overdue) {
+      const cur = byStudent.get(inv.studentId);
+      if (cur) {
+        cur.balance += inv.balance;
+        if (inv.dueDate && (!cur.dueDate || new Date(inv.dueDate).getTime() < new Date(cur.dueDate).getTime())) cur.dueDate = inv.dueDate;
+      } else {
+        byStudent.set(inv.studentId, { studentId: inv.studentId, name: inv.student, classroom: inv.classroom, balance: inv.balance, dueDate: inv.dueDate, guardianPhone: inv.guardianPhone });
+      }
+    }
+    return [...byStudent.values()].sort((a, b) => b.balance - a.balance);
+  }, [overdue]);
   const allPayments = useMemo(() =>
     (data?.invoices ?? []).flatMap((i) => i.payments.map((p) => ({ ...p, student: i.student, classroom: i.classroom, invoiceNo: i.invoiceNo }))).sort((a, b) => new Date(b.paidAt).getTime() - new Date(a.paidAt).getTime()),
   [data]);
@@ -570,13 +587,20 @@ export function Fees() {
 
         <TabsContent value="arrears">
           <Card>
-            <CardHeader className="pb-3">
+            <CardHeader className="pb-3 flex-row items-center justify-between space-y-0 flex-wrap gap-2">
               <CardTitle className="text-base flex items-center gap-2"><Flag className="size-4 text-destructive" /> Arrears chase-list</CardTitle>
-              {canAny(session?.permissions, ["fees.manage"]) && (
-                <Button size="sm" variant="outline" className="gap-1.5" onClick={() => { setArrearsCsv(""); setArrearsResult(null); setArrearsOpen(true); }}>
-                  <FileUp className="size-4" /> Import arrears (CSV)
-                </Button>
-              )}
+              <div className="flex items-center gap-2">
+                {canAny(session?.permissions, ["sms.send", "fees.view"]) && (
+                  <Button size="sm" variant="outline" className="gap-1.5" disabled={!arrearsFamilies.length} onClick={() => setAiOutreachOpen(true)}>
+                    <Sparkles className="size-4" /> AI outreach
+                  </Button>
+                )}
+                {canAny(session?.permissions, ["fees.manage"]) && (
+                  <Button size="sm" variant="outline" className="gap-1.5" onClick={() => { setArrearsCsv(""); setArrearsResult(null); setArrearsOpen(true); }}>
+                    <FileUp className="size-4" /> Import arrears (CSV)
+                  </Button>
+                )}
+              </div>
             </CardHeader>
             <CardContent className="space-y-2 max-h-[520px] overflow-y-auto nice-scroll">
               {overdue.length === 0 && <EmptyState icon={<CheckCircle2 className="size-5" />} title="No arrears — everything collected!" />}
@@ -672,6 +696,17 @@ export function Fees() {
       {bulkReceipts && <BulkReceiptsDocument receipts={bulkReceipts} onDone={() => { setBulkReceipts(null); setCheckedReceipts(new Set()); }} />}
       {/* wave 38 — reminder letter run (CI3 print_payment_reminders parity) */}
       {currentSchoolId && <ReminderLettersDialog open={remindersOpen} onOpenChange={setRemindersOpen} schoolId={currentSchoolId} />}
+      {/* task 88-b — AI fee-collections campaign: pick families → AI drafts → send */}
+      {currentSchoolId && (
+        <AiOutreachDialog
+          open={aiOutreachOpen}
+          onOpenChange={setAiOutreachOpen}
+          schoolId={currentSchoolId}
+          termId={termId}
+          families={arrearsFamilies}
+          onDone={() => load(termId ?? undefined)}
+        />
+      )}
 
       {/* ── clone previous term's fee structures ── */}
       <Dialog open={cloneOpen} onOpenChange={setCloneOpen}>
@@ -3376,6 +3411,179 @@ function CreatePlanDialog({ eligible, busy, onClose, onCreate }: {
           <Button size="sm" disabled={busy || !invoiceId || !balanced || !datesOk} className="gap-1.5" onClick={() => onCreate(invoiceId, parts.map((p) => ({ amountCents: Math.round((Number(p.amount) || 0) * 100), dueDate: p.due, label: p.label || undefined })), note)}>
             {busy ? <Loader2 className="size-4 animate-spin" /> : <CheckCircle2 className="size-4" />} Create plan
           </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/* ── task 88-b — AI fee-collections campaign ──────────────────
+   The bursar picks arrears families (default: top 10 balances), the
+   assistant drafts a warm, grounded single-SMS reminder per family
+   (deterministic template whenever the AI misses one), the bursar
+   edits, then sends through the school's SMS channel (category
+   ARREARS — credits & history handled by sendSms server-side). */
+type OutreachFamily = { studentId: string; name: string; classroom: string | null; balance: number; dueDate: string | null; guardianPhone: string };
+type OutreachDraft = { studentId: string; name: string; classroom: string; guardianPhone: string; balanceCents: number; daysOverdue: number | null; body: string; source: string };
+
+function AiOutreachDialog({ open, onOpenChange, schoolId, termId, families, onDone }: {
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+  schoolId: string;
+  termId: string | null;
+  families: OutreachFamily[];
+  onDone: () => void;
+}) {
+  const [step, setStep] = useState<"pick" | "review">("pick");
+  const [checked, setChecked] = useState<Set<string>>(new Set());
+  const [rows, setRows] = useState<OutreachDraft[]>([]);
+  const [bodies, setBodies] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  /* fresh session each time the dialog opens — top 10 balances pre-selected */
+  useEffect(() => {
+    if (open) {
+      setStep("pick");
+      setRows([]);
+      setBodies({});
+      setError(null);
+      setChecked(new Set(families.slice(0, 10).map((f) => f.studentId)));
+    }
+  }, [open, families]);
+
+  const daysOverdueOf = (due: string | null) => {
+    if (!due) return null;
+    const d = Math.floor((Date.now() - new Date(due).getTime()) / 86400000);
+    return d > 0 ? d : null;
+  };
+  const toggle = (id: string, on: boolean) => setChecked((s) => { const n = new Set(s); if (on) n.add(id); else n.delete(id); return n; });
+  const checkedCount = families.filter((f) => checked.has(f.studentId)).length;
+
+  async function draftMessages() {
+    setBusy(true); setError(null);
+    try {
+      const res = await apiPost<{ drafts: OutreachDraft[] }>(`/api/school/${schoolId}/ops/ai-collections`, {
+        action: "draft",
+        studentIds: families.filter((f) => checked.has(f.studentId)).map((f) => f.studentId),
+        termId: termId ?? undefined,
+      });
+      setRows(res.drafts ?? []);
+      setBodies(Object.fromEntries((res.drafts ?? []).map((d) => [d.studentId, d.body])));
+      setStep("review");
+    } catch (e: any) { setError(e.message ?? "Drafting failed — try again."); }
+    finally { setBusy(false); }
+  }
+
+  async function sendAll() {
+    setBusy(true); setError(null);
+    try {
+      const res = await apiPost<{ sent: number; failed: { studentId: string; reason: string }[] }>(`/api/school/${schoolId}/ops/ai-collections`, {
+        action: "send",
+        messages: rows.map((r) => ({ studentId: r.studentId, body: bodies[r.studentId] ?? r.body })),
+      });
+      const nFailed = res.failed?.length ?? 0;
+      const nameOf = (id: string) => rows.find((r) => r.studentId === id)?.name ?? id;
+      toast({
+        title: `${res.sent} SMS sent${nFailed ? `, ${nFailed} failed` : ""}`,
+        description: nFailed
+          ? res.failed.slice(0, 3).map((f) => `${nameOf(f.studentId)} — ${f.reason}`).join(" · ")
+          : "Logged in Messaging › SMS history under ARREARS.",
+        variant: nFailed && !res.sent ? "destructive" : undefined,
+      });
+      onOpenChange(false);
+      onDone();
+    } catch (e: any) { setError(e.message ?? "Send failed — try again."); }
+    finally { setBusy(false); }
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={(o) => !busy && onOpenChange(o)}>
+      <DialogContent className="max-w-xl max-h-[85vh] overflow-y-auto nice-scroll">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2"><Sparkles className="size-4" /> AI fee-collections outreach</DialogTitle>
+          <DialogDescription>
+            {step === "pick"
+              ? "Pick the families to chase (up to 20). The assistant drafts a warm, single-SMS reminder per family from their verified balances — you review and edit before anything is sent."
+              : "Review each draft — amounts and dates come straight from the fee ledger. Edit freely, then send through the school's SMS channel (1 credit per SMS)."}
+          </DialogDescription>
+        </DialogHeader>
+
+        {error && (
+          <div className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive flex items-start gap-2">
+            <XCircle className="size-4 mt-0.5 shrink-0" /> {error}
+          </div>
+        )}
+
+        {step === "pick" ? (
+          <div className="space-y-2">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <span className="text-xs text-muted-foreground">
+                {checkedCount} of {families.length} selected{checkedCount > 20 && <span className="text-destructive font-medium"> — pick at most 20</span>}
+              </span>
+              <div className="flex gap-1.5">
+                <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={() => setChecked(new Set(families.slice(0, 20).map((f) => f.studentId)))}>Top 20</Button>
+                <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={() => setChecked(new Set())}>Clear</Button>
+              </div>
+            </div>
+            <div className="space-y-1.5 max-h-80 overflow-y-auto nice-scroll">
+              {families.map((f) => {
+                const days = daysOverdueOf(f.dueDate);
+                return (
+                  <label key={f.studentId} className="flex items-center gap-3 rounded-lg border p-2.5 cursor-pointer transition-colors hover:bg-accent/60 has-[button[data-state=checked]]:bg-accent">
+                    <Checkbox checked={checked.has(f.studentId)} onCheckedChange={(v) => toggle(f.studentId, v === true)} aria-label={`Select ${f.name}`} />
+                    <div className="flex-1 min-w-0">
+                      <div className="font-medium text-sm truncate">{f.name} <span className="text-muted-foreground font-normal">· {f.classroom ?? "—"}</span></div>
+                      <div className="text-xs text-muted-foreground truncate">
+                        {f.guardianPhone || <span className="text-destructive">no guardian phone</span>}
+                        {days !== null && <> · {days} day{days !== 1 ? "s" : ""} overdue</>}
+                      </div>
+                    </div>
+                    <span className="font-semibold text-destructive tabular-nums text-sm">{fmtCedi(f.balance)}</span>
+                  </label>
+                );
+              })}
+            </div>
+          </div>
+        ) : (
+          <div className="space-y-3 max-h-[55vh] overflow-y-auto nice-scroll">
+            {rows.map((r) => {
+              const text = bodies[r.studentId] ?? "";
+              return (
+                <div key={r.studentId} className="rounded-lg border p-3 space-y-1.5">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <div className="text-sm font-medium">{r.name} <span className="text-muted-foreground font-normal">· {r.classroom}</span></div>
+                    <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                      <span className="font-semibold text-destructive tabular-nums">{fmtCedi(r.balanceCents)}</span>
+                      {r.daysOverdue ? <span>· {r.daysOverdue}d overdue</span> : null}
+                      {!r.guardianPhone && <Badge variant="destructive">no phone</Badge>}
+                      <Badge variant={r.source === "ai" ? "default" : "secondary"}>{r.source === "ai" ? "AI draft" : "template"}</Badge>
+                    </div>
+                  </div>
+                  <Textarea rows={3} value={text} onChange={(e) => setBodies((b) => ({ ...b, [r.studentId]: e.target.value }))} aria-label={`Message for ${r.name}`} />
+                  <div className={cn("text-[11px] tabular-nums text-right", text.length > 155 ? "text-destructive font-medium" : "text-muted-foreground")}>
+                    {text.length}/155{text.length > 155 ? " — will send as 2 SMS" : ""}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        <DialogFooter>
+          {step === "review" && <Button variant="outline" disabled={busy} onClick={() => setStep("pick")}>Back</Button>}
+          <Button variant="outline" disabled={busy} onClick={() => onOpenChange(false)}>Cancel</Button>
+          {step === "pick" ? (
+            <Button className="gap-1.5" disabled={busy || !checkedCount || checkedCount > 20} onClick={draftMessages}>
+              {busy ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />}
+              {busy ? "Drafting…" : `Draft ${checkedCount} message${checkedCount !== 1 ? "s" : ""}`}
+            </Button>
+          ) : (
+            <Button className="gap-1.5" disabled={busy || !rows.length} onClick={sendAll}>
+              {busy ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />}
+              {busy ? "Sending…" : `Send ${rows.length} SMS`}
+            </Button>
+          )}
         </DialogFooter>
       </DialogContent>
     </Dialog>
