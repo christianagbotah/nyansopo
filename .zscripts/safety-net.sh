@@ -99,6 +99,22 @@ if git push origin main >/dev/null 2>&1; then
   PUSH=ok
 else
   PUSH=failed
+  # --- stale-git rescue: sandbox rollbacks can rewind .git metadata to an old
+  # snapshot (observed 2026-12-03: HEAD rewound to an amended wave-62 commit
+  # while the working tree kept the latest files). If the tree content is
+  # identical to origin/main, re-point the branch instead of leaving a diverged
+  # history that would block every future push. A tree with genuine local-only
+  # work never matches this check, so real unpushed work is never discarded.
+  git fetch origin '+refs/heads/main:refs/remotes/origin/main' >/dev/null 2>&1 || true
+  if git rev-parse --verify origin/main >/dev/null 2>&1 \
+     && [ -z "$(git diff origin/main --name-only 2>/dev/null)" ] \
+     && [ -z "$(git ls-files --others --exclude-standard 2>/dev/null)" ]; then
+    echo "--- stale-git rescue: tree content identical to origin/main, re-pointing branch ---"
+    if git reset origin/main >/dev/null 2>&1; then
+      PUSH=ok
+      echo "--- stale-git rescue done: HEAD=$(git rev-parse --short HEAD) ---"
+    fi
+  fi
 fi
 git fetch origin >/dev/null 2>&1 || true
 LOCAL="$(git rev-parse HEAD 2>/dev/null || echo unknown)"

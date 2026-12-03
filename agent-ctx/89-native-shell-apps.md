@@ -81,3 +81,14 @@ Heal performed, zero data loss:
    auto-restored from the cluster snapshot (`SEEDED=restored` — verified 10
    schools / 432 students / 20 staff via SQL), fresh snapshot BK=ok,
    auto-commit pushed `5554cc0`, LOCAL==ORIGIN, SERVER=up.
+
+## Addendum — rollback recurred, safety-net now self-heals
+
+The `.git` metadata rolled back a SECOND time after this wave (HEAD rewound to
+d669e98 again; GitHub unaffected at 287bcfe). Re-synced by fetch + mixed reset
+(status clean, zero loss), and the root fix landed in the script itself:
+`.zscripts/safety-net.sh` now runs a stale-git rescue on push failure — it
+re-points the branch to origin/main ONLY when the working-tree content is
+identical to origin/main (content check, not ancestry), so genuine unpushed
+work can never be discarded. Recurrence cost drops to one longer REPORT line
+instead of a DEGRADED run.
