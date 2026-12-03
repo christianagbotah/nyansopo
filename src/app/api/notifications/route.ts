@@ -6,8 +6,9 @@ import { canAny } from "@/lib/rbac";
 export const dynamic = "force-dynamic";
 
 // ── GET /api/notifications?schoolId=… — role-scoped notification centre ──
-// Derived at request time from the live tables (no read-state on the server;
-// the client keeps a per-user "last read" timestamp in localStorage).
+// Derived at request time from the live tables. The per-user "last read"
+// baseline is persisted on User.notificationsLastReadAt so every device shows
+// the same unread count (the bell falls back to localStorage when offline).
 // Each item is permission-gated so teachers, bursars and admins only ever see
 // what their role can act on — clicking deep-links into the owning module.
 export async function GET(req: NextRequest) {
@@ -427,5 +428,20 @@ export async function GET(req: NextRequest) {
   // most recent first; severities weighted so danger leads ties
   const rank: Record<string, number> = { danger: 0, warning: 1, info: 2 };
   items.sort((a, b) => (rank[a.severity] - rank[b.severity]) || ((b.at?.getTime?.() ?? 0) - (a.at?.getTime?.() ?? 0)));
-  return NextResponse.json({ items });
+  const readRow = await db.user.findUnique({ where: { id: user.id }, select: { notificationsLastReadAt: true } });
+  return NextResponse.json({ items, lastReadAt: readRow?.notificationsLastReadAt ?? null });
+}
+
+// ── POST /api/notifications — persist the signed-in user's read baseline.
+// Body: { lastReadAt?: ISO string } (defaults to now). The bell posts this
+// whenever it marks items read so other devices start from the same point.
+export async function POST(req: NextRequest) {
+  const user = await getUser(req);
+  if (!user) return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
+  let body: { lastReadAt?: string } = {};
+  try { body = await req.json(); } catch { /* empty body — default to now */ }
+  const parsed = body?.lastReadAt ? new Date(body.lastReadAt) : new Date();
+  if (Number.isNaN(parsed.getTime())) return NextResponse.json({ error: "Invalid lastReadAt" }, { status: 400 });
+  const updated = await db.user.update({ where: { id: user.id }, data: { notificationsLastReadAt: parsed } });
+  return NextResponse.json({ ok: true, lastReadAt: updated.notificationsLastReadAt });
 }

@@ -7,8 +7,8 @@
    - Writes (POST) are queued client-side (lib/api.ts) and flushed via /api/sync.
    Registration: production builds only (pwa-bootstrap.tsx unregisters in dev).
 */
-const VERSION = "nyansapo-v6";
-const SHELL = ["/", "/manifest.webmanifest", "/icon-192.png", "/icon-512.png", "/icon-maskable-512.png", "/apple-touch-icon.png"];
+const VERSION = "nyansapo-v7";
+const SHELL = ["/", "/manifest.webmanifest", "/offline.html", "/icon-192.png", "/icon-512.png", "/icon-maskable-512.png", "/apple-touch-icon.png"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
@@ -67,7 +67,8 @@ self.addEventListener("fetch", (event) => {
       .catch(() =>
         caches.match(req).then((hit) => {
           if (hit) return hit;
-          if (req.mode === "navigate") return caches.match("/");
+          // navigations: cached root first, then the branded lightweight offline shell
+          if (req.mode === "navigate") return caches.match("/").then((root) => root || caches.match("/offline.html"));
           return new Response(JSON.stringify({ error: "offline" }), { status: 503, headers: { "content-type": "application/json" } });
         })
       )

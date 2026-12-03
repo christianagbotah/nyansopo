@@ -4,6 +4,8 @@ import { db } from "@/lib/db";
 import { opsAuth } from "@/lib/ops-auth";
 import { sendSms, sendAutomated, renderTemplate } from "@/lib/sms";
 import { gatewayConfigStatus } from "@/lib/sms-gateway";
+import { audit } from "@/lib/audit";
+import { canAny } from "@/lib/rbac";
 
 // ── GET /api/school/[id]/ops/sms — settings, templates, history, audiences ──
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -109,7 +111,21 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   }
 
   if (action === "topup") {
-    const setting = await db.smsSetting.upsert({ where: { schoolId }, update: { credits: { increment: Number(body.credits) || 500 } }, create: { schoolId, credits: Number(body.credits) || 500 } });
+    // wave 87 — minting SMS credits is a finance action, not a send action:
+    // bursar-level permission required, and every top-up lands in the audit
+    // trail so free credits can never be self-granted silently.
+    if (!canAny(user.permissions, ["fees.manage"])) {
+      return NextResponse.json({ error: "Forbidden — only the finance office (fees.manage) can top up SMS credits" }, { status: 403 });
+    }
+    const credits = Math.max(1, Math.floor(Number(body.credits) || 500));
+    const before = await db.smsSetting.findUnique({ where: { schoolId } });
+    const setting = await db.smsSetting.upsert({ where: { schoolId }, update: { credits: { increment: credits } }, create: { schoolId, credits } });
+    await audit({
+      schoolId, actor: user, action: "ADJUST", entityType: "SmsSetting", entityId: schoolId, req,
+      summary: `SMS credits topped up: +${credits} (balance ${before?.credits ?? 0} → ${setting.credits})`,
+      before: before ? { credits: before.credits } : null,
+      after: { credits: setting.credits },
+    });
     return NextResponse.json({ credits: setting.credits });
   }
 
@@ -117,12 +133,23 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     const { id, name, category, body: tplBody } = body;
     if (!name || !tplBody) return NextResponse.json({ error: "Name and body are required" }, { status: 400 });
     const data = { name, category: category ?? "GENERAL", body: tplBody };
-    const tpl = id ? await db.smsTemplate.update({ where: { id }, data }) : await db.smsTemplate.create({ data: { ...data, schoolId } });
+    let tpl;
+    if (id) {
+      // wave 87 — school-scoped update: a template id from another school must 404
+      const existing = await db.smsTemplate.findUnique({ where: { id } });
+      if (!existing || existing.schoolId !== schoolId) return NextResponse.json({ error: "Template not found" }, { status: 404 });
+      tpl = await db.smsTemplate.update({ where: { id }, data });
+    } else {
+      tpl = await db.smsTemplate.create({ data: { ...data, schoolId } });
+    }
     return NextResponse.json({ template: tpl });
   }
 
   if (action === "delete-template") {
-    await db.smsTemplate.delete({ where: { id: body.id } }).catch(() => null);
+    // wave 87 — school-scoped delete (was an unscoped delete-by-id)
+    const tpl = await db.smsTemplate.findUnique({ where: { id: body.id } });
+    if (!tpl || tpl.schoolId !== schoolId) return NextResponse.json({ error: "Template not found" }, { status: 404 });
+    await db.smsTemplate.delete({ where: { id: tpl.id } });
     return NextResponse.json({ ok: true });
   }
 

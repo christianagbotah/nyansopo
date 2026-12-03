@@ -277,6 +277,17 @@ export const PAGE_INDEX: PageEntry[] = [
   { id: "pg-portal-shop", label: "School shop", section: "Self-Service", module: "portal", target: { tab: "shop" }, roles: ["PARENT"], icon: Store, keywords: ["uniform", "stationery", "orders", "buy", "basket"] },
   { id: "pg-portal-messages", label: "Messages", section: "Self-Service", module: "portal", target: { tab: "messages" }, roles: ["PARENT"], icon: MessageSquareText, keywords: ["SMS", "school office", "inbox", "chat"] },
   { id: "pg-campus", label: "Learner Portal", section: "Self-Service", module: "campus", roles: ["STUDENT"], icon: Armchair, keywords: ["my results", "homework"] },
+  /* wave 87 — every learner portal section as its own deep-link page,
+     mirroring the new grouped learner sidebar (Academics / School life):
+     the Start search + A–Z browse find each item directly. */
+  { id: "pg-campus-overview", label: "My overview", section: "Self-Service", module: "campus", target: { tab: "overview" }, roles: ["STUDENT"], icon: HomeIcon, keywords: ["dashboard", "today", "notices", "timetable today"] },
+  { id: "pg-campus-homework", label: "My homework", section: "Self-Service", module: "campus", target: { tab: "homework" }, roles: ["STUDENT"], icon: BookPlus, keywords: ["assignments", "due", "submit"] },
+  { id: "pg-campus-timetable", label: "My timetable", section: "Self-Service", module: "campus", target: { tab: "timetable" }, roles: ["STUDENT"], icon: CalendarDays, keywords: ["class routine", "periods", "subjects"] },
+  { id: "pg-campus-results", label: "My results", section: "Self-Service", module: "campus", target: { tab: "results" }, roles: ["STUDENT"], icon: GraduationCap, keywords: ["report card", "terminal report", "marks", "positions"] },
+  { id: "pg-campus-attendance", label: "My attendance", section: "Self-Service", module: "campus", target: { tab: "attendance" }, roles: ["STUDENT"], icon: CalendarCheck, keywords: ["present", "absent", "late", "register"] },
+  { id: "pg-campus-exams", label: "Online exams", section: "Self-Service", module: "campus", target: { tab: "exams" }, roles: ["STUDENT"], icon: Laptop, keywords: ["sit exam", "paper", "cbt", "mock"] },
+  { id: "pg-campus-library", label: "Library", section: "Self-Service", module: "campus", target: { tab: "library" }, roles: ["STUDENT"], icon: BookOpen, keywords: ["borrow", "catalogue", "due", "overdue"] },
+  { id: "pg-campus-messages", label: "Messages", section: "Self-Service", module: "campus", target: { tab: "messages" }, roles: ["STUDENT"], icon: MessageSquareText, keywords: ["inbox", "school office", "chat"] },
 ];
 
 /** Section order for the A–Z browse + search-result grouping. */

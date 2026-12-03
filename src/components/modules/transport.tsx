@@ -49,6 +49,7 @@ export function Transportation() {
   const [assignFor, setAssignFor] = useState<Route | null>(null);
   const [tripFor, setTripFor] = useState<Route | null>(null);
   const [fareFor, setFareFor] = useState<{ rider: Rider; route: Route } | null>(null);
+  const [deleteRouteFor, setDeleteRouteFor] = useState<Route | null>(null);
   const [receipt, setReceipt] = useState<any | null>(null);
   const [busy, setBusy] = useState(false);
   const [tab, setTab] = useState("routes");
@@ -191,6 +192,7 @@ export function Transportation() {
                   onClick={async () => { await apiPost(`/api/school/${currentSchoolId}/ops/transport`, { action: "toggle-route", id: r.id }); toast({ title: r.active ? "Route paused" : "Route resumed" }); load(); }}>
                   {r.active ? "Pause" : "Resume"}
                 </Button>
+                <Button size="sm" variant="ghost" className="h-7 text-destructive hover:text-destructive" onClick={() => setDeleteRouteFor(r)}><Trash2 className="size-3.5" /> Delete</Button>
               </div>
             </CardContent>
           </Card>
@@ -207,6 +209,7 @@ export function Transportation() {
       </Tabs>
 
       <RouteDialog route={routeDialog} drivers={data.drivers} vehicles={data.vehicles} onOpenChange={(o) => !o && setRouteDialog(null)} onDone={() => { setRouteDialog(null); load(); }} />
+      <DeleteRouteDialog route={deleteRouteFor} onOpenChange={(o) => !o && setDeleteRouteFor(null)} onDone={() => { setDeleteRouteFor(null); load(); }} />
       <AssignDialog route={assignFor} unassigned={data.unassigned} onOpenChange={(o) => !o && setAssignFor(null)} onDone={() => { setAssignFor(null); load(); }} />
       <TripDialog route={tripFor} onOpenChange={(o) => !o && setTripFor(null)} onDone={() => { setTripFor(null); load(); }} />
       <FareDialog ctx={fareFor} termLabel={data.termLabel} onOpenChange={(o) => !o && setFareFor(null)} onDone={(rc) => { setFareFor(null); if (rc) setReceipt(rc); load(); }} />
@@ -223,6 +226,38 @@ export function Transportation() {
         </Dialog>
       )}
     </div>
+  );
+}
+
+/* ── delete a bus route — confirm dialog; the API blocks the delete with a
+   clear 400 while any learner is still assigned to the route ── */
+function DeleteRouteDialog({ route, onOpenChange, onDone }: { route: Route | null; onOpenChange: (o: boolean) => void; onDone: () => void }) {
+  const { currentSchoolId } = useStore();
+  const [busy, setBusy] = useState(false);
+  if (!route) return null;
+  return (
+    <Dialog open={!!route} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-md">
+        <DialogHeader>
+          <DialogTitle>Delete route — {route.name}?</DialogTitle>
+          <DialogDescription>
+            Removes the route, its stops and its trip history.{route.riders.length > 0 ? ` ${route.riders.length} learner${route.riders.length > 1 ? "s are" : " is"} still assigned — unassign them first, or pause the route instead.` : " No learners are currently assigned."}
+          </DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
+          <Button variant="destructive" className="gap-1.5" disabled={busy} onClick={async () => {
+            setBusy(true);
+            try {
+              await apiPost(`/api/school/${currentSchoolId}/ops/transport`, { action: "delete-route", id: route.id });
+              toast({ title: "Route deleted", description: `${route.name} and its stop and trip history were removed.` });
+              onDone();
+            } catch (e: any) { toast({ title: "Route not deleted", description: e.message, variant: "destructive" }); }
+            finally { setBusy(false); }
+          }}><Trash2 className="size-4" /> {busy ? "Deleting…" : "Delete route"}</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
 

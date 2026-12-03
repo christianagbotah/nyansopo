@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { sortClassrooms } from "@/lib/classes";
 import { db } from "@/lib/db";
+import { nextReceiptNo } from "@/lib/codes";
 import { opsAuth } from "@/lib/ops-auth";
 
 /* ── GET /api/school/[id]/ops/finance — income dashboard, expenditure, aging,
@@ -795,6 +796,41 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       return { credit, wallet: w, txn };
     });
     return NextResponse.json(result);
+  }
+
+  // ── refund a credit balance back to the guardian (graduation / withdrawal) ──
+  // Debits the wallet with an ADJUST ledger row flagged REFUND and mints a
+  // formal REFUND receipt (paymentType REFUND — excluded from income reports).
+  if (action === "credit-refund") {
+    const { studentId, amountCents, note, method } = body;
+    if (!studentId) return NextResponse.json({ error: "studentId required" }, { status: 400 });
+    const amt = Math.round(Number(amountCents) || 0);
+    if (!amt || amt <= 0) return NextResponse.json({ error: "Enter a refund amount above zero" }, { status: 400 });
+    const student = await db.student.findUnique({ where: { id: studentId } });
+    if (!student) return NextResponse.json({ error: "Learner not found" }, { status: 404 });
+    const bal = await creditBalance(schoolId, studentId);
+    if (bal < amt) return NextResponse.json({ error: `Insufficient credit — ${student.firstName}'s balance is ₵${(bal / 100).toFixed(2)}` }, { status: 400 });
+    const payMethod = typeof method === "string" && method ? method : "CASH";
+    const receiptNo = await nextReceiptNo(); // minted before the tx — a failed tx only leaves a harmless number gap
+    const result = await db.$transaction(async (tx) => {
+      const credit = await tx.studentCredit.create({
+        data: {
+          schoolId, studentId, kind: "ADJUST", amountCents: -amt, balanceAfter: bal - amt,
+          note: `REFUND: ${typeof note === "string" && note.trim() ? note.trim() : "Prepaid balance refunded to guardian"}`,
+          byName: user.fullName,
+        },
+      });
+      const payment = await tx.payment.create({
+        data: {
+          receiptNo, studentId, schoolId,
+          category: "CREDIT", amountCents: -amt, method: payMethod, paymentType: "REFUND",
+          reference: `Credit refund — ${student.firstName} ${student.lastName}`,
+          receivedByName: user.fullName, paidAt: new Date(),
+        },
+      });
+      return { credit, payment };
+    });
+    return NextResponse.json({ ...result, balanceCents: bal - amt });
   }
 
   // ── student ledger: full statement of invoices (debits) & payments (credits) ──

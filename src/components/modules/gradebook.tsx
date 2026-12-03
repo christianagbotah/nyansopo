@@ -15,7 +15,7 @@ import { ModuleHeader, LoadingBlock, EmptyState } from "@/components/ui-helpers"
 import { toast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 import { BarChart, Bar, LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, Cell } from "recharts";
-import { ClipboardList, Plus, Save, Trash2, CloudOff, PencilLine, Sigma, CalendarRange, ShieldCheck, BarChart3, TrendingUp, Baby, ClipboardCheck, Wand2 } from "lucide-react";
+import { ClipboardList, Plus, Save, Trash2, CloudOff, PencilLine, Pencil, Sigma, CalendarRange, ShieldCheck, BarChart3, TrendingUp, Baby, ClipboardCheck, Wand2 } from "lucide-react";
 
 type GBData = {
   classrooms: { id: string; name: string }[];
@@ -46,6 +46,7 @@ export function Gradebook() {
   const [classId, setClassId] = useState<string | null>(null);
   const [tab, setTab] = useState("assessments");
   const [addOpen, setAddOpen] = useState(false);
+  const [editTarget, setEditTarget] = useState<GBData["assessments"][number] | null>(null); // assessment being renamed/rescheduled
   const [editing, setEditing] = useState<string | null>(null); // assessment id being edited
   const [grid, setGrid] = useState<Record<string, Record<string, string>>>({});
   const [busy, setBusy] = useState(false);
@@ -316,7 +317,8 @@ export function Gradebook() {
                         ) : (
                           <Button size="sm" variant="outline" className="gap-1 h-8" onClick={() => setEditing(a.id)}><PencilLine className="size-3.5" /> Enter marks</Button>
                         )}
-                        <Button size="sm" variant="ghost" className="size-8 p-0 text-destructive" onClick={() => deleteAssessment(a.id)}><Trash2 className="size-4" /></Button>
+                        <Button size="sm" variant="ghost" className="size-8 p-0" title="Edit assessment details" onClick={() => setEditTarget(a)}><Pencil className="size-4" /></Button>
+                        <Button size="sm" variant="ghost" className="size-8 p-0 text-destructive" title="Delete assessment" onClick={() => deleteAssessment(a.id)}><Trash2 className="size-4" /></Button>
                       </div>
                     </CardHeader>
                     {editing === a.id && (
@@ -368,7 +370,14 @@ export function Gradebook() {
         </TabsContent>
       </Tabs>
 
-      <AddAssessmentDialog open={addOpen} onOpenChange={setAddOpen} classId={classId} subjects={data.subjects} onDone={load} />
+      <AddAssessmentDialog
+        open={addOpen || !!editTarget}
+        onOpenChange={(o) => { if (!o) { setAddOpen(false); setEditTarget(null); } }}
+        classId={classId}
+        subjects={data.subjects}
+        edit={editTarget}
+        onDone={load}
+      />
     </div>
   );
 }
@@ -1004,17 +1013,35 @@ function SbaSheetTab({ classId, subjects, termId, termName }: { classId: string 
   );
 }
 
-function AddAssessmentDialog({ open, onOpenChange, classId, subjects, onDone }: { open: boolean; onOpenChange: (o: boolean) => void; classId: string | null; subjects: { id: string; name: string }[]; onDone: () => void }) {
+function AddAssessmentDialog({ open, onOpenChange, classId, subjects, edit, onDone }: {
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+  classId: string | null;
+  subjects: { id: string; name: string }[];
+  edit?: GBData["assessments"][number] | null;
+  onDone: () => void;
+}) {
   const { currentSchoolId } = useStore();
   const [form, setForm] = useState({ subjectId: "", title: "", type: "EXERCISE", maxScore: "10", date: new Date().toISOString().slice(0, 10) });
   const [busy, setBusy] = useState(false);
+
+  // edit mode → prefill title / type / max score / date from the assessment row
+  useEffect(() => {
+    if (edit) setForm({ subjectId: edit.subjectId, title: edit.title, type: edit.type, maxScore: String(edit.maxScore), date: edit.date.slice(0, 10) });
+    else if (open) setForm({ subjectId: "", title: "", type: "EXERCISE", maxScore: "10", date: new Date().toISOString().slice(0, 10) });
+  }, [edit, open]);
 
   async function submit() {
     if (!form.subjectId || !form.title) { toast({ title: "Subject and title are required" }); return; }
     setBusy(true);
     try {
-      await apiPost(`/api/school/${currentSchoolId}/gradebook`, { action: "create-assessment", classroomId: classId, ...form, maxScore: Number(form.maxScore) });
-      toast({ title: "Assessment created", description: "Start entering marks right away." });
+      if (edit) {
+        await apiPost(`/api/school/${currentSchoolId}/gradebook`, { action: "update-assessment", assessmentId: edit.id, title: form.title, type: form.type, maxScore: Number(form.maxScore), date: form.date });
+        toast({ title: "Assessment updated", description: "Details changed — recorded marks were kept intact." });
+      } else {
+        await apiPost(`/api/school/${currentSchoolId}/gradebook`, { action: "create-assessment", classroomId: classId, ...form, maxScore: Number(form.maxScore) });
+        toast({ title: "Assessment created", description: "Start entering marks right away." });
+      }
       onOpenChange(false); onDone();
     } catch (e: any) {
       toast({ title: "Failed", description: e.message, variant: "destructive" });
@@ -1024,11 +1051,16 @@ function AddAssessmentDialog({ open, onOpenChange, classId, subjects, onDone }: 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
-        <DialogHeader><DialogTitle>New assessment</DialogTitle><DialogDescription>Class exercise, homework, project, quiz or exam.</DialogDescription></DialogHeader>
+        <DialogHeader>
+          <DialogTitle>{edit ? "Edit assessment" : "New assessment"}</DialogTitle>
+          <DialogDescription>
+            {edit ? "Rename the assessment, fix its max score or reschedule it — recorded marks are kept." : "Class exercise, homework, project, quiz or exam."}
+          </DialogDescription>
+        </DialogHeader>
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="space-y-1.5">
             <Label>Subject</Label>
-            <Select value={form.subjectId} onValueChange={(v) => setForm({ ...form, subjectId: v })}>
+            <Select value={form.subjectId} onValueChange={(v) => setForm({ ...form, subjectId: v })} disabled={!!edit}>
               <SelectTrigger><SelectValue placeholder="Select" /></SelectTrigger>
               <SelectContent>{subjects.map((s) => <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}</SelectContent>
             </Select>
@@ -1041,12 +1073,14 @@ function AddAssessmentDialog({ open, onOpenChange, classId, subjects, onDone }: 
             </Select>
           </div>
           <div className="space-y-1.5 sm:col-span-2"><Label>Title</Label><Input placeholder="e.g. Class Exercise 3 — Fractions" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} /></div>
-          <div className="space-y-1.5"><Label>Max score</Label><Input type="number" value={form.maxScore} onChange={(e) => setForm({ ...form, maxScore: e.target.value })} /></div>
+          <div className="space-y-1.5"><Label>Max score</Label><Input type="number" min={1} value={form.maxScore} onChange={(e) => setForm({ ...form, maxScore: e.target.value })} /></div>
           <div className="space-y-1.5"><Label>Date</Label><DateField value={form.date} onChange={(v) => setForm({ ...form, date: v ?? "" })} /></div>
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
-          <Button onClick={submit} disabled={busy}>{busy ? "Creating…" : "Create"}</Button>
+          <Button onClick={submit} disabled={busy || !form.title || !form.subjectId || !(Number(form.maxScore) > 0)}>
+            {busy ? (edit ? "Saving…" : "Creating…") : edit ? "Save changes" : "Create"}
+          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

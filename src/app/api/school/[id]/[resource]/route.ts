@@ -869,6 +869,24 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         const a = await db.assessment.create({ data: { classroomId, schoolId, termId: term!.id, subjectId, title, type: type ?? "EXERCISE", maxScore: Number(maxScore) || 100, date: date ? new Date(date) : new Date() } });
         return NextResponse.json({ assessment: a });
       }
+      if (action === "update-assessment") {
+        // metadata-only edit (title / type / max score / date) — marks are untouched
+        const { assessmentId, title, type, maxScore, date } = body;
+        const a = await db.assessment.findFirst({ where: { id: assessmentId, schoolId } });
+        if (!a) return NextResponse.json({ error: "Assessment not found" }, { status: 404 });
+        const gate = await assertResultsEditable(schoolId, a.classroomId, a.termId);
+        if (gate.blocked) return NextResponse.json({ error: gate.error }, { status: 423 });
+        const updated = await db.assessment.update({
+          where: { id: a.id },
+          data: {
+            ...(title?.trim() ? { title: String(title).trim() } : {}),
+            ...(type ? { type } : {}),
+            ...(maxScore !== undefined && maxScore !== null && maxScore !== "" && Number(maxScore) > 0 ? { maxScore: Number(maxScore) } : {}),
+            ...(date ? { date: new Date(date) } : {}),
+          },
+        });
+        return NextResponse.json({ assessment: updated });
+      }
       if (action === "save-marks") {
         const { assessmentId, marks, offline } = body;
         const a = await db.assessment.findUnique({ where: { id: assessmentId } });

@@ -52,6 +52,7 @@ model User {
   status            String           @default("ACTIVE") // ACTIVE | SUSPENDED
   permissionsJson   String? // JSON { extra: string[], denied: string[] } — overrides on top of role defaults
   lastLoginAt       DateTime?
+  notificationsLastReadAt DateTime? // notification-bell read baseline — synced across devices (localStorage is the offline fallback)
   staffId           String? // link to Staff record — staff self-service portal (payslips, profile)
   staff             Staff?           @relation("UserStaff", fields: [staffId], references: [id])
   sentThreads       MessageThread[]  @relation("MsgSender")
