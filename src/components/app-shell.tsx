@@ -93,6 +93,8 @@ const Emis = dynamic(() => import("@/components/modules/emis").then((m: any) => 
 const Office = dynamic(() => import("@/components/modules/office").then((m: any) => m.Office), { loading: () => <ModuleSkeleton /> });
 const Homework = dynamic(() => import("@/components/modules/homework").then((m: any) => m.HomeworkModule), { loading: () => <ModuleSkeleton /> });
 const EarlyWarning = dynamic(() => import("@/components/modules/early-warning").then((m: any) => m.EarlyWarning), { loading: () => <ModuleSkeleton /> });
+const SaasBilling = dynamic(() => import("@/components/modules/saas-billing").then((m: any) => m.SaasBilling), { loading: () => <ModuleSkeleton /> });
+const ProviderSettings = dynamic(() => import("@/components/modules/provider-settings").then((m: any) => m.ProviderSettings), { loading: () => <ModuleSkeleton /> });
 import { applyThemeToDOM, type SchoolTheme } from "@/lib/theme";
 import { sortClassrooms } from "@/lib/classes";
 import {
@@ -104,7 +106,7 @@ import {
   PanelLeftClose, PanelLeftOpen, Palette, SlidersHorizontal, Archive, FileText, BookMarked, Target, PiggyBank, Award, IdCard,
   MessagesSquare, Landmark as LedgerIcon, DatabaseBackup, Gavel, HeartPulse, Stethoscope, Ruler, Trophy, Footprints,
   DoorOpen, CalendarClock, FileBadge, History, Truck, AlarmClock, Globe, BadgeCheck, ClipboardCheck,
-  BookPlus, HandHeart, Store, Radar, BadgePercent,
+  BookPlus, HandHeart, Store, Radar, BadgePercent, CreditCard, KeyRound,
 } from "lucide-react";
 
 type NavLeaf = { id: string; label: string; icon?: any; target?: NavTarget };
@@ -408,6 +410,31 @@ export function AppShell() {
      the hard role gates (dashboard) — everything else is permission-list-gated */
   const gatingRole = gateRole(session);
 
+  /* ── wave 90 — subscription state for the soft-enforcement banner ── */
+  const [saasBanner, setSaasBanner] = useState<{ enforcement: string; title: string; detail: string } | null>(null);
+  const bannerRoles = ["GROUP_OWNER", "SYSTEM_ADMIN", "SUPER_ADMIN", "SCHOOL_ADMIN"];
+  useEffect(() => {
+    if (!currentSchoolId || !session || !bannerRoles.includes(session.role)) return;
+    let alive = true;
+    apiGet<{ state: any }>(`/api/saas/state?schoolId=${currentSchoolId}`)
+      .then(({ state }) => {
+        if (!alive) return;
+        if (!state || state.enforcement === "ok") { setSaasBanner(null); return; }
+        const plan = state.planName ?? "Trial";
+        const end = state.periodEnd ? new Date(state.periodEnd).toLocaleDateString("en-GH", { day: "numeric", month: "short" }) : "";
+        const grace = state.graceUntil ? new Date(state.graceUntil).toLocaleDateString("en-GH", { day: "numeric", month: "short" }) : "";
+        setSaasBanner(
+          state.enforcement === "trial"
+            ? { enforcement: "trial", title: `${plan} trial — ${state.daysLeft} day${state.daysLeft === 1 ? "" : "s"} left`, detail: `Trial ends ${end}. Activate a plan in Platform Billing to keep going.` }
+            : state.enforcement === "grace"
+              ? { enforcement: "grace", title: "Subscription past due", detail: `Settle the ${state.termLabel} invoice — grace until ${grace}.` }
+              : { enforcement: "expired", title: "Subscription expired", detail: "Renew in Platform Billing to restore full access." },
+        );
+      })
+      .catch(() => { if (alive) setSaasBanner(null); });
+    return () => { alive = false; };
+  }, [currentSchoolId, session?.role, module]);
+
   useEffect(() => {
     document.documentElement.classList.toggle("dark", theme === "dark");
     localStorage.setItem("theme", theme);
@@ -696,6 +723,9 @@ export function AppShell() {
     if (isGroupOwner) {
       const idx = items.findIndex((i) => i.id === "reports");
       if (idx >= 0) items.splice(idx + 1, 0, { id: "branches", label: "Branch Console", icon: Building2, section: "Academic" });
+      // wave 90 — platform-operator surfaces (SaaS billing + provider API keys)
+      items.push({ id: "billing", label: "Platform Billing", icon: CreditCard, section: "Support" });
+      items.push({ id: "providers", label: "Provider Settings", icon: KeyRound, section: "Support" });
     }
     // parent & learner portals — wave 85: parents get the portal's full
     // grouped menu inline (single navigation); wave 87 gives learners the same.
@@ -1227,6 +1257,21 @@ export function AppShell() {
           )}
         </aside>
 
+        {/* wave 90 — soft subscription enforcement banner (admins only; never blocks the school) */}
+        {saasBanner && (
+          <div role="status" className={`mx-4 mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border px-4 py-2.5 text-sm sm:mx-6 ${
+            saasBanner.enforcement === "expired" ? "border-destructive/40 bg-destructive/10 text-destructive"
+              : "border-amber-500/40 bg-amber-500/10 text-amber-900 dark:text-amber-200"}`}>
+            <CreditCard className="size-4 shrink-0" />
+            <span className="font-medium">{saasBanner.title}</span>
+            <span className="text-xs opacity-90">{saasBanner.detail}</span>
+            {(isGroupOwner || session?.role === "SYSTEM_ADMIN") && (
+              <button onClick={() => setModule("billing")} className="ml-auto text-xs font-semibold underline underline-offset-2 min-h-9">
+                Open billing →
+              </button>
+            )}
+          </div>
+        )}
         {/* module content — permission-guarded (wave 61: fades/rises in on every switch) */}
         <main id="main-content" className="flex-1 min-w-0 p-4 sm:p-6">
           <div className="mx-auto max-w-7xl">
@@ -1280,6 +1325,8 @@ export function AppShell() {
              module === "portal" && show("portal") ? <ParentPortal target={navTarget} /> :
              module === "campus" && show("campus") ? <StudentPortal target={navTarget} /> :
              module === "branches" && show("branches") ? <BranchConsole /> :
+             module === "billing" && show("billing") ? <SaasBilling /> :
+             module === "providers" && show("providers") ? <ProviderSettings /> :
              module === "ai" && show("ai") ? <AiCenter /> :
              module === "settings" && show("settings") ? <Settings /> :
              show("dashboard") ? <Dashboard /> :
