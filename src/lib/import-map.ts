@@ -97,7 +97,11 @@ export type TableAnalysis = {
   sample: Record<string, string>[]; // first rows, original headers
 };
 
-/** Score one table's headers against every profile; pick the best. */
+/** Score one table's headers against every profile; pick the best.
+ *  Scoring guards against greedy one-synonym profiles (a "name" synonym would
+ *  otherwise let a 3-field profile outscore a 13-field one): coverage counts
+ *  DISTINCT target fields matched, capped at 1, and required fields must all
+ *  be present for the table to be importable at all. */
 export function analyzeTable(file: string, columns: string[], sample: Record<string, string>[]): TableAnalysis {
   let bestProfile: EntityProfile | null = null;
   let bestScore = 0;
@@ -108,25 +112,34 @@ export function analyzeTable(file: string, columns: string[], sample: Record<str
       const label = m ? profile.fields.find((f) => f.field === m.field)?.label ?? m.field : "";
       return { source: c, target: m?.field ?? null, label };
     });
+    const distinctTargets = new Set(mapping.filter((m) => m.target).map((m) => m.target)).size;
     const matchedRequired = profile.fields.filter((f) => f.required && mapping.some((m) => m.target === f.field)).length;
     const totalRequired = profile.fields.filter((f) => f.required).length;
-    const matchRatio = mapping.filter((m) => m.target).length / Math.max(1, profile.fields.length);
-    const score = matchRatio + (totalRequired ? matchedRequired / totalRequired : 0);
+    const coverage = Math.min(1, distinctTargets / Math.max(1, profile.fields.length));
+    const score = coverage + (totalRequired ? matchedRequired / totalRequired : 0);
     if (score > bestScore) { bestScore = score; bestProfile = profile; bestMapping = mapping; }
   }
   const requiredMet = bestProfile ? bestProfile.fields.filter((f) => f.required && bestMapping.some((m) => m.target === f.field)).length : 0;
   const requiredTotal = bestProfile ? bestProfile.fields.filter((f) => f.required).length : 1;
-  // confidence: required fields dominate; a table missing required fields drops to "ignore" territory
   const confidence = bestProfile ? Math.min(1, (requiredMet / requiredTotal) * 0.7 + Math.min(1, bestScore / 2) * 0.3) : 0;
   const entity = bestProfile && requiredMet === requiredTotal ? bestProfile.entity : "ignore";
+  // dedupe: one source column per target field (first occurrence wins — headers
+  // are usually ordered most-specific-first in school exports)
+  const seen = new Set<string>();
+  const finalMapping = bestMapping.map((m) => {
+    if (!m.target || entity === "ignore") return { ...m, target: null };
+    if (seen.has(m.target)) return { ...m, target: null };
+    seen.add(m.target);
+    return m;
+  });
   return {
     file,
     rows: sample.length,
     entity,
     entityLabel: bestProfile?.label ?? "Not recognised",
     confidence: Number(confidence.toFixed(2)),
-    mapping: entity === "ignore" ? columns.map((c) => ({ source: c, target: null, label: "" })) : bestMapping,
-    unmapped: bestMapping.filter((m) => !m.target).map((m) => m.source),
+    mapping: entity === "ignore" ? columns.map((c) => ({ source: c, target: null, label: "" })) : finalMapping,
+    unmapped: finalMapping.filter((m) => !m.target).map((m) => m.source),
     sample: sample.slice(0, 5),
   };
 }

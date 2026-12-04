@@ -88,7 +88,7 @@ export async function POST(req: NextRequest) {
   const cal = gesCalendar();
   // every school hangs off an association node; fresh deployments without
   // seed nodes get a neutral "Independent Schools" node so signup never fails
-  let assocNode = await db.associationNode.findFirst({ orderBy: { createdAt: "asc" } });
+  let assocNode = await db.associationNode.findFirst({ where: { level: "NATIONAL" } }) ?? (await db.associationNode.findFirst());
   if (!assocNode) {
     assocNode = await db.associationNode.create({
       data: { code: "IND", name: "Independent Schools", level: "NATIONAL", region: "National" },
