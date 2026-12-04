@@ -172,6 +172,7 @@ model School {
   smsTemplates         SmsTemplate[]
   smsAutomations       SmsAutomation[]
   smsMessages          SmsMessage[]
+  saasSubscription     SaasSubscription?
   payrollRuns          PayrollRun[]
   inventoryItems       InventoryItem[]
   stockMovements       StockMovement[]
@@ -3825,4 +3826,92 @@ model ShopOrderItem {
   qty        Int
 
   @@index([orderId])
+}
+
+// ──── SaaS BILLING (wave 90 — the monetization layer: Nyansapo charging schools) ────
+// Plans are priced per-student-per-term (the model Ghanaian private schools budget
+// in). Every school gets a trial subscription automatically; enforcement is SOFT
+// (status banner + grace window) — a school is never bricked mid-term.
+
+model SaasPlan {
+  id                          String   @id @default(cuid())
+  code                        String   @unique // starter | growth | association
+  name                        String
+  description                 String   @default("")
+  pricePerStudentPerTermCents Int      @default(0) // GHS pesewas × enrolled students × term
+  trialDays                   Int      @default(30)
+  maxStudents                 Int? // null = unlimited
+  features                    String   @default("[]") // JSON string[] — bullet list for the plan card
+  active                      Boolean  @default(true)
+  sortOrder                   Int      @default(0)
+  createdAt                   DateTime @default(now())
+  updatedAt                   DateTime @updatedAt
+  subscriptions               SaasSubscription[]
+}
+
+model SaasSubscription {
+  id                  String    @id @default(cuid())
+  schoolId            String    @unique
+  planId              String
+  status              String    @default("TRIALING") // TRIALING | ACTIVE | PAST_DUE | EXPIRED | CANCELLED
+  currentPeriodStart DateTime?
+  currentPeriodEnd   DateTime?
+  graceUntil          DateTime? // soft-enforcement window after PAST_DUE
+  cancelledAt         DateTime?
+  note                String?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+  school              School    @relation(fields: [schoolId], references: [id])
+  plan                SaasPlan  @relation(fields: [planId], references: [id])
+  invoices            SaasInvoice[]
+
+  @@index([planId])
+}
+
+model SaasInvoice {
+  id             String    @id @default(cuid())
+  number         String    @unique // NSB-2026-000001
+  schoolId       String
+  subscriptionId String?
+  termLabel      String // "Term 1 2026/27"
+  studentCount   Int
+  amountCents    Int
+  status         String    @default("DRAFT") // DRAFT | SENT | PAID | OVERDUE | VOID
+  dueAt          DateTime?
+  paidAt         DateTime?
+  note           String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  subscription   SaasSubscription? @relation(fields: [subscriptionId], references: [id])
+  payments       SaasPayment[]
+
+  @@index([schoolId])
+}
+
+model SaasPayment {
+  id             String   @id @default(cuid())
+  invoiceId      String
+  amountCents    Int
+  channel        String   @default("MOMO") // MOMO | PAYSTACK | FLUTTERWAVE | BANK | CASH
+  reference      String? // gateway ref / bank teller no. / MoMo txn id
+  paidAt         DateTime @default(now())
+  recordedByName String?
+  createdAt      DateTime @default(now())
+  invoice        SaasInvoice @relation(fields: [invoiceId], references: [id])
+
+  @@index([invoiceId])
+}
+
+// ──── PROVIDER SETTINGS (wave 90 — API keys entered in the admin page, encrypted at rest) ────
+// Key = the classic env-var name (PAYSTACK_SECRET_KEY, SMS_ARKESEL_API_KEY, …).
+// Resolution order everywhere: this table first, env var second — so a school
+// operator can go live from the UI without touching the server.
+
+model ProviderSetting {
+  id            String   @id @default(cuid())
+  key           String   @unique
+  value         String // AES-256-GCM (lib/secrets.ts) — never plaintext
+  updatedById   String?
+  updatedByName String?
+  updatedAt     DateTime @updatedAt
 }

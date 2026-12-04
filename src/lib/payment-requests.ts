@@ -21,8 +21,8 @@ import {
   hubtelPaymentsConfigured, hubtelReceiveMoney, hubtelCreateCheckout, hubtelCheckoutStatus,
   hubtelTransactionStatus, hubtelWebhookUrl, hubtelCallbackBase, newClientReference, detectMomoChannel,
 } from "@/lib/hubtel";
-import { paystackConfigured, paystackInitTransaction, paystackVerify } from "@/lib/paystack";
-import { flutterwaveConfigured, flwInitPayment, flwVerify } from "@/lib/flutterwave";
+import { paystackReady, paystackInitTransaction, paystackVerify } from "@/lib/paystack";
+import { flutterwaveReady, flwInitPayment, flwVerify } from "@/lib/flutterwave";
 import { toGhanaIntl } from "@/lib/phone";
 
 export const PAYMENT_PURPOSES = ["INVOICE", "DAILY_ITEMS", "ITEM_BALANCE", "WALLET", "SHOP_ORDER"] as const;
@@ -46,8 +46,8 @@ const fmtGH = (cents: number) => `₵${(cents / 100).toFixed(2)}`;
 
 type RequestItem = { serviceId: string; amountCents: number };
 
-export function paymentsProvider(): "HUBTEL" | "SIMULATED" {
-  return hubtelPaymentsConfigured() ? "HUBTEL" : "SIMULATED";
+export async function paymentsProvider(): Promise<"HUBTEL" | "SIMULATED"> {
+  return (await hubtelPaymentsReady()) ? "HUBTEL" : "SIMULATED";
 }
 
 // ── wave 78 — multi-gateway provider model ─────────────────────
@@ -57,11 +57,11 @@ export const PAYMENT_PROVIDER_LABELS: Record<string, string> = {
 export const PAYMENT_PROVIDERS = ["HUBTEL", "PAYSTACK", "FLUTTERWAVE"] as const;
 
 /** Gateways this deployment has live credentials for (empty → sandbox demo). */
-export function availablePaymentProviders(): string[] {
+export async function availablePaymentProviders(): Promise<string[]> {
   const out: string[] = [];
-  if (hubtelPaymentsConfigured()) out.push("HUBTEL");
-  if (paystackConfigured()) out.push("PAYSTACK");
-  if (flutterwaveConfigured()) out.push("FLUTTERWAVE");
+  if (await hubtelPaymentsReady()) out.push("HUBTEL");
+  if (await paystackReady()) out.push("PAYSTACK");
+  if (await flutterwaveReady()) out.push("FLUTTERWAVE");
   return out;
 }
 
@@ -73,17 +73,18 @@ export type ResolvedProvider =
  *  — unless the deployment has NO credentials at all, in which case any
  *  labelled gateway runs in SIMULATED mode so schools can rehearse every
  *  flow (same sandbox approach as the SMS gateways). */
-export function resolvePaymentProvider(requested?: string | null): ResolvedProvider {
+export async function resolvePaymentProvider(requested?: string | null): Promise<ResolvedProvider> {
   const req = String(requested ?? "").trim().toUpperCase();
+  const available = await availablePaymentProviders();
   if ((PAYMENT_PROVIDERS as readonly string[]).includes(req)) {
-    if (availablePaymentProviders().includes(req)) return { ok: true, provider: req, simulated: false };
-    if (availablePaymentProviders().length === 0) return { ok: true, provider: req, simulated: true };
+    if (available.includes(req)) return { ok: true, provider: req, simulated: false };
+    if (available.length === 0) return { ok: true, provider: req, simulated: true };
     return {
       ok: false,
-      error: `${PAYMENT_PROVIDER_LABELS[req]} keys are not configured on this deployment — this school collects through ${PAYMENT_PROVIDER_LABELS[availablePaymentProviders()[0]]}`,
+      error: `${PAYMENT_PROVIDER_LABELS[req]} keys are not configured on this deployment — this school collects through ${PAYMENT_PROVIDER_LABELS[available[0]]}`,
     };
   }
-  const first = availablePaymentProviders()[0];
+  const first = available[0];
   if (first) return { ok: true, provider: first, simulated: false };
   return { ok: true, provider: req === "SIMULATED" ? "SIMULATED" : "HUBTEL", simulated: true };
 }
@@ -138,7 +139,7 @@ export async function createPaymentRequest(db: PrismaClient, input: CreateReques
 
   // wave 78 — resolve the gateway BEFORE anything else so a misconfigured
   // choice fails fast with a clear message and never leaves a dangling row
-  const resolved = resolvePaymentProvider(input.provider);
+  const resolved = await resolvePaymentProvider(input.provider);
   if (!resolved.ok) return { ok: false, error: resolved.error };
   const provider = resolved.provider;
 

@@ -236,8 +236,8 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
         reason: r.reason, decidedByName: r.decidedByName, createdAt: r.createdAt,
       })),
       // wave 77 — shop & online payments
-      paymentsMode: paymentsProvider(),
-      paymentsProviders: availablePaymentProviders(),
+      paymentsMode: await paymentsProvider(),
+      paymentsProviders: await availablePaymentProviders(),
       shopItems: shopItems.map((i) => ({
         id: i.id, name: i.name, category: i.category, price: i.priceCents, stock: i.stock,
       })),

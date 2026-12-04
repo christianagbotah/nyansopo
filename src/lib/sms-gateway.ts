@@ -80,11 +80,14 @@ export async function termiiSend(opts: { apiKey: string; senderId: string; messa
   }
 }
 
-/** Which gateways have credentials configured on this deployment (for UI status). */
-export function gatewayConfigStatus() {
+/** Which gateways have credentials configured on this deployment (for UI status).
+ *  Wave 90: resolves DB-stored keys first (Provider Settings page), env second. */
+export async function gatewayConfigStatus() {
+  const { providerKey } = await import("@/lib/provider-keys");
+  const [arkesel, termii] = await Promise.all([providerKey("SMS_ARKESEL_API_KEY"), providerKey("SMS_TERMII_API_KEY")]);
   return {
-    arkesel: !!process.env.SMS_ARKESEL_API_KEY,
-    termii: !!process.env.SMS_TERMII_API_KEY,
+    arkesel: !!arkesel,
+    termii: !!termii,
     hubtel: hubtelSmsConfigured(),
   };
 }

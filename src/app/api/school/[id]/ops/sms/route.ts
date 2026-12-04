@@ -44,7 +44,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
   }
 
   return NextResponse.json({
-    gateway: gatewayConfigStatus(),
+    gateway: await gatewayConfigStatus(),
     setting: setting ? {
       provider: setting.provider, senderId: setting.senderId, credits: setting.credits,
       autoFeeReminders: setting.autoFeeReminders, autoAbsenceAlerts: setting.autoAbsenceAlerts,
