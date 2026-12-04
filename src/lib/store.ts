@@ -36,7 +36,7 @@ export type ModuleId =
 /** Deep-link target within a module (iedupro nested navigation):
  *  tab — a named tab inside the module (e.g. daily → rates / recon)
  *  classroomId — a preselected class (e.g. Students → Basic 4 Gold) */
-export type NavTarget = { tab?: string; classroomId?: string } | null;
+export type NavTarget = { tab?: string; classroomId?: string; studentId?: string } | null;
 
 type Store = {
   session: SessionUser | null;

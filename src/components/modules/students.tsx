@@ -98,6 +98,18 @@ export function Students() {
     try { setProfile(await apiGet<any>(`/api/student/${s.id}`)); } catch (e: any) { toast({ title: "Profile load failed", description: e.message, variant: "destructive" }); }
   }
 
+  /* iEduPro sidebar-search parity: a student picked from the ⌘K palette
+     (or any studentId deep link) opens their profile directly. Same
+     render-phase adjustment pattern as the class deep link above — the
+     pick is consumed once the roster rows exist (they load async). */
+  const [appliedStudentId, setAppliedStudentId] = useState<string | null>(null);
+  const wantStudentId = navTarget?.studentId ?? null;
+  if (wantStudentId && wantStudentId !== appliedStudentId && rows) {
+    setAppliedStudentId(wantStudentId);
+    const row = rows.find((r) => r.id === wantStudentId);
+    if (row) openProfile(row);
+  }
+
   /* iEduPro mute/unmute (temporarily off roll) — placement status flips and
      the school's on-roll count is kept in sync server-side */
   async function mute(s: StudentRow, reason: string) {

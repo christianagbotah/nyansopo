@@ -18,7 +18,7 @@ import { collectDailyItems, creditItemBalance } from "@/lib/daily-billing";
 import { sendAutomated, sendSms } from "@/lib/sms";
 import { nextReceiptNo } from "@/lib/codes";
 import {
-  hubtelPaymentsConfigured, hubtelReceiveMoney, hubtelCreateCheckout, hubtelCheckoutStatus,
+  hubtelPaymentsConfigured, hubtelPaymentsReady, hubtelReceiveMoney, hubtelCreateCheckout, hubtelCheckoutStatus,
   hubtelTransactionStatus, hubtelWebhookUrl, hubtelCallbackBase, newClientReference, detectMomoChannel,
 } from "@/lib/hubtel";
 import { paystackReady, paystackInitTransaction, paystackVerify } from "@/lib/paystack";

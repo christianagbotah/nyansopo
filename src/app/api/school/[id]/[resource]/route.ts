@@ -346,8 +346,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     settings: ["settings.manage"],
     announcements: ["sms.send"],
   };
-  const gate = GATE[resource];
-  if (gate && !user.permissions.some((p) => gate.includes(p))) {
+  const requiredPerms = GATE[resource];
+  if (requiredPerms && !user.permissions.some((p) => requiredPerms.includes(p))) {
     return NextResponse.json({ error: "Forbidden — your role does not include permission for this action" }, { status: 403 });
   }
 
