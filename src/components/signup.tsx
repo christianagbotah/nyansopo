@@ -69,17 +69,17 @@ export function SignupWizard({ open, onOpenChange }: { open: boolean; onOpenChan
           <div className="grid gap-4">
             <p className="text-sm text-muted-foreground">No payment now — you get the full system free for the trial period, then choose to continue.</p>
             <div className="grid gap-3 sm:grid-cols-2">
-              <div><label className="mb-1 block text-xs font-medium">Your full name</label><Input className="min-h-11" value={fullName} onChange={(e) => setFullName(e.target.value)} placeholder="Ama Serwaa" autoComplete="name" /></div>
-              <div><label className="mb-1 block text-xs font-medium">Phone</label><Input className="min-h-11" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="024 000 0000" autoComplete="tel" /></div>
-              <div><label className="mb-1 block text-xs font-medium">Email (your login)</label><Input className="min-h-11" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@school.edu.gh" autoComplete="email" /></div>
-              <div><label className="mb-1 block text-xs font-medium">Password (8+ characters)</label><Input className="min-h-11" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" /></div>
+              <div><label htmlFor="su-name" className="mb-1 block text-xs font-medium">Your full name</label><Input id="su-name" className="min-h-11" value={fullName} onChange={(e) => setFullName(e.target.value)} placeholder="Ama Serwaa" autoComplete="name" /></div>
+              <div><label htmlFor="su-phone" className="mb-1 block text-xs font-medium">Phone</label><Input id="su-phone" className="min-h-11" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="024 000 0000" autoComplete="tel" /></div>
+              <div><label htmlFor="su-email" className="mb-1 block text-xs font-medium">Email (your login)</label><Input id="su-email" className="min-h-11" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@school.edu.gh" autoComplete="email" /></div>
+              <div><label htmlFor="su-pass" className="mb-1 block text-xs font-medium">Password (8+ characters)</label><Input id="su-pass" className="min-h-11" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" /></div>
             </div>
             <div className="grid gap-3 sm:grid-cols-3">
-              <div className="sm:col-span-2"><label className="mb-1 block text-xs font-medium">School name</label><Input className="min-h-11" value={schoolName} onChange={(e) => setSchoolName(e.target.value)} placeholder="Great Kings & Queens Academy" /></div>
-              <div><label className="mb-1 block text-xs font-medium">Town / city</label><Input className="min-h-11" value={town} onChange={(e) => setTown(e.target.value)} placeholder="Adenta" /></div>
+              <div className="sm:col-span-2"><label htmlFor="su-school" className="mb-1 block text-xs font-medium">School name</label><Input id="su-school" className="min-h-11" value={schoolName} onChange={(e) => setSchoolName(e.target.value)} placeholder="Great Kings & Queens Academy" /></div>
+              <div><label htmlFor="su-town" className="mb-1 block text-xs font-medium">Town / city</label><Input id="su-town" className="min-h-11" value={town} onChange={(e) => setTown(e.target.value)} placeholder="Adenta" /></div>
             </div>
-            <div><label className="mb-1 block text-xs font-medium">Region</label>
-              <select className="min-h-11 w-full rounded-md border bg-background px-3 text-sm" value={region} onChange={(e) => setRegion(e.target.value)}>
+            <div><label htmlFor="su-region" className="mb-1 block text-xs font-medium">Region</label>
+              <select id="su-region" className="min-h-11 w-full rounded-md border bg-background px-3 text-sm" value={region} onChange={(e) => setRegion(e.target.value)}>
                 {REGIONS.map((r) => <option key={r} value={r}>{r}</option>)}
               </select>
             </div>
