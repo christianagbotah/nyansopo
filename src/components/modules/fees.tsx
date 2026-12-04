@@ -24,7 +24,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Textarea } from "@/components/ui/textarea";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Switch } from "@/components/ui/switch";
-import { DiscountProfilesTab, DiscountApprovalsTab, type DiscountData } from "@/components/modules/discounts-workspace";
+import { DiscountProfilesTab, DiscountApprovalsTab, DiscountAnalyticsTab, type DiscountData } from "@/components/modules/discounts-workspace";
 import { DriveListTab } from "@/components/modules/drive-list";
 import { AgingTab, ReminderLettersDialog } from "@/components/modules/receivables";
 
@@ -60,7 +60,8 @@ type ApprovalsData = { pending: ModRequest[]; recent: ModRequest[] };
 type CreditRow = { studentId: string; name: string; classroom: string | null; balanceCents: number; records: number; lastAt: string | null };
 type CreditsData = {
   rows: CreditRow[];
-  stats: { activeCents: number; studentsWithCredits: number; appliedCents: number; createdCents: number; utilizationPct: number };
+  /* wave 93 — stats gained refundedCents + a 12-month created/applied series */
+  stats: { activeCents: number; studentsWithCredits: number; appliedCents: number; createdCents: number; utilizationPct: number; refundedCents: number; monthly: { month: string; createdCents: number; appliedCents: number }[] };
   students: { id: string; name: string; classroom: string }[];
 };
 type CreditLedgerRow = { id: string; at: string; kind: string; amountCents: number; balanceAfter: number; note: string | null; byName: string | null; invoiceNo: string | null };
@@ -1435,6 +1436,8 @@ function DiscountsTab({ discounts, invoices, onEdit, onApply, onRefresh }: {
             Approvals{discounts?.counts.pending ? ` (${discounts.counts.pending})` : ""}
           </TabsTrigger>
           <TabsTrigger value="assignments">All assignments</TabsTrigger>
+          {/* wave 93 — what the concessions actually cost */}
+          <TabsTrigger value="analytics">Analytics</TabsTrigger>
         </TabsList>
 
         {/* ── catalog ── */}
@@ -1537,6 +1540,10 @@ function DiscountsTab({ discounts, invoices, onEdit, onApply, onRefresh }: {
         </TabsContent>
         <TabsContent value="assignments">
           <DiscountApprovalsTab data={discounts} onRefresh={onRefresh} defaultFilter="ALL" />
+        </TabsContent>
+        {/* wave 93 — analytics: monthly cost, by concession, by reason, top learners */}
+        <TabsContent value="analytics">
+          <DiscountAnalyticsTab />
         </TabsContent>
       </Tabs>
 
@@ -2163,6 +2170,12 @@ function CreditsTab({ onHistory }: { onHistory: (studentId: string, name: string
 
   if (!data || loadedFor !== currentSchoolId) return <Card><CardContent><LoadingBlock label="Loading credit wallets…" /></CardContent></Card>;
 
+  /* wave 93 — 12-month created/applied series; the panel hides when all-zero */
+  const monthly = data.stats.monthly ?? [];
+  const maxMonthly = Math.max(0, ...monthly.map((m) => Math.max(m.createdCents, m.appliedCents)));
+  const CREDIT_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const shortMonth = (m: string) => { const [y, mo] = m.split("-"); return `${CREDIT_MONTHS[Number(mo) - 1] ?? m} ${y?.slice(2)}`; };
+
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -2173,11 +2186,69 @@ function CreditsTab({ onHistory }: { onHistory: (studentId: string, name: string
         <Button size="sm" className="gap-1.5" onClick={() => setAddOpen(true)}><Plus className="size-4" /> Add credit</Button>
       </div>
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+      {/* wave 93 — 6-card credit statistics strip */}
+      <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3 sm:gap-4">
         <StatCard icon={<PiggyBank className="size-4" />} label="Active credits" value={fmtCedi(data.stats.activeCents, { compact: true })} tone="primary" sub="held by learners now" />
         <StatCard icon={<Wallet className="size-4" />} label="Learners with credit" value={data.stats.studentsWithCredits} sub="holding a balance" />
         <StatCard icon={<CheckCircle2 className="size-4" />} label="Credits applied" value={fmtCedi(data.stats.appliedCents, { compact: true })} tone="gold" sub="to bills & daily wallets" />
         <StatCard icon={<Percent className="size-4" />} label="Utilization rate" value={`${data.stats.utilizationPct}%`} sub={`of ${fmtCedi(data.stats.createdCents, { compact: true })} created`} />
+        <StatCard icon={<HandCoins className="size-4" />} label="Credits issued" value={fmtCedi(data.stats.createdCents, { compact: true })} tone="primary" sub="created all-time" />
+        <StatCard icon={<Undo2 className="size-4" />} label="Refunded" value={fmtCedi(data.stats.refundedCents, { compact: true })} sub="paid back to guardians" />
+      </div>
+
+      {/* wave 93 — 12-month created vs applied + top holders (div bars, no chart lib) */}
+      <div className="grid grid-cols-1 lg:grid-cols-5 gap-4">
+        {maxMonthly > 0 && (
+          <Card className="lg:col-span-3">
+            <CardHeader className="pb-3">
+              <CardTitle className="text-base">Last 12 months — credits issued vs applied</CardTitle>
+              <div className="flex gap-3 text-[11px] text-muted-foreground">
+                <span className="flex items-center gap-1"><span className="size-2 rounded-full bg-emerald-600" /> issued</span>
+                <span className="flex items-center gap-1"><span className="size-2 rounded-full bg-amber-600" /> applied</span>
+              </div>
+            </CardHeader>
+            <CardContent className="space-y-2">
+              {monthly.map((m) => (
+                <div key={m.month} className="flex items-center gap-2 text-xs">
+                  <span className="w-12 shrink-0 text-muted-foreground">{shortMonth(m.month)}</span>
+                  <div className="flex-1 space-y-1">
+                    <div className="h-1.5 rounded-full bg-secondary overflow-hidden">
+                      <div className="h-full bg-emerald-600" style={{ width: `${Math.round((m.createdCents / maxMonthly) * 100)}%` }} title={`Issued ${fmtCedi(m.createdCents)}`} />
+                    </div>
+                    <div className="h-1.5 rounded-full bg-secondary overflow-hidden">
+                      <div className="h-full bg-amber-600" style={{ width: `${Math.round((m.appliedCents / maxMonthly) * 100)}%` }} title={`Applied ${fmtCedi(m.appliedCents)}`} />
+                    </div>
+                  </div>
+                  <span className="w-28 shrink-0 text-right tabular-nums text-muted-foreground">
+                    <span className="text-emerald-700 dark:text-emerald-400">{fmtCedi(m.createdCents, { compact: true })}</span>
+                    {" / "}
+                    <span className="text-amber-700 dark:text-amber-400">{fmtCedi(m.appliedCents, { compact: true })}</span>
+                  </span>
+                </div>
+              ))}
+            </CardContent>
+          </Card>
+        )}
+        <Card className={maxMonthly > 0 ? "lg:col-span-2" : "lg:col-span-5"}>
+          <CardHeader className="pb-3"><CardTitle className="text-base flex items-center gap-2"><PiggyBank className="size-4 text-primary" /> Top holders</CardTitle></CardHeader>
+          <CardContent className="p-0">
+            <div className="divide-y">
+              {data.rows.slice(0, 5).map((r) => (
+                <div key={r.studentId} className="px-4 py-2.5 flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="text-sm font-medium truncate">{r.name}</div>
+                    <div className="text-[11px] text-muted-foreground">{r.classroom ?? "—"}</div>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span className="text-sm font-semibold tabular-nums text-emerald-600">{fmtCedi(r.balanceCents)}</span>
+                    <Button size="sm" variant="ghost" className="h-7 gap-1" onClick={() => onHistory(r.studentId, r.name)}><History className="size-3.5" /> History</Button>
+                  </div>
+                </div>
+              ))}
+              {data.rows.length === 0 && <div className="p-4"><EmptyState icon={<PiggyBank className="size-5" />} title="No credit holders yet" hint="Overpayments at the counter are banked here." /></div>}
+            </div>
+          </CardContent>
+        </Card>
       </div>
 
       <Card>

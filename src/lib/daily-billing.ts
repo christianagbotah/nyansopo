@@ -609,7 +609,7 @@ export async function applyAttendanceChargeRule(
 //  best-effort — an audit failure must never break a payment or charge.
 export type DailyFeeAuditAction =
   | "CHARGE" | "CHARGE_REVERSAL" | "PAYMENT" | "PAYMENT_REVERSAL"
-  | "TOPUP" | "ADJUSTMENT" | "RECONCILIATION";
+  | "TOPUP" | "ADJUSTMENT" | "RECONCILIATION" | "SUBSCRIPTION_SET";
 
 export type DailyFeeAuditInput = {
   schoolId: string;
