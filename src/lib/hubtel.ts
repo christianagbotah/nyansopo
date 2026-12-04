@@ -104,8 +104,8 @@ function isSuccess(status: number, json: any): boolean {
  *  (client id + secret from Messaging → Manage → Programmable SMS).
  *  Body {From, To, Content}; success → {MessageId, Status:"Sent"}. */
 export async function hubtelSmsSend(opts: { senderId: string; recipient: string; content: string }): Promise<HubtelResult<{ messageId: string }>> {
-  const clientId = (await providerKey("SMS_HUBTEL_CLIENT_ID")) || (await providerKey("HUBTEL_CLIENT_ID")) ?? "";
-  const clientSecret = (await providerKey("SMS_HUBTEL_CLIENT_SECRET")) || (await providerKey("HUBTEL_CLIENT_SECRET")) ?? "";
+  const clientId = ((await providerKey("SMS_HUBTEL_CLIENT_ID")) || (await providerKey("HUBTEL_CLIENT_ID"))) ?? "";
+  const clientSecret = ((await providerKey("SMS_HUBTEL_CLIENT_SECRET")) || (await providerKey("HUBTEL_CLIENT_SECRET"))) ?? "";
   const base = (process.env.HUBTEL_SMS_BASE || "https://smsc.hubtel.com").replace(/\/$/, "");
   try {
     const { status, json } = await hubtelFetch(`${base}/v1/messages/send`, {

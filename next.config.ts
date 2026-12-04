@@ -36,10 +36,12 @@ const nextConfig: NextConfig = {
      completes with ~1 GB still free for Postgres + Caddy + the browser. */
   experimental: {
     /* wave 85 note — 768 was tried before and silently died mid-"Compiling /";
-       1280 is the proven floor for this app. The V8 side of next dev is now
-       capped at 1024 (package.json NODE_OPTIONS) instead of 1536 to shave the
-       4 GB sandbox's OOM margin. */
-    turbopackMemoryLimit: 1280,
+       1280 was the floor until wave 90 added the SaaS billing + provider
+       settings modules, whose first compile of / now trips 1280 (silent death
+       mid-"Compiling /"). 1664 completes the first compile while staying under
+       the 4 GB sandbox's real ceiling (2048 got cgroup-OOM-killed); the watchdog
+       revives the server when long sessions push Turbopack past it. */
+    turbopackMemoryLimit: 1664,
   },
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
