@@ -23,6 +23,10 @@ if (process.env.NODE_ENV === "production") {
 const nextConfig: NextConfig = {
   output: "standalone",
   poweredByHeader: false,
+  /* wave 92 fix — the default dev-tools indicator (floating "N" badge) sits
+     fixed bottom-left and overlaps the landing hero CTAs on narrow viewports
+     in the preview. It's dev-only, but the preview IS what users see. */
+  devIndicators: false,
   /* config options here */
   typescript: {
     ignoreBuildErrors: true,

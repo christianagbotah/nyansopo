@@ -78,7 +78,7 @@ export function SignupWizard({ open, onOpenChange }: { open: boolean; onOpenChan
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-2xl">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2 text-xl"><Rocket className="size-5 text-primary" /> Create your school — free trial</DialogTitle>
+          <DialogTitle className="flex items-center gap-2 pr-8 text-xl"><Rocket className="size-5 shrink-0 text-primary" /> Create your school — free trial</DialogTitle>
         </DialogHeader>
 
         {step === 0 && (
@@ -99,7 +99,7 @@ export function SignupWizard({ open, onOpenChange }: { open: boolean; onOpenChan
                 {REGIONS.map((r) => <option key={r} value={r}>{r}</option>)}
               </select>
             </div>
-            <div className="sm:col-span-2">
+            <div>
               <label htmlFor="su-sub" className="mb-1 block text-xs font-medium">Your school web address <span className="text-muted-foreground">(optional)</span></label>
               <Input id="su-sub" className="min-h-11" value={subdomain} onChange={(e) => setSubdomain(e.target.value)} placeholder="adomschool" autoComplete="off" />
               {avail.state === "checking" && <p className="mt-1 text-xs text-muted-foreground">Checking availability…</p>}
@@ -120,7 +120,7 @@ export function SignupWizard({ open, onOpenChange }: { open: boolean; onOpenChan
                 <button key={p.id} type="button" onClick={() => setPlanId(p.id)}
                   className={`rounded-xl border-2 p-4 text-left transition ${planId === p.id ? "border-primary bg-primary/5" : "border-border hover:border-primary/40"}`}>
                   <div className="text-sm font-bold">{p.name}</div>
-                  <div className="mt-1 text-2xl font-bold">₵{(p.pricePerStudentPerTermCents / 100).toFixed(0)}<span className="text-xs font-normal text-muted-foreground">/student/term</span></div>
+                  <div className="mt-1"><span className="text-2xl font-bold leading-tight">₵{(p.pricePerStudentPerTermCents / 100).toFixed(0)}</span> <span className="text-xs font-normal text-muted-foreground">/student/term</span></div>
                   <div className="mt-1 text-xs text-muted-foreground">{p.description}</div>
                   <ul className="mt-3 space-y-1">
                     {(p.features ?? []).slice(0, 4).map((f) => <li key={f} className="flex items-start gap-1 text-xs"><CheckCircle2 className="mt-0.5 size-3.5 text-primary" />{f}</li>)}

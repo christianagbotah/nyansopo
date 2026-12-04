@@ -1273,23 +1273,25 @@ export function AppShell() {
           )}
         </aside>
 
-        {/* wave 90 — soft subscription enforcement banner (admins only; never blocks the school) */}
-        {saasBanner && (
-          <div role="status" className={`mx-4 mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border px-4 py-2.5 text-sm sm:mx-6 ${
-            saasBanner.enforcement === "expired" ? "border-destructive/40 bg-destructive/10 text-destructive"
-              : "border-amber-500/40 bg-amber-500/10 text-amber-900 dark:text-amber-200"}`}>
-            <CreditCard className="size-4 shrink-0" />
-            <span className="font-medium">{saasBanner.title}</span>
-            <span className="text-xs opacity-90">{saasBanner.detail}</span>
-            {(isGroupOwner || session?.role === "SYSTEM_ADMIN") && (
-              <button onClick={() => setModule("billing")} className="ml-auto text-xs font-semibold underline underline-offset-2 min-h-9">
-                Open billing →
-              </button>
-            )}
-          </div>
-        )}
         {/* module content — permission-guarded (wave 61: fades/rises in on every switch) */}
+        {/* wave 92 fix — the saas banner used to sit as a flex sibling of <main>,
+            squeezing module content to a sliver between 768–1024px. It now renders
+            inside main, above the module content, as a full-width horizontal bar. */}
         <main id="main-content" className="flex-1 min-w-0 p-4 sm:p-6">
+          {saasBanner && (
+            <div role="status" className={`mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border px-4 py-2.5 pr-14 text-sm ${
+              saasBanner.enforcement === "expired" ? "border-destructive/40 bg-destructive/10 text-destructive"
+                : "border-amber-500/40 bg-amber-500/10 text-amber-900 dark:text-amber-200"}`}>
+              <CreditCard className="size-4 shrink-0" />
+              <span className="font-medium">{saasBanner.title}</span>
+              <span className="text-xs opacity-90">{saasBanner.detail}</span>
+              {(isGroupOwner || session?.role === "SYSTEM_ADMIN") && (
+                <button onClick={() => setModule("billing")} className="ml-auto text-xs font-semibold underline underline-offset-2 min-h-9">
+                  Open billing →
+                </button>
+              )}
+            </div>
+          )}
           <div className="mx-auto max-w-7xl">
             <PageTransition moduleKey={module}>
             {module === "association" && assocScope ? <AssociationPortal /> :

@@ -87,16 +87,16 @@ export function Landing() {
       <header className="sticky top-0 z-40 bg-background/85 backdrop-blur border-b border-border">
         <div className="mx-auto max-w-6xl px-4 sm:px-6 h-16 flex items-center justify-between">
           <BrandWord />
-          <nav className="hidden md:flex items-center gap-6 text-sm text-muted-foreground">
+          <nav className="hidden lg:flex items-center gap-6 text-sm text-muted-foreground whitespace-nowrap">
             <a href="#features" className="hover:text-foreground">Features</a>
             <a href="#how" className="hover:text-foreground">How the knot works</a>
             <a href="#curricula" className="hover:text-foreground">Curricula</a>
             <a href="#demo" className="hover:text-foreground">Demo accounts</a>
           </nav>
           <div className="flex items-center gap-2">
-            <Button onClick={() => setSignupOpen(true)} className="gap-1.5 bg-[#0e5f3f] hover:bg-[#0c5236]">Start free trial</Button>
-            <Button variant="outline" onClick={() => setScreen("login")}>Sign in</Button>
-            <Button onClick={() => setScreen("login")} className="gap-1.5">Launch demo <ArrowRight className="size-4" /></Button>
+            <Button onClick={() => setSignupOpen(true)} className="gap-1.5 whitespace-nowrap bg-[#0e5f3f] hover:bg-[#0c5236]">Start free trial</Button>
+            <Button variant="outline" className="hidden sm:inline-flex" onClick={() => setScreen("login")}>Sign in</Button>
+            <Button onClick={() => setScreen("login")} className="hidden lg:inline-flex gap-1.5 whitespace-nowrap">Launch demo <ArrowRight className="size-4" /></Button>
           </div>
         </div>
         <KenteStrip />
