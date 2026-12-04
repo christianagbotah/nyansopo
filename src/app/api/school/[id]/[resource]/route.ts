@@ -329,6 +329,10 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   if (!canOperateSchool(user, schoolId)) return NextResponse.json({ error: "Forbidden — you cannot operate this school" }, { status: 403 });
   const school = await db.school.findUnique({ where: { id: schoolId } });
   if (!school) return NextResponse.json({ error: "School not found" }, { status: 404 });
+  // wave 91 — trial enforcement: writes are refused once the subscription is expired
+  const { opsAuth } = await import("@/lib/ops-auth");
+  const gate = await opsAuth(req, schoolId, "POST", { bypassSubscription: false });
+  if (!gate.ok && gate.res.status === 402) return gate.res;
   const body = await req.json().catch(() => ({}));
   const action: string = body.action;
 

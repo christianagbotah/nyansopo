@@ -95,6 +95,7 @@ const Homework = dynamic(() => import("@/components/modules/homework").then((m: 
 const EarlyWarning = dynamic(() => import("@/components/modules/early-warning").then((m: any) => m.EarlyWarning), { loading: () => <ModuleSkeleton /> });
 const SaasBilling = dynamic(() => import("@/components/modules/saas-billing").then((m: any) => m.SaasBilling), { loading: () => <ModuleSkeleton /> });
 const ProviderSettings = dynamic(() => import("@/components/modules/provider-settings").then((m: any) => m.ProviderSettings), { loading: () => <ModuleSkeleton /> });
+const SetupWizard = dynamic(() => import("@/components/modules/setup").then((m: any) => m.SetupWizard), { loading: () => <ModuleSkeleton /> });
 import { applyThemeToDOM, type SchoolTheme } from "@/lib/theme";
 import { sortClassrooms } from "@/lib/classes";
 import {
@@ -106,7 +107,7 @@ import {
   PanelLeftClose, PanelLeftOpen, Palette, SlidersHorizontal, Archive, FileText, BookMarked, Target, PiggyBank, Award, IdCard,
   MessagesSquare, Landmark as LedgerIcon, DatabaseBackup, Gavel, HeartPulse, Stethoscope, Ruler, Trophy, Footprints,
   DoorOpen, CalendarClock, FileBadge, History, Truck, AlarmClock, Globe, BadgeCheck, ClipboardCheck,
-  BookPlus, HandHeart, Store, Radar, BadgePercent, CreditCard, KeyRound,
+  BookPlus, HandHeart, Store, Radar, BadgePercent, CreditCard, KeyRound, Rocket,
 } from "lucide-react";
 
 type NavLeaf = { id: string; label: string; icon?: any; target?: NavTarget };
@@ -727,6 +728,10 @@ export function AppShell() {
       items.push({ id: "billing", label: "Platform Billing", icon: CreditCard, section: "Support" });
       items.push({ id: "providers", label: "Provider Settings", icon: KeyRound, section: "Support" });
     }
+    // wave 91 — setup & data import for every school admin (auto-opens after signup)
+    if (["GROUP_OWNER", "SUPER_ADMIN", "SCHOOL_ADMIN"].includes(session?.role ?? "")) {
+      items.push({ id: "setup", label: "Setup & Import", icon: Rocket, section: "Support" });
+    }
     // parent & learner portals — wave 85: parents get the portal's full
     // grouped menu inline (single navigation); wave 87 gives learners the same.
     if (canModule(gatingRole, session?.permissions, "portal")) items.push(...PARENT_MENU);
@@ -1327,6 +1332,7 @@ export function AppShell() {
              module === "branches" && show("branches") ? <BranchConsole /> :
              module === "billing" && show("billing") ? <SaasBilling /> :
              module === "providers" && show("providers") ? <ProviderSettings /> :
+             module === "setup" && show("setup") ? <SetupWizard /> :
              module === "ai" && show("ai") ? <AiCenter /> :
              module === "settings" && show("settings") ? <Settings /> :
              show("dashboard") ? <Dashboard /> :

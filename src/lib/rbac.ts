@@ -416,6 +416,8 @@ export function canModule(role: string | undefined | null, perms: string[] | und
   if (m === "branches") return role === "GROUP_OWNER";
   // wave 90 — platform-operator surfaces (SaaS billing + provider API keys)
   if (m === "billing" || m === "providers") return role === "GROUP_OWNER" || role === "SYSTEM_ADMIN";
+  // wave 91 — onboarding wizard + data import (school admins & owners)
+  if (m === "setup") return ["GROUP_OWNER", "SUPER_ADMIN", "SCHOOL_ADMIN", "SYSTEM_ADMIN"].includes(role);
   if (m === "portal") return role === "PARENT"; // self-service portals are per-role
   if (m === "campus") return role === "STUDENT";
   const need = MODULE_PERMS[m];

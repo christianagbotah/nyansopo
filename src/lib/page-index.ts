@@ -19,7 +19,7 @@ import {
   Trophy, Medal, BookUser, Footprints, Truck, AlarmClock, Target,
   DoorOpen, CalendarClock, PhoneCall, Mailbox, CalendarRange, BellRing, FileBadge, Stamp, Gauge, GitMerge, History,
   Table2, Database, Globe, Newspaper, Image, Inbox, FileText, IdCard, Megaphone, BookPlus, UserCheck, Grid3x3,
-  HandHeart, Radar, CreditCard, KeyRound,
+  HandHeart, Radar, CreditCard, KeyRound, Rocket, Database,
 } from "lucide-react";
 
 export type PageEntry = {
@@ -52,6 +52,7 @@ export const PAGE_INDEX: PageEntry[] = [
   { id: "pg-dash", label: "Dashboard", section: S.quick, module: "dashboard", icon: LayoutDashboard, keywords: ["home", "overview", "kpi"] },
   { id: "pg-branches", label: "Branch Console", section: S.quick, module: "branches", roles: ["GROUP_OWNER"], icon: Building2, keywords: ["proprietor", "schools", "group"] },
   { id: "pg-billing", label: "Platform Billing", section: S.quick, module: "billing", roles: ["GROUP_OWNER", "SYSTEM_ADMIN"], icon: CreditCard, keywords: ["saas", "subscription", "plans", "invoices", "billing", "monetization"] },
+  { id: "pg-setup", label: "Setup & Data Import", section: S.system, module: "setup", roles: ["GROUP_OWNER", "SUPER_ADMIN", "SCHOOL_ADMIN", "SYSTEM_ADMIN"], icon: Rocket, keywords: ["onboarding", "import", "csv", "sqlite", "migrate", "upload", "schema"] },
   { id: "pg-providers", label: "Provider Settings", section: S.system, module: "providers", roles: ["GROUP_OWNER", "SYSTEM_ADMIN"], icon: KeyRound, keywords: ["api keys", "paystack", "flutterwave", "hubtel", "sms", "arkesel", "termii", "otp"] },
   { id: "pg-assoc", label: "Association Portal", section: S.quick, module: "association", roles: ["ASSOCIATION_NATIONAL", "ASSOCIATION_REGIONAL", "ASSOCIATION_DISTRICT", "ASSOCIATION_ZONAL", "SYSTEM_ADMIN"], icon: Landmark, keywords: ["network", "union", "gba"] },
 
