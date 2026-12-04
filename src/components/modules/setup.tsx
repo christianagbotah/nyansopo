@@ -14,7 +14,7 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { toast } from "@/hooks/use-toast";
-import { ArrowLeft, ArrowRight, CheckCircle2, Upload, Database, FileSpreadsheet, School as SchoolIcon, CalendarDays, Rocket } from "lucide-react";
+import { ArrowLeft, ArrowRight, CheckCircle2, Upload, Database, FileSpreadsheet, School as SchoolIcon, CalendarDays, Rocket, Globe } from "lucide-react";
 
 type TableAnalysis = {
   file: string; rows: number; entity: string; entityLabel: string; confidence: number;
@@ -50,6 +50,9 @@ export function SetupWizard() {
   const [motto, setMotto] = useState("");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
+  // wave 92 — tenant web address
+  const [sub, setSub] = useState<{ subdomain: string | null; fullDomain: string | null; zoneConfigured: boolean; cloudflareConfigured: boolean; dns: any } | null>(null);
+  const [subDraft, setSubDraft] = useState("");
 
   // import state
   const [token, setToken] = useState("");
@@ -65,7 +68,20 @@ export function SetupWizard() {
         setMotto(sc.motto ?? ""); setPhone(sc.phone ?? ""); setEmail(sc.email ?? "");
       })
       .catch((e) => toast({ title: "Load failed", description: e.message, variant: "destructive" }));
+    apiGet<any>(`/api/school/${currentSchoolId}/ops/subdomain`)
+      .then(setSub)
+      .catch(() => setSub(null));
   };
+  async function subAction(body: any, okMsg: string) {
+    setBusy(true);
+    try {
+      await apiPost(`/api/school/${currentSchoolId}/ops/subdomain`, body);
+      toast({ title: okMsg });
+      apiGet<any>(`/api/school/${currentSchoolId}/ops/subdomain`).then(setSub).catch(() => null);
+      setSubDraft("");
+    } catch (e: any) { toast({ title: "Failed", description: e?.message, variant: "destructive" }); }
+    finally { setBusy(false); }
+  }
   useEffect(() => { if (currentSchoolId) load(); }, [currentSchoolId]);
 
   async function saveProfile() {
@@ -150,6 +166,37 @@ export function SetupWizard() {
             <div><label className="mb-1 block text-xs font-medium">Phone</label><Input className="min-h-11" value={phone} onChange={(e) => setPhone(e.target.value)} /></div>
             <div><label className="mb-1 block text-xs font-medium">Email</label><Input className="min-h-11" type="email" value={email} onChange={(e) => setEmail(e.target.value)} /></div>
             <div><label className="mb-1 block text-xs font-medium">Region / town</label><Input className="min-h-11" value={`${school?.region ?? ""} · ${school?.town ?? ""}`} disabled /></div>
+          </div>
+          <div className="mt-5 rounded-xl border bg-card p-5">
+            <h3 className="mb-1 flex items-center gap-2 text-sm font-semibold"><Globe className="size-4" /> Your school web address</h3>
+            <p className="mb-3 text-xs text-muted-foreground">Gives the school its own address — parents and staff sign in from there.</p>
+            {sub?.subdomain ? (
+              <div className="mb-3 rounded-lg border bg-background/50 p-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <code className="text-sm font-semibold">{sub.fullDomain ?? `${sub.subdomain}…`}</code>
+                  <Badge variant={sub.dns?.status === "active" ? "default" : sub.dns?.status === "error" ? "destructive" : "secondary"}>
+                    {sub.dns?.status === "active" ? "Live" : sub.dns?.status === "error" ? "DNS error" : "DNS pending"}
+                  </Badge>
+                </div>
+                {sub.dns?.status !== "active" && (
+                  <p className="mt-1.5 text-xs text-muted-foreground">
+                    {sub.dns?.error ?? "The DNS record will be created once Cloudflare keys are configured (Provider Settings)."}
+                    <button className="ml-2 underline disabled:opacity-50" disabled={busy} onClick={() => subAction({ action: "retry" }, "DNS retry attempted")}>Retry now</button>
+                  </p>
+                )}
+                <div className="mt-2 flex flex-wrap gap-2">
+                  <button className="text-xs text-destructive underline disabled:opacity-50" disabled={busy} onClick={() => subAction({ action: "release" }, "Web address released")}>Release</button>
+                </div>
+              </div>
+            ) : (
+              <p className="mb-2 text-xs text-muted-foreground">Not set yet.</p>
+            )}
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <Input className="min-h-11" value={subDraft} onChange={(e) => setSubDraft(e.target.value)} placeholder={sub?.subdomain ?? "adomschool"} />
+              <Button variant="outline" className="min-h-11 sm:shrink-0" disabled={busy || !subDraft.trim()} onClick={() => subAction({ action: "set", slug: subDraft }, "Web address saved")}>
+                {sub?.subdomain ? "Change to this" : "Reserve this address"}
+              </Button>
+            </div>
           </div>
           <div className="mt-5 flex justify-end">
             <Button className="min-h-11" disabled={busy} onClick={saveProfile}>Continue <ArrowRight className="ml-1 size-4" /></Button>

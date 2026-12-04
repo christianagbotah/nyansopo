@@ -8,7 +8,7 @@
 export type ProviderDef = {
   key: string;
   label: string;
-  group: "Payments" | "SMS & OTP";
+  group: "Payments" | "SMS & OTP" | "Domain";
   placeholder: string;
   kind: "secret" | "id";
   hint?: string;
@@ -29,6 +29,13 @@ export const PROVIDER_SETTINGS: ProviderDef[] = [
   { key: "SMS_HUBTEL_CLIENT_SECRET", label: "Hubtel SMS — Client secret", group: "SMS & OTP", placeholder: "Programmable SMS client secret", kind: "secret" },
   { key: "SMS_ARKESEL_API_KEY", label: "Arkesel — API key", group: "SMS & OTP", placeholder: "Arkesel API key", kind: "secret", hint: "app.arkesel.com → API" },
   { key: "SMS_TERMII_API_KEY", label: "Termii — API key", group: "SMS & OTP", placeholder: "Termii API key", kind: "secret", hint: "termii.com → Settings → API Keys" },
+  // ── Domain (tenant subdomains) ──
+  { key: "CLOUDFLARE_API_TOKEN", label: "Cloudflare — API token", group: "Domain", placeholder: "API token with Zone · DNS · Edit", kind: "secret", hint: "Cloudflare → My Profile → API Tokens" },
+  { key: "CLOUDFLARE_ZONE_ID", label: "Cloudflare — Zone ID", group: "Domain", placeholder: "Zone ID of lightworldtech.com", kind: "id", hint: "Cloudflare → domain → Overview (right column)" },
+  { key: "CLOUDFLARE_ZONE_NAME", label: "Cloudflare — Zone name", group: "Domain", placeholder: "lightworldtech.com", kind: "id" },
+  { key: "CLOUDFLARE_ZONE_TARGET", label: "Cloudflare — DNS target (the VPS)", group: "Domain", placeholder: "host.lightworldtech.com or 41.x.x.x", kind: "id", hint: "Tenant subdomains point here (A record for an IP, CNAME for a hostname)" },
+  { key: "CLOUDFLARE_SUBDOMAIN_SUFFIX", label: "Subdomain suffix", group: "Domain", placeholder: "-nyansapo", kind: "id", hint: "adomschool + -nyansapo → adomschool-nyansapo.lightworldtech.com" },
+  { key: "CLOUDFLARE_PROXIED", label: "Proxy through Cloudflare (HTTPS)", group: "Domain", placeholder: "true", kind: "id", hint: "Orange cloud — Cloudflare terminates HTTPS automatically" },
 ];
 
 export const PROVIDER_KEYS = new Set(PROVIDER_SETTINGS.map((p) => p.key));
