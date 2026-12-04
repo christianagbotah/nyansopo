@@ -70,7 +70,7 @@ export function ProviderSettings() {
 
   if (!rows) return <LoadingBlock label="Loading provider settings…" />;
   const groups = ["Payments", "SMS & OTP"] as const;
-  const icon = (g: string) => (g === "Payments" ? CreditCard : MessageSquareText);
+  const icon = (g: string) => (g === "Payments" ? <CreditCard className="size-4" /> : <MessageSquareText className="size-4" />);
 
   return (
     <div>
