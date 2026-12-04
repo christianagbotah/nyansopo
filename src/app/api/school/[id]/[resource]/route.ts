@@ -329,6 +329,10 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   if (!canOperateSchool(user, schoolId)) return NextResponse.json({ error: "Forbidden — you cannot operate this school" }, { status: 403 });
   const school = await db.school.findUnique({ where: { id: schoolId } });
   if (!school) return NextResponse.json({ error: "School not found" }, { status: 404 });
+  // wave 91 — trial enforcement: writes are refused once the subscription is expired
+  const { opsAuth } = await import("@/lib/ops-auth");
+  const gate = await opsAuth(req, schoolId, "POST", { bypassSubscription: false });
+  if (!gate.ok && gate.res.status === 402) return gate.res;
   const body = await req.json().catch(() => ({}));
   const action: string = body.action;
 
@@ -342,8 +346,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     settings: ["settings.manage"],
     announcements: ["sms.send"],
   };
-  const gate = GATE[resource];
-  if (gate && !user.permissions.some((p) => gate.includes(p))) {
+  const requiredPerms = GATE[resource];
+  if (requiredPerms && !user.permissions.some((p) => requiredPerms.includes(p))) {
     return NextResponse.json({ error: "Forbidden — your role does not include permission for this action" }, { status: 403 });
   }
 

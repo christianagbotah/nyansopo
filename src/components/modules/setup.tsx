@@ -1,0 +1,339 @@
+"use client";
+// ── Wave 91 · Setup & Import — the post-signup onboarding wizard ──────────
+// Fresh schools land here (landingModule "setup"): Profile → Academics →
+// Import (schema-aware) → Done. The Import step doubles as a standing tool —
+// schools arriving with an existing database upload CSV tables or a SQLite
+// file; the analyser proposes the entity + column mapping, the operator
+// confirms, and records are created against the Nyansapo schema.
+import { useEffect, useMemo, useState } from "react";
+import { apiGet, apiPost } from "@/lib/api";
+import { useStore } from "@/lib/store";
+import { ModuleHeader, LoadingBlock } from "@/components/ui-helpers";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Badge } from "@/components/ui/badge";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { toast } from "@/hooks/use-toast";
+import { ArrowLeft, ArrowRight, CheckCircle2, Upload, Database, FileSpreadsheet, School as SchoolIcon, CalendarDays, Rocket, Globe } from "lucide-react";
+
+type TableAnalysis = {
+  file: string; rows: number; entity: string; entityLabel: string; confidence: number;
+  mapping: { source: string; target: string | null; label: string }[];
+  unmapped: string[]; sample: Record<string, string>[];
+};
+
+const ENTITY_FIELDS: Record<string, { field: string; label: string }[]> = {
+  students: [
+    { field: "firstName", label: "First name" }, { field: "lastName", label: "Last name / surname" }, { field: "otherNames", label: "Other names" },
+    { field: "gender", label: "Gender" }, { field: "dateOfBirth", label: "Date of birth" }, { field: "classroomName", label: "Class / grade / form" },
+    { field: "guardianName", label: "Guardian name" }, { field: "guardianPhone", label: "Guardian phone" }, { field: "guardianEmail", label: "Guardian email" },
+    { field: "admissionNumber", label: "Admission number" }, { field: "residenceType", label: "Boarding / day" }, { field: "hometown", label: "Hometown" },
+    { field: "previousSchool", label: "Previous school" },
+  ],
+  staff: [
+    { field: "fullName", label: "Full name" }, { field: "role", label: "Role / position" }, { field: "phone", label: "Phone" },
+    { field: "email", label: "Email" }, { field: "category", label: "Category" }, { field: "qualification", label: "Qualification" }, { field: "staffCode", label: "Staff ID" },
+  ],
+  classrooms: [
+    { field: "name", label: "Class name" }, { field: "gradeLevel", label: "Grade level" }, { field: "capacity", label: "Capacity" },
+  ],
+};
+const ENTITY_LABELS: Record<string, string> = { students: "Students", staff: "Staff", classrooms: "Classrooms", ignore: "Skip this table" };
+
+export function SetupWizard() {
+  const { currentSchoolId, schools, setModule } = useStore();
+  const [step, setStep] = useState(0);
+  const [data, setData] = useState<any>(null);
+  const [busy, setBusy] = useState(false);
+
+  // profile draft
+  const [motto, setMotto] = useState("");
+  const [phone, setPhone] = useState("");
+  const [email, setEmail] = useState("");
+  // wave 92 — tenant web address
+  const [sub, setSub] = useState<{ subdomain: string | null; fullDomain: string | null; zoneConfigured: boolean; cloudflareConfigured: boolean; dns: any } | null>(null);
+  const [subDraft, setSubDraft] = useState("");
+
+  // import state
+  const [token, setToken] = useState("");
+  const [tables, setTables] = useState<TableAnalysis[]>([]);
+  const [report, setReport] = useState<any>(null);
+
+  const school = useMemo(() => schools.find((s) => s.id === currentSchoolId), [schools, currentSchoolId]);
+  const load = () => {
+    apiGet<any>(`/api/school/${currentSchoolId}/settings`)
+      .then((d) => {
+        setData(d);
+        const sc = d.school ?? {};
+        setMotto(sc.motto ?? ""); setPhone(sc.phone ?? ""); setEmail(sc.email ?? "");
+      })
+      .catch((e) => toast({ title: "Load failed", description: e.message, variant: "destructive" }));
+    apiGet<any>(`/api/school/${currentSchoolId}/ops/subdomain`)
+      .then(setSub)
+      .catch(() => setSub(null));
+  };
+  async function subAction(body: any, okMsg: string) {
+    setBusy(true);
+    try {
+      await apiPost(`/api/school/${currentSchoolId}/ops/subdomain`, body);
+      toast({ title: okMsg });
+      apiGet<any>(`/api/school/${currentSchoolId}/ops/subdomain`).then(setSub).catch(() => null);
+      setSubDraft("");
+    } catch (e: any) { toast({ title: "Failed", description: e?.message, variant: "destructive" }); }
+    finally { setBusy(false); }
+  }
+  useEffect(() => { if (currentSchoolId) load(); }, [currentSchoolId]);
+
+  async function saveProfile() {
+    setBusy(true);
+    try {
+      await apiPost(`/api/school/${currentSchoolId}/settings`, { action: "update-school", motto, phone, email });
+      toast({ title: "School profile saved" });
+      setStep(1);
+    } catch (e: any) { toast({ title: "Save failed", description: e?.message, variant: "destructive" }); }
+    finally { setBusy(false); }
+  }
+
+  async function uploadFiles(files: FileList | null) {
+    if (!files?.length) return;
+    setBusy(true);
+    try {
+      const fd = new FormData();
+      for (const f of Array.from(files)) fd.append("files", f);
+      const res = await fetch(`/api/school/${currentSchoolId}/import`, {
+        method: "POST", headers: { "x-user-id": useStore.getState().session?.id ?? "" }, body: fd,
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error ?? "Upload failed");
+      setToken(json.token);
+      setTables(json.tables);
+      toast({ title: "Schema analysed", description: `${json.tables.length} table(s) examined — confirm the mapping below.` });
+    } catch (e: any) { toast({ title: "Analysis failed", description: e?.message, variant: "destructive" }); }
+    finally { setBusy(false); }
+  }
+
+  async function runImport() {
+    setBusy(true);
+    try {
+      const res = await apiPost(`/api/school/${currentSchoolId}/import`, {
+        action: "run", token,
+        tables: tables.filter((t) => t.entity !== "ignore").map((t) => ({ file: t.file, entity: t.entity, mapping: t.mapping })),
+      });
+      setReport(res.report);
+      toast({ title: "Import complete", description: `${res.report.students} students · ${res.report.staff} staff · ${res.report.classrooms} classrooms created` });
+    } catch (e: any) { toast({ title: "Import failed", description: e?.message, variant: "destructive" }); }
+    finally { setBusy(false); }
+  }
+
+  async function finish() {
+    setBusy(true);
+    try {
+      await apiPost(`/api/school/${currentSchoolId}/import`, { action: "onboard-done" });
+      toast({ title: "Setup complete", description: "Akwaaba — your school is live on Nyansapo." });
+      setModule("dashboard");
+    } catch (e: any) { toast({ title: "Could not finish", description: e?.message, variant: "destructive" }); }
+    finally { setBusy(false); }
+  }
+
+  if (!data && step < 2) return <LoadingBlock label="Loading your school…" />;
+  const years: any[] = data?.years ?? [];
+  const classrooms: any[] = data?.classrooms ?? [];
+
+  return (
+    <div>
+      <ModuleHeader
+        title="Setup & Data Import"
+        description={school ? `Getting ${school.name} ready — profile, academic calendar, then bring your existing data.` : "Set up your school"}
+        actions={
+          <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+            {["Profile", "Academics", "Import", "Done"].map((s, i) => (
+              <span key={s} className={`flex items-center gap-1 ${i <= step ? "text-primary" : ""}`}>
+                <span className={`flex size-5 items-center justify-center rounded-full text-[10px] font-bold ${i < step ? "bg-primary text-primary-foreground" : i === step ? "border border-primary" : "border"}`}>{i < step ? "✓" : i + 1}</span>
+                <span className="hidden sm:inline">{s}</span>
+              </span>
+            ))}
+          </div>
+        }
+      />
+
+      {step === 0 && (
+        <div className="max-w-2xl rounded-xl border bg-card p-5 sm:p-6">
+          <h2 className="mb-1 flex items-center gap-2 text-base font-semibold"><SchoolIcon className="size-4" /> School profile</h2>
+          <p className="mb-4 text-xs text-muted-foreground">These details appear on receipts, report sheets and your public website.</p>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div><label className="mb-1 block text-xs font-medium">School name</label><Input className="min-h-11" value={school?.name ?? ""} disabled /></div>
+            <div><label className="mb-1 block text-xs font-medium">Motto</label><Input className="min-h-11" value={motto} onChange={(e) => setMotto(e.target.value)} placeholder="Excellence with wisdom" /></div>
+            <div><label className="mb-1 block text-xs font-medium">Phone</label><Input className="min-h-11" value={phone} onChange={(e) => setPhone(e.target.value)} /></div>
+            <div><label className="mb-1 block text-xs font-medium">Email</label><Input className="min-h-11" type="email" value={email} onChange={(e) => setEmail(e.target.value)} /></div>
+            <div><label className="mb-1 block text-xs font-medium">Region / town</label><Input className="min-h-11" value={`${school?.region ?? ""} · ${school?.town ?? ""}`} disabled /></div>
+          </div>
+          <div className="mt-5 rounded-xl border bg-card p-5">
+            <h3 className="mb-1 flex items-center gap-2 text-sm font-semibold"><Globe className="size-4" /> Your school web address</h3>
+            <p className="mb-3 text-xs text-muted-foreground">Gives the school its own address — parents and staff sign in from there.</p>
+            {sub?.subdomain ? (
+              <div className="mb-3 rounded-lg border bg-background/50 p-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <code className="text-sm font-semibold">{sub.fullDomain ?? `${sub.subdomain}…`}</code>
+                  <Badge variant={sub.dns?.status === "active" ? "default" : sub.dns?.status === "error" ? "destructive" : "secondary"}>
+                    {sub.dns?.status === "active" ? "Live" : sub.dns?.status === "error" ? "DNS error" : "DNS pending"}
+                  </Badge>
+                </div>
+                {sub.dns?.status !== "active" && (
+                  <p className="mt-1.5 text-xs text-muted-foreground">
+                    {sub.dns?.error ?? "The DNS record will be created once Cloudflare keys are configured (Provider Settings)."}
+                    <button className="ml-2 underline disabled:opacity-50" disabled={busy} onClick={() => subAction({ action: "retry" }, "DNS retry attempted")}>Retry now</button>
+                  </p>
+                )}
+                <div className="mt-2 flex flex-wrap gap-2">
+                  <button className="text-xs text-destructive underline disabled:opacity-50" disabled={busy} onClick={() => subAction({ action: "release" }, "Web address released")}>Release</button>
+                </div>
+              </div>
+            ) : (
+              <p className="mb-2 text-xs text-muted-foreground">Not set yet.</p>
+            )}
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <Input className="min-h-11" value={subDraft} onChange={(e) => setSubDraft(e.target.value)} placeholder={sub?.subdomain ?? "adomschool"} />
+              <Button variant="outline" className="min-h-11 sm:shrink-0" disabled={busy || !subDraft.trim()} onClick={() => subAction({ action: "set", slug: subDraft }, "Web address saved")}>
+                {sub?.subdomain ? "Change to this" : "Reserve this address"}
+              </Button>
+            </div>
+          </div>
+          <div className="mt-5 flex justify-end">
+            <Button className="min-h-11" disabled={busy} onClick={saveProfile}>Continue <ArrowRight className="ml-1 size-4" /></Button>
+          </div>
+        </div>
+      )}
+
+      {step === 1 && (
+        <div className="max-w-2xl rounded-xl border bg-card p-5 sm:p-6">
+          <h2 className="mb-1 flex items-center gap-2 text-base font-semibold"><CalendarDays className="size-4" /> Academic calendar</h2>
+          <p className="mb-4 text-xs text-muted-foreground">Set up on the GES calendar. Adjust dates anytime in Settings → Academic years.</p>
+          <div className="space-y-3">
+            {years.map((y) => (
+              <div key={y.id} className="rounded-lg border bg-background/50 p-4">
+                <div className="flex items-center justify-between">
+                  <span className="text-sm font-semibold">{y.name}</span>
+                  {y.isCurrent && <Badge>Current year</Badge>}
+                </div>
+                <div className="mt-2 grid gap-1.5 text-xs text-muted-foreground sm:grid-cols-3">
+                  {y.terms.map((t: any) => (
+                    <div key={t.id} className={`rounded border px-2.5 py-1.5 ${t.isCurrent ? "border-primary/40 bg-primary/5" : ""}`}>
+                      <span className="font-medium text-foreground">{t.name}</span>
+                      <div>{new Date(t.startsAt).toLocaleDateString("en-GH", { day: "numeric", month: "short" })} – {new Date(t.endsAt).toLocaleDateString("en-GH", { day: "numeric", month: "short" })}</div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ))}
+            <div className="rounded-lg border bg-background/50 p-4">
+              <div className="flex items-center justify-between">
+                <span className="text-sm font-semibold">Classrooms</span>
+                <Badge variant="secondary">{classrooms.length} created</Badge>
+              </div>
+              <p className="mt-1 text-xs text-muted-foreground">Classrooms are created automatically when you import students (or add them under Classes & Timetable).</p>
+            </div>
+          </div>
+          <div className="mt-5 flex justify-between">
+            <Button variant="outline" className="min-h-11" onClick={() => setStep(0)}><ArrowLeft className="mr-1 size-4" /> Back</Button>
+            <Button className="min-h-11" onClick={() => setStep(2)}>Bring your data <ArrowRight className="ml-1 size-4" /></Button>
+          </div>
+        </div>
+      )}
+
+      {step === 2 && (
+        <div className="space-y-4">
+          <div className="rounded-xl border border-dashed bg-card p-6 text-center">
+            <FileSpreadsheet className="mx-auto size-8 text-primary" />
+            <h2 className="mt-2 text-base font-semibold">Import your existing database</h2>
+            <p className="mx-auto mt-1 max-w-xl text-xs text-muted-foreground">
+              Upload CSV exports (one file per table — Students, Staff, Classes…) or a SQLite <code>.db</code> file.
+              Nyansapo reads the schema, matches columns to its own (students, staff, classrooms) and shows you the mapping to confirm before anything is written.
+            </p>
+            <label className="mt-4 inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground">
+              <Upload className="size-4" /> {busy ? "Analysing…" : "Choose files"}
+              <input type="file" multiple accept=".csv,.db,.sqlite,.sqlite3,.tsv,.txt" className="sr-only" disabled={busy} onChange={(e) => uploadFiles(e.target.files)} />
+            </label>
+          </div>
+
+          {tables.length > 0 && (
+            <>
+              <div className="grid gap-4 lg:grid-cols-2">
+                {tables.map((t, ti) => (
+                  <div key={t.file} className="rounded-xl border bg-card p-4">
+                    <div className="mb-2 flex flex-wrap items-center gap-2">
+                      <Database className="size-4 text-muted-foreground" />
+                      <span className="text-sm font-semibold break-all">{t.file}</span>
+                      <Badge variant="outline">{t.rows} rows</Badge>
+                      <Badge variant={t.entity !== "ignore" ? "default" : "secondary"}>{Math.round(t.confidence * 100)}% match</Badge>
+                      <select
+                        className="ml-auto min-h-9 rounded-md border bg-background px-2 text-xs"
+                        value={t.entity}
+                        onChange={(e) => setTables((ts) => ts.map((x, i) => (i === ti ? { ...x, entity: e.target.value } : x)))}
+                      >
+                        {Object.entries(ENTITY_LABELS).map(([v, l]) => <option key={v} value={v}>Import as: {l}</option>)}
+                      </select>
+                    </div>
+                    {t.entity !== "ignore" && (
+                      <div className="space-y-1.5">
+                        {t.mapping.map((m, mi) => (
+                          <div key={m.source} className="flex items-center gap-2 text-xs">
+                            <span className="w-2/5 truncate text-muted-foreground" title={m.source}>{m.source}</span>
+                            <ArrowRight className="size-3 shrink-0 text-muted-foreground/50" />
+                            <select
+                              className="min-h-9 w-3/5 rounded-md border bg-background px-2"
+                              value={m.target ?? ""}
+                              onChange={(e) => setTables((ts) => ts.map((x, i) => i === ti ? { ...x, mapping: x.mapping.map((mm, j) => (j === mi ? { ...mm, target: e.target.value || null } : mm)) } : x))}
+                            >
+                              <option value="">— skip —</option>
+                              {ENTITY_FIELDS[t.entity].map((f) => <option key={f.field} value={f.field}>{f.label}</option>)}
+                            </select>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                    {t.sample.length > 0 && (
+                      <div className="mt-3 overflow-x-auto rounded border bg-background/50 p-2">
+                        <table className="w-full text-[11px]">
+                          <thead><tr>{Object.keys(t.sample[0]).slice(0, 5).map((k) => <th key={k} className="p-1 text-left font-medium text-muted-foreground">{k}</th>)}</tr></thead>
+                          <tbody>
+                            {t.sample.slice(0, 3).map((r, ri) => (
+                              <tr key={ri}>{Object.values(r).slice(0, 5).map((v, vi) => <td key={vi} className="p-1 truncate max-w-28">{v}</td>)}</tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+              <div className="flex flex-wrap justify-between gap-2">
+                <Button variant="outline" className="min-h-11" onClick={() => setStep(1)}><ArrowLeft className="mr-1 size-4" /> Back</Button>
+                <Button className="min-h-11" disabled={busy || !tables.some((t) => t.entity !== "ignore")} onClick={runImport}>
+                  {busy ? "Importing…" : "Import confirmed tables"}
+                </Button>
+              </div>
+            </>
+          )}
+
+          {report && (
+            <div className="rounded-xl border border-primary/30 bg-primary/5 p-5">
+              <h3 className="flex items-center gap-2 text-sm font-semibold text-primary"><CheckCircle2 className="size-4" /> Import report</h3>
+              <div className="mt-2 grid grid-cols-2 gap-2 text-sm sm:grid-cols-4">
+                <div><div className="text-xl font-bold">{report.students}</div><div className="text-xs text-muted-foreground">students</div></div>
+                <div><div className="text-xl font-bold">{report.enrollments}</div><div className="text-xs text-muted-foreground">enrollments</div></div>
+                <div><div className="text-xl font-bold">{report.staff}</div><div className="text-xs text-muted-foreground">staff</div></div>
+                <div><div className="text-xl font-bold">{report.classrooms}</div><div className="text-xs text-muted-foreground">classrooms</div></div>
+              </div>
+              {report.skipped > 0 && <p className="mt-2 text-xs text-muted-foreground">{report.skipped} row(s) skipped (missing required names or duplicates).</p>}
+              {report.errors?.length > 0 && <ul className="mt-2 list-inside list-disc text-xs text-destructive">{report.errors.map((e: string, i: number) => <li key={i}>{e}</li>)}</ul>}
+            </div>
+          )}
+
+          <div className="flex justify-end">
+            <Button className="min-h-11" disabled={busy} onClick={finish}>Finish setup <Rocket className="ml-1 size-4" /></Button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

@@ -1,3 +1,4 @@
+import { providerKey } from "@/lib/provider-keys";
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { applyCompletion, failRequest, cancelRequest, parseHubtelCallback, logEvent } from "@/lib/payment-requests";
@@ -17,7 +18,7 @@ import { applyCompletion, failRequest, cancelRequest, parseHubtelCallback, logEv
 export async function POST(req: NextRequest) {
   const url = new URL(req.url);
 
-  const secret = process.env.HUBTEL_WEBHOOK_SECRET;
+  const secret = await providerKey("HUBTEL_WEBHOOK_SECRET");
   if (secret && url.searchParams.get("secret") !== secret)
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 

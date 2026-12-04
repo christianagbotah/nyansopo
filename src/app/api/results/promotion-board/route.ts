@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { opsAuth } from "@/lib/ops-auth";
 import { nextGradeLevel } from "@/lib/grade-ladder";
+import { graduateStudent, recountRoll } from "@/lib/alumni";
 
 /* ─────────────────────────────────────────────────────────────
    Wave 23 — the end-of-year promotion board & class rollover.
@@ -185,6 +186,7 @@ export async function POST(req: NextRequest) {
     const graduated: { name: string }[] = [];
     const stamped: { name: string; decision: Decision }[] = [];
     const skipped: { name: string; reason: string }[] = [];
+    const gradSerials: string[] = []; // wave 92 — GRD certificates minted this rollover
 
     for (const mv of moves) {
       const studentId = S(mv.studentId);
@@ -217,27 +219,34 @@ export async function POST(req: NextRequest) {
         });
         moved.push({ name, to: dest.name });
       } else if (isExit) {
-        await db.enrollment.update({
-          where: { id: en.id },
-          data: {
-            status: "GRADUATED", exitDate: new Date(),
-            exitReason: `Graduated from ${en.classroom.name} (promotion cycle)`,
-            promotedFromName: en.classroom.name, promotedAt: new Date(),
-          },
-        });
-        graduated.push({ name });
+        // wave 92 — rollover graduations ride the shared ceremony engine so
+        // the alumni register + GRD certificate always exist, whichever door
+        // sends the learner off
+        try {
+          const res = await graduateStudent({
+            schoolId,
+            studentId,
+            actorName: auth.user.fullName,
+            ceremonyName: "End-of-year promotion cycle",
+            exitDate: new Date(),
+          });
+          graduated.push({ name });
+          if (res.certificateSerial) gradSerials.push(res.certificateSerial);
+        } catch (err: any) {
+          skipped.push({ name, reason: String(err?.message ?? err) });
+        }
       } else {
         skipped.push({ name, reason: `No destination class — the next grade (${nextGrade}) has no classroom here` });
       }
     }
 
-    const onRoll = await db.enrollment.count({ where: { schoolId, status: "ACTIVE" } });
-    await db.school.update({ where: { id: schoolId }, data: { studentsOnRoll: onRoll } });
+    const onRoll = await recountRoll(schoolId);
 
     return NextResponse.json({
       ok: true,
       moved, graduated, stamped, skipped,
       onRoll,
+      gradCertificateSerials: gradSerials,
       classroom: { name: classroom.name },
     });
   }

@@ -5,6 +5,8 @@ import { attStats, leaveBalances } from "@/lib/staff-duty-core";
 import { createPaymentRequest, checkPaymentRequest, publicPayUrl, paymentsProvider, availablePaymentProviders } from "@/lib/payment-requests";
 import { nextOrderNo } from "@/lib/shop";
 import { rateLimit } from "@/lib/rate-limit";
+import { audit } from "@/lib/audit";
+import { hashPassword, verifyPassword } from "@/lib/password";
 
 // ── GET /api/school/[id]/ops/portal?view=parent|student|staff
 //    Self-service portal data — strictly scoped to the signed-in account:
@@ -68,7 +70,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
       if (hit) return hit;
       const slots = await db.timetableSlot.findMany({
         where: { classroomId, staffId: { not: null } },
-        include: { subject: { select: { name: true } }, staff: { select: { fullName: true, phone: true } } },
+        include: { subject: { select: { name: true } }, staff: { select: { id: true, fullName: true, phone: true } } },
         orderBy: [{ dayOfWeek: "asc" }, { startMinute: "asc" }],
       });
       const bySubject = new Map<string, Map<string, { name: string; phone: string | null }>>();
@@ -103,8 +105,9 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     });
     const mapDiscount = (d: (typeof discountRows)[number]) => {
       const src = d.discount ?? d.profile;
+      const method = src ? ("method" in src ? src.method : src.type) : "PERCENT";
       return {
-        id: d.id, name: src?.name ?? "Discount", method: src?.method ?? src?.type ?? "PERCENT", value: src?.value ?? 0,
+        id: d.id, name: src?.name ?? "Discount", method, value: src?.value ?? 0,
         status: d.status, reason: d.reason, appliedByName: d.appliedByName, approvedByName: d.approvedByName,
         validFrom: d.validFrom?.toISOString() ?? null, validTo: d.validTo?.toISOString() ?? null, createdAt: d.createdAt.toISOString(),
       };
@@ -219,7 +222,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
       where: { schoolId, studentId: { in: user.linkedStudentIds } },
       orderBy: { createdAt: "desc" }, take: 15,
       select: {
-        id: true, purpose: true, amountCents: true, status: true, method: true, channel: true,
+        id: true, purpose: true, amountCents: true, status: true, method: true, channel: true, provider: true,
         clientReference: true, checkoutUrl: true, appliedNote: true, failureReason: true,
         createdAt: true, completedAt: true, shopOrderId: true, invoiceId: true, walletKind: true,
       },
@@ -236,8 +239,8 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
         reason: r.reason, decidedByName: r.decidedByName, createdAt: r.createdAt,
       })),
       // wave 77 — shop & online payments
-      paymentsMode: paymentsProvider(),
-      paymentsProviders: availablePaymentProviders(),
+      paymentsMode: await paymentsProvider(),
+      paymentsProviders: await availablePaymentProviders(),
       shopItems: shopItems.map((i) => ({
         id: i.id, name: i.name, category: i.category, price: i.priceCents, stock: i.stock,
       })),
@@ -264,47 +267,132 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     if (user.role !== "STUDENT" || !user.studentId) {
       return NextResponse.json({ error: "This account is not linked to a learner record" }, { status: 403 });
     }
+    const year = await db.academicYear.findFirst({ where: { schoolId, isCurrent: true }, include: { terms: true } });
+    const term = year?.terms.find((t) => t.isCurrent) ?? null;
     const s = await db.student.findUnique({
       where: { id: user.studentId },
       include: {
         enrollments: { where: { status: "ACTIVE" }, take: 1, include: { classroom: { include: { classTeacher: true } } } },
-        attendanceRecords: { orderBy: { session: { date: "desc" } }, take: 40, include: { session: true } },
+        // iEduPro parity — the learner can page through their FULL attendance
+        // history (attendance_report_view): 400 records ≈ 2+ school years.
+        attendanceRecords: { orderBy: { session: { date: "desc" } }, take: 400, include: { session: true } },
         reportCards: { orderBy: { createdAt: "desc" }, take: 4, include: { term: { include: { academicYear: true } }, results: true } },
         marks: { include: { assessment: { include: { subject: true, term: true } } } },
         libraryLoans: { where: { returnedAt: null }, include: { book: true }, orderBy: { dueAt: "asc" } },
         bookRequests: { include: { book: true }, orderBy: { createdAt: "desc" }, take: 30 },
         wallet: true,
-        invoices: { where: { schoolId }, include: { items: true } },
+        invoices: { where: { schoolId }, include: { items: true, payments: true, term: true }, orderBy: { createdAt: "desc" } },
+        transportAssignments: { where: { active: true }, include: { route: true } },
       },
     });
     if (!s) return NextResponse.json({ error: "Learner record not found" }, { status: 404 });
     const classroom = s.enrollments[0]?.classroom ?? null;
-    const timetable = classroom
-      ? await db.timetableSlot.findMany({ where: { classroomId: classroom.id }, include: { subject: true, staff: true }, orderBy: [{ dayOfWeek: "asc" }, { startMinute: "asc" }] })
+    const classroomId = classroom?.id ?? null;
+
+    // ── iEduPro parity pack: subjects & their teachers (from the timetable),
+    //    study material, the GES scheme-of-learning syllabus, the class's exam
+    //    timetable, and the transport assignment — everything the legacy
+    //    student sidebar exposed as separate pages. ──
+    const [timetable, studyMaterials, syllabusTopics, examEntries, activeAssignment] = await Promise.all([
+      classroomId
+        ? db.timetableSlot.findMany({ where: { classroomId }, include: { subject: true, staff: true }, orderBy: [{ dayOfWeek: "asc" }, { startMinute: "asc" }] })
+        : Promise.resolve([] as { dayOfWeek: number; startMinute: number; endMinute: number; subjectName: string; subject: { name: string; code: string; isCore: boolean } | null; staff: { id: string; fullName: string; title: string | null } | null }[]),
+      classroomId
+        ? db.studyMaterial.findMany({ where: { classroomId }, include: { subject: true, author: { select: { fullName: true } } }, orderBy: { createdAt: "desc" } })
+        : Promise.resolve([]),
+      classroomId && term
+        ? db.syllabusTopic.findMany({ where: { classroomId, termId: term.id }, include: { subject: true }, orderBy: [{ subject: { name: "asc" } }, { weekNumber: "asc" }] })
+        : Promise.resolve([]),
+      classroomId
+        ? db.examTimetableEntry.findMany({ where: { classroomId }, orderBy: [{ date: "asc" }, { startMinute: "asc" }] })
+        : Promise.resolve([]),
+      Promise.resolve(s.transportAssignments[0] ?? null),
+    ]);
+    const boardings = activeAssignment
+      ? await db.transportBoarding.findMany({ where: { assignmentId: activeAssignment.id }, orderBy: { date: "desc" }, take: 10 })
       : [];
+
+    // subjects + teachers derived from the staffed timetable slots (the class's
+    // actual teaching plan), like the parent view's subjectTeachersFor
+    const bySubject = new Map<string, { code: string | null; isCore: boolean; teachers: Map<string, string> }>();
+    for (const sl of timetable) {
+      const subj = sl.subject?.name ?? sl.subjectName;
+      if (!subj) continue;
+      if (!bySubject.has(subj)) bySubject.set(subj, { code: sl.subject?.code ?? null, isCore: sl.subject?.isCore ?? true, teachers: new Map() });
+      if (sl.staff) bySubject.get(subj)!.teachers.set(sl.staff.id, sl.staff.fullName);
+    }
+    const subjects = [...bySubject.entries()].map(([name, v]) => ({ name, code: v.code, isCore: v.isCore, teachers: [...v.teachers.values()] }));
+    const teacherSubjects = new Map<string, { name: string; title: string | null; subjects: string[] }>();
+    if (classroom?.classTeacher) teacherSubjects.set(classroom.classTeacher.id, { name: classroom.classTeacher.fullName, title: "Class teacher", subjects: [] });
+    for (const sl of timetable) {
+      if (!sl.staff) continue;
+      const subj = sl.subject?.name ?? sl.subjectName ?? "Class";
+      if (!teacherSubjects.has(sl.staff.id)) teacherSubjects.set(sl.staff.id, { name: sl.staff.fullName, title: sl.staff.title, subjects: [] });
+      if (!teacherSubjects.get(sl.staff.id)!.subjects.includes(subj)) teacherSubjects.get(sl.staff.id)!.subjects.push(subj);
+    }
+
+    // ── iEduPro student_dashboard.php parity: the school-wide "General
+    //    Information" strip (active students, teachers, active parents,
+    //    present today) + the event calendar (noticeboard events and every
+    //    student/teacher birthday). ──
+    const todayStart = new Date(); todayStart.setUTCHours(0, 0, 0, 0);
+    const [activeStudents, teacherCount, activeParents, presentToday, studentBirthdays, staffBirthdays] = await Promise.all([
+      db.enrollment.count({ where: { status: "ACTIVE", classroom: { schoolId } } }),
+      db.staff.count({ where: { schoolId, category: "TEACHING" } }),
+      db.user.count({ where: { schoolId, role: "PARENT", status: "ACTIVE" } }),
+      db.attendanceRecord.count({ where: { status: { in: ["PRESENT", "LATE"] }, session: { schoolId, date: { gte: todayStart } } } }),
+      db.student.findMany({ where: { dateOfBirth: { not: null }, enrollments: { some: { status: "ACTIVE", classroom: { schoolId } } } }, select: { firstName: true, lastName: true, dateOfBirth: true } }),
+      db.staff.findMany({ where: { schoolId, birthday: { not: null } }, select: { fullName: true, birthday: true } }),
+    ]);
+    const mmdd = (d: Date) => `${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}`;
+
     const att = s.attendanceRecords;
     const presentish = att.filter((r) => r.status === "PRESENT" || r.status === "LATE").length;
-    const year = await db.academicYear.findFirst({ where: { schoolId, isCurrent: true }, include: { terms: true } });
-    const term = year?.terms.find((t) => t.isCurrent) ?? null;
     const balance = s.invoices.reduce((sum, i) => sum + i.totalCents - i.discountCents - i.paidCents, 0);
 
-    const announcements = await db.announcement.findMany({ where: { schoolId }, orderBy: { postedAt: "desc" }, take: 6 });
+    const announcements = await db.announcement.findMany({ where: { schoolId }, orderBy: { postedAt: "desc" }, take: 30 });
     const school = await db.school.findUnique({ where: { id: schoolId }, select: { name: true, motto: true, town: true, region: true } });
     return NextResponse.json({
       role: "STUDENT", school, year: year?.name ?? null, term: term?.name ?? null,
+      stats: { activeStudents, teachers: teacherCount, activeParents, presentToday },
+      calendar: {
+        notices: announcements.map((a) => ({ id: a.id, title: a.title, date: a.postedAt, priority: a.priority, body: a.body, postedByName: a.postedByName })),
+        studentBirthdays: studentBirthdays.map((b) => ({ name: `${b.firstName} ${b.lastName}`, mmdd: mmdd(b.dateOfBirth!) })),
+        teacherBirthdays: staffBirthdays.map((b) => ({ name: b.fullName, mmdd: mmdd(b.birthday!) })),
+      },
       me: {
         id: s.id, name: `${s.firstName} ${s.lastName}`, nyansapoIndex: s.nyansapoIndex, gender: s.gender,
-        classroom: classroom?.name ?? null, classroomId: classroom?.id ?? null, classTeacher: classroom?.classTeacher?.fullName ?? null,
+        classroom: classroom?.name ?? null, classroomId, classTeacher: classroom?.classTeacher?.fullName ?? null,
         attendance: {
           total: att.length, present: att.filter((r) => r.status === "PRESENT").length,
           late: att.filter((r) => r.status === "LATE").length, absent: att.filter((r) => r.status === "ABSENT").length,
           rate: att.length ? Math.round((presentish / att.length) * 100) : null,
           recent: att.slice(0, 10).map((r) => ({ date: r.session.date, status: r.status })),
+          // full history for the monthly report grid (iEduPro attendance_report_view)
+          records: att.map((r) => ({ date: r.session.date.toISOString().slice(0, 10), status: r.status })),
         },
         timetable: timetable.map((t) => ({
           day: t.dayOfWeek, start: t.startMinute, end: t.endMinute,
           subject: t.subject?.name ?? t.subjectName, teacher: t.staff?.fullName ?? null,
         })),
+        subjects,
+        teachers: [...teacherSubjects.values()],
+        studyMaterials: studyMaterials.map((m) => ({
+          id: m.id, title: m.title, subject: m.subject?.name ?? null, description: m.description,
+          linkUrl: m.linkUrl, body: m.body, author: m.author.fullName, createdAt: m.createdAt,
+        })),
+        syllabus: syllabusTopics.map((t) => ({
+          subject: t.subject.name, week: t.weekNumber, strand: t.strand, subStrand: t.subStrand,
+          contentStandard: t.contentStandard, indicator: t.indicator, topic: t.topic, completed: t.completed,
+        })),
+        examTimetable: examEntries.map((e) => ({ id: e.id, examName: e.examName, subject: e.subjectName, date: e.date, startMinute: e.startMinute, durationMin: e.durationMin, venue: e.venue })),
+        transport: activeAssignment ? {
+          route: activeAssignment.route.name, vehicle: activeAssignment.route.vehicleReg,
+          driver: activeAssignment.route.driverName, driverPhone: activeAssignment.route.driverPhone,
+          pickupStop: activeAssignment.pickupStop, dropStop: activeAssignment.dropStop,
+          farePerTrip: activeAssignment.fareOverrideCents ?? activeAssignment.route.farePerTripCents,
+          boardings: boardings.map((b) => ({ date: b.date, direction: b.direction, fare: b.fareCents, paid: b.paidCents })),
+        } : null,
         marks: s.marks.filter((m) => m.score !== null && term && m.assessment.termId === term.id).map((m) => ({
           subject: m.assessment.subject.name, assessment: m.assessment.title, type: m.assessment.type, score: m.score, max: m.assessment.maxScore,
         })),
@@ -319,6 +407,25 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
         bookRequests: s.bookRequests.map(mapBookRequest),
         wallet: s.wallet ? { prepaid: s.wallet.prepaidCents, transport: s.wallet.transportCents } : null,
         feesBalance: balance,
+        invoices: s.invoices.map((i) => ({
+          id: i.id, invoiceNo: i.invoiceNo, status: i.status, dueDate: i.dueDate, createdAt: i.createdAt,
+          total: i.totalCents, discount: i.discountCents, discountReason: i.discountReason, paid: i.paidCents,
+          balance: i.totalCents - i.discountCents - i.paidCents,
+          term: i.termId === term?.id ? term.name : i.term?.name ?? null,
+          items: i.items.map((it) => ({ name: it.name, amount: it.amountCents })),
+          receipts: i.payments.filter((p) => !p.voided).map((p) => ({
+            id: p.id, receiptNo: p.receiptNo, amount: p.amountCents, method: p.method,
+            paidAt: p.paidAt, receivedByName: p.receivedByName, reference: p.reference,
+          })),
+        })),
+        profile: {
+          name: `${s.firstName} ${s.lastName}`, otherNames: s.otherNames, gender: s.gender,
+          dateOfBirth: s.dateOfBirth, nyansapoIndex: s.nyansapoIndex, photoUrl: s.photoUrl ?? null,
+          guardianName: s.guardianName, guardianPhone: s.guardianPhone, relationship: s.relationship,
+          guardianEmail: s.guardianEmail ?? null, hometown: s.hometown ?? null,
+          previousSchool: s.previousSchool ?? null, bloodGroup: s.bloodGroup ?? null,
+          allergies: s.allergies ?? null, admissionDate: s.enrollments[0]?.admissionDate ?? s.createdAt,
+        },
         homework: (
           await db.homeworkSubmission.findMany({
             where: { studentId: s.id },
@@ -336,6 +443,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
       },
       announcements,
       libraryCatalogue: await loadCatalogue(),
+      paymentsProviders: await availablePaymentProviders(),
     });
   }
 
@@ -763,6 +871,34 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     return NextResponse.json({ smsNotify: updated.smsNotify });
   }
 
+  // ── account.change-password — iEduPro manage_profile parity: any portal
+  //    account (learner, parent or staff) may change their own password after
+  //    verifying the current one. Rate-limited and audit-trailed like login. ──
+  if (body.action === "account.change-password") {
+    const rl = rateLimit(`pwchange:${user.id}`, 5, 10 * 60_000);
+    if (!rl.ok) return NextResponse.json({ error: `Too many attempts — try again in ${Math.ceil(rl.retryAfterS / 60)} minute(s).` }, { status: 429 });
+    const current = String(body.currentPassword ?? "");
+    const next = String(body.newPassword ?? "");
+    if (next.length < 6) return NextResponse.json({ error: "The new password must be at least 6 characters" }, { status: 400 });
+    if (next === current) return NextResponse.json({ error: "The new password must be different from the current one" }, { status: 400 });
+    const u = await db.user.findUnique({ where: { id: user.id } });
+    if (!u || !(await verifyPassword(u.password, current))) {
+      return NextResponse.json({ error: "Your current password is not correct" }, { status: 401 });
+    }
+    await db.user.update({ where: { id: u.id }, data: { password: await hashPassword(next) } });
+    await audit({
+      schoolId,
+      actor: { id: u.id, fullName: u.fullName, role: u.role },
+      action: "UPDATE",
+      entityType: "user",
+      entityId: u.id,
+      entityLabel: u.email,
+      summary: "Changed own password from the portal",
+      req,
+    });
+    return NextResponse.json({ ok: true });
+  }
+
   // ── wave 40 — portal messaging (parent/learner ⇄ school office) ──
   //    msg.send / msg.reply / msg.mark-read over the SAME MessageThread/Message
   //    tables the staff inbox uses, with the recipient list curated (see
@@ -829,16 +965,21 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
   // ── wave 77 — parent self-service: online payments & the school shop ──
   //    Fees payments, prepaid/transport wallet top-ups and shop orders are
-  //    parent-only actions; every request is scoped to the linked children
-  //    and rides the same payments engine the bursar's MoMo console uses
-  //    (Hubtel live when keys exist, SIMULATED otherwise — same ledgers).
+  //    parent (and, for fees/wallets, learner — iEduPro pay_invoice parity)
+  //    actions; every request is scoped to the linked children or the signed-in
+  //    learner's own record and rides the same payments engine the bursar's
+  //    MoMo console uses (Hubtel live when keys exist, SIMULATED otherwise).
   if (["shop.order-create", "shop.order-pay", "shop.order-cancel", "fees.pay-online", "wallet.topup", "payment.check"].includes(body.action)) {
-    if (user.role !== "PARENT") {
-      return NextResponse.json({ error: "Only parent accounts can place shop orders or pay online from the portal" }, { status: 403 });
+    if (user.role !== "PARENT" && !(user.role === "STUDENT" && ["fees.pay-online", "wallet.topup", "payment.check"].includes(body.action))) {
+      return NextResponse.json({ error: "Only parent and learner accounts can pay online from the portal" }, { status: 403 });
     }
     const ownStudent = (studentId: unknown): string | null => {
       const sid = String(studentId ?? "");
-      return sid && user.linkedStudentIds.includes(sid) ? sid : null;
+      if (!sid) return null;
+      // parents act for their linked children; a learner only for themself
+      if (user.linkedStudentIds.includes(sid)) return sid;
+      if (user.role === "STUDENT" && user.studentId === sid) return sid;
+      return null;
     };
 
     if (body.action === "shop.order-create") {
@@ -911,7 +1052,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
     if (body.action === "fees.pay-online") {
       const studentId = ownStudent(body.studentId);
-      if (!studentId) return NextResponse.json({ error: "You can only pay for your own children" }, { status: 403 });
+      if (!studentId) return NextResponse.json({ error: "You can only pay for your own record or your own children" }, { status: 403 });
       const invoice = await db.invoice.findFirst({ where: { id: String(body.invoiceId ?? ""), schoolId, studentId } });
       if (!invoice) return NextResponse.json({ error: "Invoice not found for this learner" }, { status: 404 });
       const balance = invoice.totalCents - invoice.discountCents - invoice.paidCents;
@@ -923,7 +1064,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         payerMsisdn: body.payerMsisdn || user.phone || undefined,
         channel: body.channel ?? null,
         provider: typeof body.provider === "string" ? body.provider : undefined,
-        createdByName: `${user.fullName} (parent portal)`,
+        createdByName: `${user.fullName} (${user.role === "STUDENT" ? "learner" : "parent"} portal)`,
         description: `School fees — invoice ${invoice.invoiceNo}`,
       });
       if (!r.ok) return NextResponse.json({ error: r.error }, { status: 400 });
@@ -936,7 +1077,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
     if (body.action === "wallet.topup") {
       const studentId = ownStudent(body.studentId);
-      if (!studentId) return NextResponse.json({ error: "You can only top up your own children's wallets" }, { status: 403 });
+      if (!studentId) return NextResponse.json({ error: "You can only top up your own wallet or your own children's" }, { status: 403 });
       const walletKind = body.walletKind === "TRANSPORT" ? "TRANSPORT" : "PREPAID";
       const r = await createPaymentRequest(db, {
         schoolId, studentId, purpose: "WALLET", walletKind,
@@ -945,7 +1086,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         payerMsisdn: body.payerMsisdn || user.phone || undefined,
         channel: body.channel ?? null,
         provider: typeof body.provider === "string" ? body.provider : undefined,
-        createdByName: `${user.fullName} (parent portal)`,
+        createdByName: `${user.fullName} (${user.role === "STUDENT" ? "learner" : "parent"} portal)`,
         description: walletKind === "TRANSPORT" ? "Transport wallet top-up" : "Prepaid wallet top-up",
       });
       if (!r.ok) return NextResponse.json({ error: r.error }, { status: 400 });
@@ -957,8 +1098,9 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     }
 
     if (body.action === "payment.check") {
+      const ownIds = user.role === "STUDENT" && user.studentId ? [user.studentId] : user.linkedStudentIds;
       const request = await db.paymentRequest.findFirst({
-        where: { id: String(body.requestId ?? ""), schoolId, studentId: { in: user.linkedStudentIds } },
+        where: { id: String(body.requestId ?? ""), schoolId, studentId: { in: ownIds } },
       });
       if (!request) return NextResponse.json({ error: "Payment request not found" }, { status: 404 });
       const updated = await checkPaymentRequest(db, request);
