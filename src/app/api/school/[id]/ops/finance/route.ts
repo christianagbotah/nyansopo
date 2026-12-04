@@ -53,15 +53,35 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
       // + positive corrections); applied = credits consumed on school bills
       // (invoice auto/manual apply + daily-wallet conversion). Transfers are
       // internal moves and excluded from both sides of the ratio.
-      const ledger = await db.studentCredit.findMany({ where: { schoolId }, select: { kind: true, amountCents: true } });
+      const ledger = await db.studentCredit.findMany({ where: { schoolId }, select: { kind: true, amountCents: true, at: true, note: true } });
       const createdCents = ledger.filter((l) => l.amountCents > 0 && (l.kind === "CREDIT" || l.kind === "ADJUST")).reduce((s, l) => s + l.amountCents, 0);
       const appliedCents = ledger.filter((l) => l.amountCents < 0 && (l.kind === "APPLY" || l.kind === "DAILY_WALLET")).reduce((s, l) => s - l.amountCents, 0);
+      // refunded = credit money paid back to guardians (credit-refund writes an
+      // ADJUST debit flagged "REFUND:" in the note)
+      const refundedCents = ledger.filter((l) => l.amountCents < 0 && l.kind === "ADJUST" && (l.note ?? "").startsWith("REFUND:")).reduce((s, l) => s - l.amountCents, 0);
+      // wave 93 — 12-month created/applied series for the credit-statistics strip
+      const monthKey = (d: Date) => d.toISOString().slice(0, 7);
+      const months: string[] = [];
+      {
+        const now = new Date();
+        for (let i = 11; i >= 0; i--) {
+          const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+          months.push(monthKey(d));
+        }
+      }
+      const monthly = months.map((m) => ({
+        month: m,
+        createdCents: ledger.filter((l) => l.amountCents > 0 && (l.kind === "CREDIT" || l.kind === "ADJUST") && monthKey(l.at) === m).reduce((s, l) => s + l.amountCents, 0),
+        appliedCents: ledger.filter((l) => l.amountCents < 0 && (l.kind === "APPLY" || l.kind === "DAILY_WALLET") && monthKey(l.at) === m).reduce((s, l) => s - l.amountCents, 0),
+      }));
       const stats = {
         activeCents: rows.reduce((s, r) => s + Math.max(0, r.balanceCents), 0),
         studentsWithCredits: rows.filter((r) => r.balanceCents > 0).length,
         appliedCents,
         createdCents,
         utilizationPct: createdCents ? Math.round((appliedCents / createdCents) * 100) : 0,
+        refundedCents,
+        monthly,
       };
 
       // roster for the add-credit / transfer picker (every active learner)
@@ -287,6 +307,67 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
         creditsCents, creditsCount: credits.length,
         totalCents: purchaseOrdersCents + payrollCents + creditsCents,
       },
+    });
+  }
+
+  /* ── wave 93 — dedicated AP (accounts-payable) aging report ──
+     The payables statement lists what is owed; this report ages it: every open
+     purchase order bucketed by how far past its expected-delivery date it is
+     (CURRENT = not yet due), grouped per supplier with per-supplier buckets and
+     grand totals. Approved-but-unpaid payroll rides alongside as a staff
+     obligation so the "who do we owe, how late" picture is complete. */
+  if (action === "ap-aging") {
+    const auth = await opsAuth(req, schoolId, "GET", { perms: ["finance.view"] });
+    if (!auth.ok) return auth.res;
+
+    const openOrders = await db.purchaseOrder.findMany({
+      where: { schoolId, status: "PENDING" },
+      include: { supplier: true },
+      orderBy: [{ expectedDate: "asc" }, { poNo: "asc" }],
+    });
+    const payrollRuns = await db.payrollRun.findMany({ where: { schoolId, status: "APPROVED" }, orderBy: { period: "asc" } });
+
+    const today = new Date();
+    const bucket = (due: Date) => {
+      const overdueDays = Math.floor((today.getTime() - due.getTime()) / 864e5);
+      if (overdueDays <= 0) return "current";
+      if (overdueDays <= 30) return "d30";
+      if (overdueDays <= 60) return "d60";
+      if (overdueDays <= 90) return "d90";
+      return "d90plus";
+    };
+    const emptyBuckets = () => ({ current: 0, d30: 0, d60: 0, d90: 0, d90plus: 0 });
+
+    const bySupplier = new Map<string, { supplier: string; phone: string | null; orders: number; totalCents: number; buckets: ReturnType<typeof emptyBuckets> }>();
+    const totals = emptyBuckets();
+    const orderRows = openOrders.map((po) => {
+      const supplierName = po.supplier?.name ?? "Unassigned supplier";
+      const due = po.expectedDate ?? po.createdAt;
+      const b = bucket(due);
+      const g = bySupplier.get(supplierName) ?? { supplier: supplierName, phone: po.supplier?.phone ?? null, orders: 0, totalCents: 0, buckets: emptyBuckets() };
+      g.orders += 1;
+      g.totalCents += po.totalCents;
+      (g.buckets as Record<string, number>)[b] += po.totalCents;
+      bySupplier.set(supplierName, g);
+      (totals as Record<string, number>)[b] += po.totalCents;
+      return {
+        poNo: po.poNo, supplier: supplierName, supplierPhone: po.supplier?.phone ?? null,
+        expectedDate: po.expectedDate?.toISOString() ?? null, createdAt: po.createdAt.toISOString(),
+        daysPastDue: Math.max(0, Math.floor((today.getTime() - due.getTime()) / 864e5)),
+        bucket: b, totalCents: po.totalCents, note: po.note,
+      };
+    });
+
+    const payrollCents = payrollRuns.reduce((s, r) => s + r.totalNetCents, 0);
+    const openTotalCents = orderRows.reduce((s, r) => s + r.totalCents, 0);
+
+    return NextResponse.json({
+      asOf: today.toISOString(),
+      suppliers: [...bySupplier.values()].sort((a, b) => b.totalCents - a.totalCents),
+      orders: orderRows,
+      totals: { ...totals, openTotalCents, orderCount: orderRows.length },
+      payroll: { count: payrollRuns.length, totalCents: payrollCents, rows: payrollRuns.map((r) => ({ id: r.id, period: r.period, totalNetCents: r.totalNetCents, approvedByName: r.approvedByName, createdAt: r.createdAt.toISOString() })) },
+      grandTotalCents: openTotalCents + payrollCents,
     });
   }
 
@@ -629,6 +710,8 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
   for (const e of expensesAll) expByCategory[e.category] = (expByCategory[e.category] ?? 0) + e.amountCents;
   const totalExpenditure = expensesAll.reduce((s, e) => s + e.amountCents, 0);
   const recentExpenses = await db.expense.findMany({ where: { schoolId }, orderBy: { expenseDate: "desc" }, take: 12 });
+  // wave 93 — school-defined expenditure categories (CustomCategory kind=EXPENSE)
+  const expenseCategories = await db.customCategory.findMany({ where: { schoolId, kind: "EXPENSE", active: true }, orderBy: { name: "asc" } });
 
   // ── student picker for ledger ──
   const enrolled = await db.enrollment.findMany({
@@ -657,6 +740,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
       total: totalExpenditure,
       byCategory: Object.entries(expByCategory).map(([k, v]) => ({ category: k, amount: v })).sort((a, b) => b.amount - a.amount),
       recent: recentExpenses.map((e) => ({ id: e.id, category: e.category, description: e.description, amount: e.amountCents, method: e.method, date: e.expenseDate, recordedByName: e.recordedByName })),
+      customCategories: expenseCategories.map((c) => ({ id: c.id, name: c.name })),
     },
     students: enrolled.map((e) => ({ id: e.studentId, name: `${e.student.firstName} ${e.student.lastName}`, classroom: e.classroom.name, guardianPhone: e.student.guardianPhone })),
   });
@@ -667,7 +751,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   const { id: schoolId } = await params;
   const body = await req.json().catch(() => ({}));
   const action: string = body.action;
-  const auth = await opsAuth(req, schoolId, "POST", { perms: action === "save-expense" || action === "delete-expense" || action === "alerts-settings" ? ["finance.manage"] : action === "alert-resolve" ? ["finance.manage", "finance.view"] : action === "cashier-report" ? ["cashier.reports"] : action === "terminal-bills" ? ["fees.view", "cashier.reports", "daily.view"] : action.startsWith("credit-") ? ["fees.manage", "fees.collect"] : ["fees.view"] });
+  const auth = await opsAuth(req, schoolId, "POST", { perms: action === "save-expense" || action === "delete-expense" || action === "expense-cat-save" || action === "expense-cat-delete" || action === "alerts-settings" ? ["finance.manage"] : action === "alert-resolve" ? ["finance.manage", "finance.view"] : action === "cashier-report" ? ["cashier.reports"] : action === "terminal-bills" ? ["fees.view", "cashier.reports", "daily.view"] : action.startsWith("credit-") ? ["fees.manage", "fees.collect"] : ["fees.view"] });
   if (!auth.ok) return auth.res;
   const user = auth.user;
 
@@ -1115,6 +1199,30 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
   if (action === "delete-expense") {
     await db.expense.delete({ where: { id: body.id } }).catch(() => null);
+    return NextResponse.json({ ok: true });
+  }
+
+  // ── wave 93 — school-defined expenditure categories ──
+  if (action === "expense-cat-save") {
+    const { id, name } = body;
+    const trimmed = (name ?? "").toString().trim();
+    if (!trimmed) return NextResponse.json({ error: "Category name is required" }, { status: 400 });
+    if (trimmed.length > 40) return NextResponse.json({ error: "Keep the category name under 40 characters" }, { status: 400 });
+    if (id) {
+      const existing = await db.customCategory.findUnique({ where: { id } });
+      if (!existing || existing.schoolId !== schoolId || existing.kind !== "EXPENSE") return NextResponse.json({ error: "Category not found" }, { status: 404 });
+      const cat = await db.customCategory.update({ where: { id }, data: { name: trimmed, active: typeof body.active === "boolean" ? body.active : existing.active } });
+      return NextResponse.json({ category: cat });
+    }
+    const cat = await db.customCategory.create({ data: { schoolId, kind: "EXPENSE", name: trimmed } }).catch(() => null);
+    if (!cat) return NextResponse.json({ error: `"${trimmed}" is already a category` }, { status: 409 });
+    return NextResponse.json({ category: cat });
+  }
+
+  if (action === "expense-cat-delete") {
+    const existing = await db.customCategory.findUnique({ where: { id: body.id } });
+    if (!existing || existing.schoolId !== schoolId || existing.kind !== "EXPENSE") return NextResponse.json({ error: "Category not found" }, { status: 404 });
+    await db.customCategory.delete({ where: { id: existing.id } });
     return NextResponse.json({ ok: true });
   }
 

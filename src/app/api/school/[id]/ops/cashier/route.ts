@@ -398,6 +398,7 @@ async function studentInfo(req: NextRequest, schoolId: string, url: URL) {
         optional, // optInDaily → rendered as a toggle
         optOut, // APPROVED → card disabled (admin approved the lunch skip)
         optedIn: optional ? optIn : null, // APPROVED → opted in for the day
+        autoOptIn: se.autoOptIn, // wave 93 — standing-order subscription (persistent opt-in at the counter)
         arrearsCents: owedByService.get(svc.id) ?? 0,
         prepaidCents: balByService.get(svc.id) ?? 0,
         weekly: svc.chargeMode === "WEEKLY",
