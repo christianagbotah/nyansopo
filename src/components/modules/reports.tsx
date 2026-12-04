@@ -13,13 +13,17 @@ import { toast } from "@/hooks/use-toast";
 import { fmtDate } from "@/lib/format";
 import { GraduationCap, Sparkles, Printer, Wand2, Send, RefreshCcw, Layers, FileText, Pencil, Save, Plus, Trash2, Eye, BookMarked, Baby, ClipboardCheck, Lock, LockOpen, History, ShieldCheck, ArrowUpRight, HandCoins, Scale, Timer } from "lucide-react";
 import { ClassicSheet, ModernSheet, CompactSheet, CrecheSheet, WaecStatement, type SheetData, type CrecheSheetData } from "@/components/report-sheets";
+import { LegacyTerminalReportSheet } from "@/components/legacy-prints";
 import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 
-type SheetStyle = "classic" | "modern" | "compact" | "waec";
+type SheetStyle = "legacy" | "classic" | "modern" | "compact" | "waec";
 const STYLE_BUTTONS: { id: SheetStyle; label: string }[] = [
+  /* wave 79 — the old CI3 terminal_report_print.php is the default exam
+     end-of-term sheet, strictly as the legacy system printed it */
+  { id: "legacy", label: "Legacy CI3" },
   { id: "classic", label: "Classic GES" },
   { id: "compact", label: "Primary / KG" },
   { id: "modern", label: "Modern" },
@@ -57,7 +61,7 @@ export function Reports() {
   const [classId, setClassId] = useState<string | null>(null);
   const [selected, setSelected] = useState<RepData["reportCards"][0] | null>(null);
   const [detail, setDetail] = useState<any | null>(null);
-  const [sheetStyle, setSheetStyle] = useState<SheetStyle>("classic");
+  const [sheetStyle, setSheetStyle] = useState<SheetStyle>("legacy");
   const [school, setSchool] = useState<SheetData["school"] | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [bulk, setBulk] = useState<{ loading: boolean; cards: SheetData[] } | null>(null);
@@ -415,7 +419,7 @@ export function Reports() {
           ) : !sheetData ? <LoadingBlock label="Preparing report sheet…" /> : (
             <>
               <div className="print-area">
-                {sheetStyle === "classic" ? <ClassicSheet d={sheetData} /> : sheetStyle === "compact" ? <CompactSheet d={sheetData} /> : sheetStyle === "waec" ? <WaecStatement d={sheetData} /> : <ModernSheet d={sheetData} />}
+                {sheetStyle === "legacy" ? <LegacyTerminalReportSheet d={sheetData} /> : sheetStyle === "classic" ? <ClassicSheet d={sheetData} /> : sheetStyle === "compact" ? <CompactSheet d={sheetData} /> : sheetStyle === "waec" ? <WaecStatement d={sheetData} /> : <ModernSheet d={sheetData} />}
               </div>
 
               {/* remark / conduct editor (no-print) */}
@@ -468,7 +472,7 @@ export function Reports() {
             {bulk.loading ? <LoadingBlock label="Fetching every learner's sheet…" /> : (
               <div className="print-area space-y-4">
                 <div className="no-print flex justify-end"><Button size="sm" onClick={() => window.print()} className="gap-1.5"><Printer className="size-4" /> Print all {bulk.cards.length}</Button></div>
-                {bulk.cards.map((c, i) => sheetStyle === "classic" ? <ClassicSheet key={i} d={c} /> : sheetStyle === "compact" ? <CompactSheet key={i} d={c} /> : sheetStyle === "waec" ? <WaecStatement key={i} d={c} /> : <ModernSheet key={i} d={c} />)}
+                {bulk.cards.map((c, i) => sheetStyle === "legacy" ? <LegacyTerminalReportSheet key={i} d={c} /> : sheetStyle === "classic" ? <ClassicSheet key={i} d={c} /> : sheetStyle === "compact" ? <CompactSheet key={i} d={c} /> : sheetStyle === "waec" ? <WaecStatement key={i} d={c} /> : <ModernSheet key={i} d={c} />)}
               </div>
             )}
           </DialogContent>

@@ -14,12 +14,12 @@ import {
   BedDouble, Calculator, Package, PieChart, Settings as SettingsIcon, ShieldCheck, BrainCircuit,
   Landmark, Building2, Route, Smartphone, MessageSquareText, FileSpreadsheet, BadgeCheck, Layers,
   Armchair, BookMarked, Network, UsersRound, HeartPulse, ScrollText, Wrench, Timer, Stethoscope,
-  Flag, Trees, Sparkles, Scale, FileSearch, ShoppingBasket, GalleryHorizontal, Rows3, Banknote as Bank, Palette, Store,
+  Flag, Trees, Sparkles, Scale, FileSearch, ShoppingBasket, GalleryHorizontal, Rows3, Banknote as Bank, Palette, Store, School, BadgePercent,
   DatabaseBackup, PiggyBank, Award, Gavel, Ruler, Activity, Home as HomeIcon, Hospital, Thermometer,
   Trophy, Medal, BookUser, Footprints, Truck, AlarmClock, Target,
   DoorOpen, CalendarClock, PhoneCall, Mailbox, CalendarRange, BellRing, FileBadge, Stamp, Gauge, GitMerge, History,
   Table2, Database, Globe, Newspaper, Image, Inbox, FileText, IdCard, Megaphone, BookPlus, UserCheck, Grid3x3,
-  HandHeart,
+  HandHeart, Radar,
 } from "lucide-react";
 
 export type PageEntry = {
@@ -166,6 +166,7 @@ export const PAGE_INDEX: PageEntry[] = [
   { id: "pg-results", label: "Results Broadsheet", section: S.academic, module: "results", target: { tab: "grid" }, perm: ["reports.view"], icon: Award, keywords: ["term results", "report cards", "bece grades", "positions", "aggregate", "publish"] },
   { id: "pg-results-tabulation", label: "Exam Tabulation Sheet", section: S.academic, module: "results", target: { tab: "tabulation" }, perm: ["reports.view"], icon: Table2, keywords: ["tabulation", "master sheet", "exams officer", "raw scores", "class exam total", "ca 30 exam 70", "cummulative pack", "print tabulation"] },
   { id: "pg-results-analytics", label: "Term Analytics", section: S.academic, module: "results", target: { tab: "analytics" }, perm: ["reports.view"], icon: BarChart3, keywords: ["waec distribution", "pass rate", "weak subjects", "distinctions", "a1 f9", "term analytics"] },
+  { id: "pg-radar", label: "Early-Warning Radar", section: S.academic, module: "radar", perm: ["ai.use"], icon: Radar, keywords: ["at risk", "arrears", "attendance", "early warning", "intervention", "guardian sms", "risk score", "flagged learners"] },
   { id: "pg-discipline", label: "Conduct Register", section: S.academic, module: "discipline", target: { tab: "register" }, perm: ["discipline.view"], icon: Gavel, keywords: ["discipline", "incident", "offence", "suspension", "warning", "conduct register"] },
   { id: "pg-commendations", label: "Commendations", section: S.academic, module: "discipline", target: { tab: "commendations" }, perm: ["discipline.view"], icon: Award, keywords: ["awards", "good deed", "merit", "praise", "positive conduct"] },
   { id: "pg-discipline-profiles", label: "Learner Conduct Profiles", section: S.academic, module: "discipline", target: { tab: "profiles" }, perm: ["discipline.view"], icon: ScrollText, keywords: ["conduct history", "behaviour record", "repeat offender", "case timeline"] },
@@ -259,7 +260,34 @@ export const PAGE_INDEX: PageEntry[] = [
 
   // ── Self-service portals ──
   { id: "pg-portal", label: "Parent Portal", section: "Self-Service", module: "portal", roles: ["PARENT"], icon: Users, keywords: ["my children", "fees", "guardian"] },
+  /* wave 86 — every parent portal section as its own deep-link page: the
+     Start search + A–Z browse find each item directly, mirroring the
+     sidebar groups (Family / Academics / Finance / School life). */
+  { id: "pg-portal-children", label: "My children", section: "Self-Service", module: "portal", target: { tab: "children" }, roles: ["PARENT"], icon: Users, keywords: ["wards", "kids", "family", "guardian"] },
+  { id: "pg-portal-teachers", label: "Teachers", section: "Self-Service", module: "portal", target: { tab: "teachers" }, roles: ["PARENT"], icon: School, keywords: ["class teacher", "subject teachers", "contact"] },
+  { id: "pg-portal-homework", label: "Homework", section: "Self-Service", module: "portal", target: { tab: "homework" }, roles: ["PARENT"], icon: BookPlus, keywords: ["assignments", "due", "marks"] },
+  { id: "pg-portal-exams", label: "Exams", section: "Self-Service", module: "portal", target: { tab: "exams" }, roles: ["PARENT"], icon: CalendarDays, keywords: ["exam timetable", "venues", "dates"] },
+  { id: "pg-portal-assessment", label: "Assessment reports", section: "Self-Service", module: "portal", target: { tab: "assessment" }, roles: ["PARENT"], icon: BarChart3, keywords: ["CA", "exam marks", "30%", "70%", "report card", "terminal report", "cumulative"] },
+  { id: "pg-portal-attendance", label: "Attendance", section: "Self-Service", module: "portal", target: { tab: "attendance" }, roles: ["PARENT"], icon: CalendarCheck, keywords: ["absent", "present", "late", "register"] },
+  { id: "pg-portal-fees", label: "Fees & payments", section: "Self-Service", module: "portal", target: { tab: "fees" }, roles: ["PARENT"], icon: Wallet, keywords: ["bills", "invoices", "balances", "receipts", "momo", "pay online"] },
+  { id: "pg-portal-discounts", label: "Scholarships & discounts", section: "Self-Service", module: "portal", target: { tab: "discounts" }, roles: ["PARENT"], icon: BadgePercent, keywords: ["bursary", "waiver", "scholarship", "fee waiver"] },
+  { id: "pg-portal-library", label: "Library", section: "Self-Service", module: "portal", target: { tab: "library" }, roles: ["PARENT"], icon: BookOpen, keywords: ["books", "loans", "borrowing history", "fines", "request a book"] },
+  { id: "pg-portal-meals", label: "Meals & dining", section: "Self-Service", module: "portal", target: { tab: "meals" }, roles: ["PARENT"], icon: UtensilsCrossed, keywords: ["lunch", "dining", "opt out", "feeding", "tuck shop"] },
+  { id: "pg-portal-transport", label: "Transport", section: "Self-Service", module: "portal", target: { tab: "transport" }, roles: ["PARENT"], icon: Bus, keywords: ["bus", "route", "driver", "pickup", "boarding"] },
+  { id: "pg-portal-shop", label: "School shop", section: "Self-Service", module: "portal", target: { tab: "shop" }, roles: ["PARENT"], icon: Store, keywords: ["uniform", "stationery", "orders", "buy", "basket"] },
+  { id: "pg-portal-messages", label: "Messages", section: "Self-Service", module: "portal", target: { tab: "messages" }, roles: ["PARENT"], icon: MessageSquareText, keywords: ["SMS", "school office", "inbox", "chat"] },
   { id: "pg-campus", label: "Learner Portal", section: "Self-Service", module: "campus", roles: ["STUDENT"], icon: Armchair, keywords: ["my results", "homework"] },
+  /* wave 87 — every learner portal section as its own deep-link page,
+     mirroring the new grouped learner sidebar (Academics / School life):
+     the Start search + A–Z browse find each item directly. */
+  { id: "pg-campus-overview", label: "My overview", section: "Self-Service", module: "campus", target: { tab: "overview" }, roles: ["STUDENT"], icon: HomeIcon, keywords: ["dashboard", "today", "notices", "timetable today"] },
+  { id: "pg-campus-homework", label: "My homework", section: "Self-Service", module: "campus", target: { tab: "homework" }, roles: ["STUDENT"], icon: BookPlus, keywords: ["assignments", "due", "submit"] },
+  { id: "pg-campus-timetable", label: "My timetable", section: "Self-Service", module: "campus", target: { tab: "timetable" }, roles: ["STUDENT"], icon: CalendarDays, keywords: ["class routine", "periods", "subjects"] },
+  { id: "pg-campus-results", label: "My results", section: "Self-Service", module: "campus", target: { tab: "results" }, roles: ["STUDENT"], icon: GraduationCap, keywords: ["report card", "terminal report", "marks", "positions"] },
+  { id: "pg-campus-attendance", label: "My attendance", section: "Self-Service", module: "campus", target: { tab: "attendance" }, roles: ["STUDENT"], icon: CalendarCheck, keywords: ["present", "absent", "late", "register"] },
+  { id: "pg-campus-exams", label: "Online exams", section: "Self-Service", module: "campus", target: { tab: "exams" }, roles: ["STUDENT"], icon: Laptop, keywords: ["sit exam", "paper", "cbt", "mock"] },
+  { id: "pg-campus-library", label: "Library", section: "Self-Service", module: "campus", target: { tab: "library" }, roles: ["STUDENT"], icon: BookOpen, keywords: ["borrow", "catalogue", "due", "overdue"] },
+  { id: "pg-campus-messages", label: "Messages", section: "Self-Service", module: "campus", target: { tab: "messages" }, roles: ["STUDENT"], icon: MessageSquareText, keywords: ["inbox", "school office", "chat"] },
 ];
 
 /** Section order for the A–Z browse + search-result grouping. */

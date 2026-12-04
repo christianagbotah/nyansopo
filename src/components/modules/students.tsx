@@ -19,11 +19,13 @@ import { fmtCedi, fmtDate, FLAG_LABELS, PAYMENT_LABELS, fmtDateTime } from "@/li
 import { toast } from "@/hooks/use-toast";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { initials, avatarColor } from "@/lib/format";
+import { LegacyIdCardsSheet } from "@/components/legacy-prints";
 import { Search, UserPlus, Download, Flag, LogOut, Phone, Mail, MapPin, IdCard, GraduationCap, Banknote, ClipboardList, ArrowLeftRight, ShieldAlert, ArrowUpRight, Utensils, UserX, Undo2, ChevronRight, CheckSquare, Printer } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 type StudentRow = {
   id: string; nyansapoIndex: string; name: string; otherNames: string | null; gender: string; dob: string | null;
+  photoUrl?: string | null; // wave 81 — legacy CI3 ID card portrait
   classroom: string; classroomId: string; rollNo: number | null; guardianName: string; guardianPhone: string;
   relationship: string; admissionDate: string; status: string;
   dietNote: string | null; promotedFrom: string | null; promotedAt: string | null;
@@ -775,9 +777,10 @@ function PromotionWizard({ open, onOpenChange, rows, classrooms, onDone }: { ope
   );
 }
 
-/* ── bulk ID cards (iEduPro admin/print_bulk_id parity): sheets of learner
-   ID cards — school header strip, avatar, class, guardian contact and a
-   barcode of the Nyansapo Index (the scanner's payload). 10 cards / sheet. ── */
+/* ── bulk ID cards (iEduPro admin/print_bulk_id): wave 81 defaults to the
+   STRICT legacy CI3 print (print_bulk_id.php — notched holders, 4-colour
+   groove portrait, black + magenta curved bands, barcode); the modern
+   kente card stays one tap away. ── */
 function IdCardsTab({ schoolId, classrooms, fallbackRows, initialClassId }: {
   schoolId: string;
   classrooms: { id: string; name: string }[];
@@ -787,6 +790,8 @@ function IdCardsTab({ schoolId, classrooms, fallbackRows, initialClassId }: {
   const { schools } = useStore();
   const [rows, setRows] = useState<StudentRow[] | null>(fallbackRows);
   const [pickedClassId, setPickedClassId] = useState("");
+  const [cardStyle, setCardStyle] = useState<"legacy" | "modern">("legacy");
+  const [logoUrl, setLogoUrl] = useState<string | null>(null);
 
   // fresh on-roll roster for the cards (reuses the existing students API);
   // remounted per school via key= so a single mount-time fetch is enough
@@ -794,6 +799,14 @@ function IdCardsTab({ schoolId, classrooms, fallbackRows, initialClassId }: {
     apiGet<any>(`/api/school/${schoolId}/students?status=ACTIVE`)
       .then((d) => setRows(d.students))
       .catch((e) => toast({ title: "Could not load the roster", description: e.message, variant: "destructive" }));
+  }, [schoolId]);
+
+  // school logo for the CI3 card header (branding.logoUrl — same source as
+  // the terminal-bills letterhead; harmless if unset)
+  useEffect(() => {
+    apiGet<any>(`/api/school/${schoolId}/settings`)
+      .then((d) => setLogoUrl(d?.branding?.logoUrl ?? null))
+      .catch(() => setLogoUrl(null));
   }, [schoolId]);
 
   const classId = pickedClassId || initialClassId || classrooms[0]?.id || "";
@@ -825,27 +838,31 @@ function IdCardsTab({ schoolId, classrooms, fallbackRows, initialClassId }: {
     <div>
       <ModuleHeader
         title="Bulk ID Cards"
-        description="Print class sheets of learner ID cards — kente-accented school strip, avatar, class and guardian contact, with a barcode of the Nyansapo Index the gate scanner reads. 10 cards per sheet."
+        description="Print class sheets of learner ID cards — the old system's exact card (notched holder, colour-ringed portrait, black + magenta curved bands, barcode of the Nyansapo Index the gate scanner reads) or the modern kente card. Legacy prints 6 cards per row."
         actions={
           <div className="no-print flex items-center gap-2">
             <Button size="sm" variant="outline" className="gap-1.5" onClick={downloadCsv} disabled={!classRoster.length}>
               <Download className="size-4" /> Download CSV
             </Button>
             <Button size="sm" className="gap-1.5" onClick={() => window.print()} disabled={!classRoster.length}>
-              <Printer className="size-4" /> Print sheet{sheets.length > 1 ? `s (${sheets.length})` : ""}
+              <Printer className="size-4" /> Print {cardStyle === "legacy" ? `${classRoster.length} card${classRoster.length === 1 ? "" : "s"}` : `sheet${sheets.length > 1 ? `s (${sheets.length})` : ""}`}
             </Button>
           </div>
         }
       />
 
       <div className="no-print flex flex-wrap items-center gap-2 mb-4">
+        <div className="flex items-center rounded-md border p-0.5 text-[11px]">
+          <Button size="sm" variant={cardStyle === "legacy" ? "secondary" : "ghost"} className="h-6 px-2" onClick={() => setCardStyle("legacy")} title="print_bulk_id.php — the old system's exact ID card">Legacy CI3</Button>
+          <Button size="sm" variant={cardStyle === "modern" ? "secondary" : "ghost"} className="h-6 px-2" onClick={() => setCardStyle("modern")}>Modern</Button>
+        </div>
         <Select value={classId} onValueChange={setPickedClassId}>
           <SelectTrigger className="w-56"><SelectValue placeholder="Select a class" /></SelectTrigger>
           <SelectContent>
             {classrooms.map((c) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
           </SelectContent>
         </Select>
-        <Badge variant="secondary">{classRoster.length} cards · {sheets.length} sheet{sheets.length === 1 ? "" : "s"}</Badge>
+        <Badge variant="secondary">{classRoster.length} cards · {cardStyle === "legacy" ? `${Math.ceil(classRoster.length / 6)} row${Math.ceil(classRoster.length / 6) === 1 ? "" : "s"} of 6` : `${sheets.length} sheet${sheets.length === 1 ? "" : "s"}`}</Badge>
         <span className="text-xs text-muted-foreground">Print opens your browser dialog — only the card sheets are printed.</span>
       </div>
 
@@ -857,6 +874,22 @@ function IdCardsTab({ schoolId, classrooms, fallbackRows, initialClassId }: {
             <EmptyState icon={<IdCard className="size-5" />} title="No active learners" hint="Pick another class — cards are generated for learners on roll." />
           </CardContent>
         </Card>
+      ) : cardStyle === "legacy" ? (
+        /* wave 81 — STRICT legacy CI3 print (print_bulk_id.php): 6 × 200px
+           cells per row, notched 225px holders, curved bands, barcode */
+        <div className="print-area">
+          <style>{"@media print { @page { size: A4 landscape; margin: 8mm } }"}</style>
+          <LegacyIdCardsSheet
+            data={classRoster.map((s) => ({
+              code: s.nyansapoIndex, name: s.name, parentName: s.guardianName,
+              className: s.classroom, parentPhone: s.guardianPhone,
+              photoUrl: (s as StudentRow & { photoUrl?: string | null }).photoUrl ?? null,
+              gender: s.gender,
+            }))}
+            logoUrl={logoUrl}
+            schoolName={schoolName}
+          />
+        </div>
       ) : (
         <div className="print-area space-y-6">
           {sheets.map((sheet, si) => (

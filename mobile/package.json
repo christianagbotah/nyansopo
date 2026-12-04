@@ -1,0 +1,22 @@
+{
+  "name": "nyansapo-mobile",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Nyansapo — School Management native mobile shell (Capacitor wrapping the hosted web app)",
+  "scripts": {
+    "cap:sync": "cap sync",
+    "cap:android": "cap sync android && cap open android",
+    "cap:ios": "cap sync ios && cap open ios",
+    "icons": "node generate-icons.mjs"
+  },
+  "dependencies": {
+    "@capacitor/android": "^6",
+    "@capacitor/core": "^6",
+    "@capacitor/ios": "^6"
+  },
+  "devDependencies": {
+    "@capacitor/assets": "^4.0.0",
+    "@capacitor/cli": "^6",
+    "sharp": "^0.35.6"
+  }
+}

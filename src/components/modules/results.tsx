@@ -26,6 +26,7 @@ import {
   MarksheetSheet, MarksheetStylePicker,
   type MarksheetPayload, type MarksheetStyle, type CrecheGridData, type MarksheetBilling,
 } from "@/components/marksheet-sheets";
+import { LegacyTabulationSheet } from "@/components/legacy-prints";
 import {
   Award, Calculator, Eye, GraduationCap, Printer, Users, BookOpen, TrendingUp, ClipboardCheck,
   Percent, Layers, RefreshCcw, ScrollText, Send, Undo2, Megaphone, BarChart3, Mail, Phone, PhoneOff,
@@ -186,10 +187,10 @@ type TabSubjectStat = {
   passRate: number | null; distinctions: number;
 };
 type TabulationPayload = {
-  school: { id: string; name: string; code: string; logoColor: string };
+  school: { id: string; name: string; code: string; logoColor: string; logoUrl?: string | null };
   term: { id: string; name: string; yearName: string };
   classroom: { id: string; name: string };
-  subjects: { id: string; name: string; code: string }[];
+  subjects: { id: string; name: string; code: string; isCore?: boolean }[];
   rows: TabRow[];
   subjectStats: TabSubjectStat[];
   summary: {
@@ -316,6 +317,10 @@ export function Results() {
   const [printRoll, setPrintRoll] = useState(false);
   /* wave 33 — exam tabulation sheet + bulk cumulative pack */
   const [tabDensity, setTabDensity] = useState<"summary" | "raw">("summary");
+  /* wave 80 — strict legacy CI3 tabulation views (tabulation_sheet_print_view
+     .php + tabulation_sheet_raw_score_print_view.php), default like wave 79 */
+  const [tabView, setTabView] = useState<"legacy" | "modern">("legacy");
+  const [tabVariant, setTabVariant] = useState<"weighted" | "raw">("weighted");
   const [tabData, setTabData] = useState<TabulationPayload | null>(null);
   const [tabLoading, setTabLoading] = useState(false);
   const [packOpen, setPackOpen] = useState(false);
@@ -1217,10 +1222,22 @@ export function Results() {
                 <Badge variant="outline" className="gap-1"><TrendingUp className="size-3" /> Class grand average {tabData.summary.grandAvg !== null ? `${fmt1(tabData.summary.grandAvg)}%` : "—"}</Badge>
                 <Badge variant="outline" className="gap-1"><Percent className="size-3" /> Pass rate {tabData.summary.passRate !== null ? `${tabData.summary.passRate}%` : "—"}</Badge>
                 <div className="ml-auto flex flex-wrap gap-2">
+                  {/* wave 80 — strict CI3 template vs the modern sheet */}
                   <div className="flex items-center rounded-md border p-0.5 text-[11px]">
-                    <Button size="sm" variant={tabDensity === "summary" ? "secondary" : "ghost"} className="h-6 px-2" onClick={() => setTabDensity("summary")}>Summary</Button>
-                    <Button size="sm" variant={tabDensity === "raw" ? "secondary" : "ghost"} className="h-6 px-2" onClick={() => setTabDensity("raw")}>Raw CA/Exam</Button>
+                    <Button size="sm" variant={tabView === "legacy" ? "secondary" : "ghost"} className="h-6 px-2" onClick={() => setTabView("legacy")} title="The old system's exact tabulation print — tabulation_sheet_print_view.php">Legacy CI3</Button>
+                    <Button size="sm" variant={tabView === "modern" ? "secondary" : "ghost"} className="h-6 px-2" onClick={() => setTabView("modern")}>Modern</Button>
                   </div>
+                  {tabView === "legacy" ? (
+                    <div className="flex items-center rounded-md border p-0.5 text-[11px]">
+                      <Button size="sm" variant={tabVariant === "weighted" ? "secondary" : "ghost"} className="h-6 px-2" onClick={() => setTabVariant("weighted")} title="tabulation_sheet_print_view.php — subject totals, Total, Position in Class">Weighted</Button>
+                      <Button size="sm" variant={tabVariant === "raw" ? "secondary" : "ghost"} className="h-6 px-2" onClick={() => setTabVariant("raw")} title="tabulation_sheet_raw_score_print_view.php — Raw Score, 4-core + best-2 Aggregate, Position">Raw score</Button>
+                    </div>
+                  ) : (
+                    <div className="flex items-center rounded-md border p-0.5 text-[11px]">
+                      <Button size="sm" variant={tabDensity === "summary" ? "secondary" : "ghost"} className="h-6 px-2" onClick={() => setTabDensity("summary")}>Summary</Button>
+                      <Button size="sm" variant={tabDensity === "raw" ? "secondary" : "ghost"} className="h-6 px-2" onClick={() => setTabDensity("raw")}>Raw CA/Exam</Button>
+                    </div>
+                  )}
                   <Button size="sm" variant="outline" className="gap-1.5" onClick={exportTabulation}>
                     <Download className="size-4" /> Export CSV
                   </Button>
@@ -1242,8 +1259,14 @@ export function Results() {
                 </div>
               )}
               <div className="print-area">
-                {tabDensity === "raw" && <style>{"@media print { @page { size: A4 landscape; margin: 8mm } }"}</style>}
-                <TabulationSheet payload={tabData} density={tabDensity} />
+                {(tabDensity === "raw" || tabView === "legacy") && <style>{"@media print { @page { size: A4 landscape; margin: 8mm } }"}</style>}
+                {tabView === "legacy" ? (
+                  <div className="overflow-x-auto">
+                    <LegacyTabulationSheet data={tabData} variant={tabVariant} />
+                  </div>
+                ) : (
+                  <TabulationSheet payload={tabData} density={tabDensity} />
+                )}
               </div>
             </div>
           )}

@@ -112,6 +112,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
           return {
             id: e.student.id, nyansapoIndex: e.student.nyansapoIndex, name: `${e.student.firstName} ${e.student.lastName}`,
             otherNames: e.student.otherNames, gender: e.student.gender, dob: e.student.dateOfBirth,
+            photoUrl: e.student.photoUrl ?? null, // wave 81 — legacy CI3 ID card portrait
             classroom: e.classroom.name, classroomId: e.classroomId, rollNo: e.rollNo,
             guardianName: e.student.guardianName, guardianPhone: e.student.guardianPhone, relationship: e.student.relationship,
             admissionDate: e.admissionDate, status: e.status,
@@ -278,7 +279,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
         staff: staff.map((s) => ({ id: s.id, fullName: s.fullName, role: s.role, title: s.title })),
         remarkTemplates: remarkTemplates.map((t) => ({ id: t.id, category: t.category, minPercent: t.minPercent, maxPercent: t.maxPercent, text: t.text, active: t.active })),
         conductItems: conductItems.map((c) => ({ id: c.id, name: c.name, kind: c.kind, active: c.active })),
-        branding: { logoUrl: pref("branding.logoUrl"), signatureUrl: pref("branding.signatureUrl"), ssnitLogoUrl: pref("branding.ssnitLogoUrl"), receiptStyle: pref("receipts.style") ?? "A5" },
+        branding: { logoUrl: pref("branding.logoUrl"), signatureUrl: pref("branding.signatureUrl"), ssnitLogoUrl: pref("branding.ssnitLogoUrl"), receiptStyle: pref("receipts.style") ?? "LEGACY" },
         templates: {
           marksheetStyle: pref("marksheets.style") ?? "classic",
           crecheStyle: pref("marksheets.crecheStyle") ?? "creche",
@@ -458,7 +459,32 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
             if (!missing.length) { skipped++; continue; }
             for (const r of missing) await db.invoiceItem.create({ data: { invoiceId: have.id, name: r.title.toUpperCase(), amountCents: Math.round(Number(r.amountCents)) } });
             const added = missing.reduce((s, r) => s + Math.round(Number(r.amountCents)), 0);
-            await db.invoice.update({ where: { id: have.id }, data: { totalCents: have.totalCents + added, status: have.paidCents >= have.totalCents + added - have.discountCents ? have.status : have.status === "PAID" ? "PARTIAL" : have.status } });
+            // wave-82 audit fix: re-apply the learner's ACTIVE auto-apply discounts
+            // against the new gross so appended items get the same treatment as a
+            // fresh bill (CI3 updates the existing bill — subsidies ride with it).
+            // Manual discounts (no active apps) are left untouched.
+            const newTotal = have.totalCents + added;
+            const apps = appByStudent[e.studentId] ?? [];
+            if (apps.length) {
+              let pct = 0, fixed = 0;
+              const names: string[] = [];
+              for (const a of apps) {
+                const src = a.discountId
+                  ? { kind: "discount" as const, id: a.discountId, name: a.discount!.name, type: a.discount!.type, value: a.discount!.value, scope: a.discount!.scope }
+                  : { kind: "profile" as const, id: a.profileId!, name: a.profile!.name, type: a.profile!.method, value: a.profile!.value, category: a.profile!.category };
+                const eff = await effectiveValue(src, e.studentId, e.classroom.name);
+                const v = a.valueOverride ?? eff.value;
+                if (src.type === "PERCENT") pct += v;
+                else fixed += v;
+                names.push(src.name);
+              }
+              const amount = Math.min(newTotal, Math.round((newTotal * Math.min(100, pct)) / 100) + Math.min(newTotal, fixed));
+              const balance = newTotal - amount;
+              const status = have.paidCents >= balance ? "PAID" : have.paidCents > 0 ? "PARTIAL" : "UNPAID";
+              await db.invoice.update({ where: { id: have.id }, data: { totalCents: newTotal, discountCents: amount, discountReason: names.join(" + "), status } });
+            } else {
+              await db.invoice.update({ where: { id: have.id }, data: { totalCents: newTotal, status: have.paidCents >= newTotal - have.discountCents ? have.status : have.status === "PAID" ? "PARTIAL" : have.status } });
+            }
             updated++;
             totalBilled += added;
             continue;
@@ -843,6 +869,24 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         const a = await db.assessment.create({ data: { classroomId, schoolId, termId: term!.id, subjectId, title, type: type ?? "EXERCISE", maxScore: Number(maxScore) || 100, date: date ? new Date(date) : new Date() } });
         return NextResponse.json({ assessment: a });
       }
+      if (action === "update-assessment") {
+        // metadata-only edit (title / type / max score / date) — marks are untouched
+        const { assessmentId, title, type, maxScore, date } = body;
+        const a = await db.assessment.findFirst({ where: { id: assessmentId, schoolId } });
+        if (!a) return NextResponse.json({ error: "Assessment not found" }, { status: 404 });
+        const gate = await assertResultsEditable(schoolId, a.classroomId, a.termId);
+        if (gate.blocked) return NextResponse.json({ error: gate.error }, { status: 423 });
+        const updated = await db.assessment.update({
+          where: { id: a.id },
+          data: {
+            ...(title?.trim() ? { title: String(title).trim() } : {}),
+            ...(type ? { type } : {}),
+            ...(maxScore !== undefined && maxScore !== null && maxScore !== "" && Number(maxScore) > 0 ? { maxScore: Number(maxScore) } : {}),
+            ...(date ? { date: new Date(date) } : {}),
+          },
+        });
+        return NextResponse.json({ assessment: updated });
+      }
       if (action === "save-marks") {
         const { assessmentId, marks, offline } = body;
         const a = await db.assessment.findUnique({ where: { id: assessmentId } });
@@ -1080,7 +1124,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         const ssnitKind = saneImage(ssnitLogoUrl);
         if (ssnitKind) entries.push(["branding.ssnitLogoUrl", ssnitKind === "null" ? JSON.stringify(null) : JSON.stringify(await storeMedia({ db, schoolId, kind: "LOGO", dataUrl: ssnitLogoUrl as string }))]);
         if (receiptStyle != null) {
-          if (!["A5", "FORMAL", "MODERN", "THERMAL"].includes(receiptStyle)) return NextResponse.json({ error: "Unknown receipt style" }, { status: 400 });
+          if (!["LEGACY", "A5", "FORMAL", "MODERN", "THERMAL"].includes(receiptStyle)) return NextResponse.json({ error: "Unknown receipt style" }, { status: 400 });
           entries.push(["receipts.style", JSON.stringify(receiptStyle)]);
         }
         if (marksheetStyle != null) {

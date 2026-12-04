@@ -52,6 +52,8 @@ export function Payroll() {
   const [newPeriod, setNewPeriod] = useState("");
   const [busy, setBusy] = useState(false);
   const [tab, setTab] = useState("runs");
+  const [payDialogFor, setPayDialogFor] = useState<Run | null>(null);
+  const [printAllOpen, setPrintAllOpen] = useState(false);
 
   /* iEduPro nested nav: deep-link to a payroll tab (runs / staff / ssnit / statutory / ghana) */
   const [appliedTarget, setAppliedTarget] = useState<any>(null);
@@ -133,8 +135,9 @@ export function Payroll() {
                     <Button size="sm" variant="outline" className="h-8 gap-1 text-destructive" disabled={busy} onClick={() => act("delete-run", { runId: run.id })}><Trash2 className="size-3.5" /> Discard</Button>
                     <Button size="sm" className="h-8 gap-1" disabled={busy} onClick={() => act("approve-run", { runId: run.id })}><CheckCheck className="size-3.5" /> Approve</Button>
                   </>}
-                  {run.status === "APPROVED" && <Button size="sm" className="h-8 gap-1" disabled={busy} onClick={() => act("pay-run", { runId: run.id })}><Banknote className="size-3.5" /> Pay via MoMo</Button>}
+                  {run.status === "APPROVED" && <Button size="sm" className="h-8 gap-1" disabled={busy} onClick={() => setPayDialogFor(run)}><Banknote className="size-3.5" /> Mark run as paid</Button>}
                   {run.status === "PAID" && <Badge className="gap-1 bg-emerald-600"><CheckCheck className="size-3.5" /> Paid {fmtDate(run.paidAt)}</Badge>}
+                  {run.status === "PAID" && <Button size="sm" variant="outline" className="h-8 gap-1" onClick={() => setPrintAllOpen(true)} disabled={!data.payslips.length}><Printer className="size-3.5" /> Print all payslips</Button>}
                 </div>
               </CardHeader>
               <CardContent className="p-0">
@@ -301,6 +304,8 @@ export function Payroll() {
       <StaffDialog staff={staffDialog} onOpenChange={(o) => !o && setStaffDialog(null)} onDone={() => { setStaffDialog(null); load(runId ?? undefined); }} />
       <NewStaffDialog open={newStaffOpen} onOpenChange={(o) => !o && setNewStaffOpen(false)} onDone={() => { setNewStaffOpen(false); load(runId ?? undefined); }} providers={data.providers} />
       <PayslipDialog slip={slipFor} period={run?.period ?? ""} school={data.school} rates={data.rates} onOpenChange={(o) => !o && setSlipFor(null)} />
+      <MarkPaidDialog run={payDialogFor} onOpenChange={(o) => !o && setPayDialogFor(null)} onDone={() => { setPayDialogFor(null); load(runId ?? undefined); }} />
+      <BulkPayslipsDialog open={printAllOpen} onOpenChange={setPrintAllOpen} payslips={data.payslips} period={run?.period ?? ""} school={data.school} rates={data.rates} />
     </div>
   );
 }
@@ -895,6 +900,92 @@ function maskAccount(acc?: string | null): string {
   return `${s.slice(0, 2)}*-****-***${s.slice(-3)}`;
 }
 
+/* the printable slip itself — shared by the single-slip dialog and the
+   whole-run "print all payslips" set (one sheet per page when bulk printing) */
+function PayslipSheet({ slip, period, school, rates }: { slip: Slip; period: string; school: PayrollData["school"]; rates: Rates }) {
+  return (
+    <div className="print-sheet a5-sheet mx-auto bg-card text-card-foreground rounded-xl border shadow-sm overflow-hidden">
+      <KenteStrip />
+      <div className="px-6 py-5">
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <LogoMark size={44} />
+            <div className="leading-tight">
+              <div className="font-bold text-[15px] tracking-tight">{school?.name ?? "—"}</div>
+              <div className="text-[10px] text-muted-foreground">{[school?.town, school?.region].filter(Boolean).join(", ")}</div>
+              {school?.motto && <div className="text-[10px] italic text-muted-foreground">{school.motto}</div>}
+            </div>
+          </div>
+          <div className="text-right">
+            <div className="inline-block rounded-md bg-primary/10 text-primary px-2.5 py-1 text-[10px] font-bold uppercase tracking-widest">Payslip</div>
+            <div className="font-semibold text-sm mt-1.5">{period}</div>
+            <div className="text-[10px] text-muted-foreground">{slip.status === "PAID" ? "PAID" : "DRAFT — not yet paid"}</div>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 gap-2 mt-4 text-[12px]">
+          <div className="rounded-lg bg-secondary/60 p-2.5"><div className="text-[9px] uppercase tracking-wider text-muted-foreground">Staff</div><div className="font-semibold">{slip.staff} {slip.staffCode && <span className="font-mono text-[10px] text-muted-foreground">{slip.staffCode}</span>}</div></div>
+          <div className="rounded-lg bg-secondary/60 p-2.5"><div className="text-[9px] uppercase tracking-wider text-muted-foreground">Position · SSNIT No.</div><div className="font-semibold">{slip.position ?? slip.title ?? slip.role} {slip.ssnitNumber ? `· ${slip.ssnitNumber}` : ""}</div></div>
+          {slip.bankName && (
+            <div className="rounded-lg bg-secondary/60 p-2.5"><div className="text-[9px] uppercase tracking-wider text-muted-foreground">Bank / MoMo</div><div className="font-semibold">{slip.bankName} · {maskAccount(slip.accountNumber ?? slip.momoNumber)}</div></div>
+          )}
+          <div className="rounded-lg bg-secondary/60 p-2.5"><div className="text-[9px] uppercase tracking-wider text-muted-foreground">Payment status</div><div className="font-semibold">{slip.status === "PAID" ? "Paid" : "Draft — not yet paid"}</div></div>
+        </div>
+
+        <div className="grid grid-cols-2 gap-4 mt-4">
+          {/* earnings column */}
+          <div>
+            <div className="font-semibold uppercase text-[9px] tracking-wider text-emerald-700 dark:text-emerald-400 border-b border-dashed pb-1 mb-1">Earnings</div>
+            <table className="w-full text-[12.5px]">
+              <tbody>
+                <tr><td className="py-1">Basic salary</td><td className="py-1 text-right tabular-nums">{fmtCedi(slip.base)}</td></tr>
+                {slip.allowances.map((a) => (
+                  <tr key={a.name}><td className="py-1">{a.name}</td><td className="py-1 text-right tabular-nums">{fmtCedi(a.amountCents)}</td></tr>
+                ))}
+                <tr className="border-t"><td className="py-1 font-semibold">Gross earnings</td><td className="py-1 text-right font-semibold tabular-nums">{fmtCedi(slip.gross)}</td></tr>
+              </tbody>
+            </table>
+            <div className="mt-2 rounded-lg bg-primary/10 border border-primary/20 px-3 py-2">
+              <div className="text-[9px] uppercase tracking-wider text-primary/80 font-semibold">Net pay</div>
+              <div className="font-bold text-lg text-primary tabular-nums">{fmtCedi(slip.net)}</div>
+            </div>
+          </div>
+          {/* deductions column */}
+          <div>
+            <div className="rounded-md bg-secondary/50 border px-2 py-1.5 mb-1.5">
+              <div className="text-[8.5px] uppercase tracking-wider text-muted-foreground font-semibold">Employer contributions (not deducted)</div>
+              <div className="flex justify-between text-[12px]"><span>SSNIT Tier 1 employer ({rates.ssnitTier1Employer}%)</span><span className="tabular-nums">{fmtCedi(slip.ssnit.tier1Employer)}</span></div>
+            </div>
+            <div className="text-[8.5px] uppercase tracking-wider text-muted-foreground font-semibold border-b border-dashed pb-1 mb-1">Employee deductions</div>
+            <table className="w-full text-[12.5px]">
+              <tbody>
+                <tr><td className="py-1">SSNIT Tier 1 employee ({rates.ssnitTier1Employee}%)</td><td className="py-1 text-right tabular-nums">{fmtCedi(slip.ssnit.tier1Employee)}</td></tr>
+                <tr>
+                  <td className="py-1">{slip.tier2Provider ? <span>{slip.tier2Provider.toUpperCase()} <span className="text-[10px] text-muted-foreground">(Tier 2 {rates.ssnitTier2}%)</span></span> : `SSNIT Tier 2 (${rates.ssnitTier2}%)`}</td>
+                  <td className="py-1 text-right tabular-nums">{fmtCedi(slip.ssnit.tier2)}</td>
+                </tr>
+                <tr><td className="py-1">PAYE income tax</td><td className="py-1 text-right tabular-nums">{fmtCedi(slip.paye)}</td></tr>
+                {slip.otherDeductions.map((d) => (
+                  <tr key={d.name}><td className="py-1">{d.name}</td><td className="py-1 text-right tabular-nums">{fmtCedi(d.amountCents)}</td></tr>
+                ))}
+                <tr className="border-t"><td className="py-1 font-semibold">Total deductions</td><td className="py-1 text-right font-semibold tabular-nums text-destructive">{fmtCedi(slip.totalDeductions)}</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div className="mt-2 text-[10px] text-muted-foreground">Report discrepancies to the accounts office within 30 days. Computer-generated payslip — no signature required.</div>
+
+        <div className="grid grid-cols-2 gap-8 pt-5 text-[10px] text-muted-foreground">
+          <div className="border-t border-border pt-1">Employee signature</div>
+          <div className="border-t border-border pt-1 text-right">Bursar / Head signature</div>
+        </div>
+      </div>
+      <KenteStrip />
+    </div>
+  );
+}
+
 function PayslipDialog({ slip, period, school, rates, onOpenChange }: { slip: Slip | null; period: string; school: PayrollData["school"]; rates: Rates; onOpenChange: (o: boolean) => void }) {
   if (!slip) return null;
   return (
@@ -905,90 +996,97 @@ function PayslipDialog({ slip, period, school, rates, onOpenChange }: { slip: Sl
           <DialogDescription>{slip.staff}</DialogDescription>
         </DialogHeader>
         <div className="print-area">
-          <div className="print-sheet a5-sheet mx-auto bg-card text-card-foreground rounded-xl border shadow-sm overflow-hidden">
-            <KenteStrip />
-            <div className="px-6 py-5">
-              <div className="flex items-start justify-between gap-3">
-                <div className="flex items-center gap-2.5">
-                  <LogoMark size={44} />
-                  <div className="leading-tight">
-                    <div className="font-bold text-[15px] tracking-tight">{school?.name ?? "—"}</div>
-                    <div className="text-[10px] text-muted-foreground">{[school?.town, school?.region].filter(Boolean).join(", ")}</div>
-                    {school?.motto && <div className="text-[10px] italic text-muted-foreground">{school.motto}</div>}
-                  </div>
-                </div>
-                <div className="text-right">
-                  <div className="inline-block rounded-md bg-primary/10 text-primary px-2.5 py-1 text-[10px] font-bold uppercase tracking-widest">Payslip</div>
-                  <div className="font-semibold text-sm mt-1.5">{period}</div>
-                  <div className="text-[10px] text-muted-foreground">{slip.status === "PAID" ? "PAID" : "DRAFT — not yet paid"}</div>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-2 mt-4 text-[12px]">
-                <div className="rounded-lg bg-secondary/60 p-2.5"><div className="text-[9px] uppercase tracking-wider text-muted-foreground">Staff</div><div className="font-semibold">{slip.staff} {slip.staffCode && <span className="font-mono text-[10px] text-muted-foreground">{slip.staffCode}</span>}</div></div>
-                <div className="rounded-lg bg-secondary/60 p-2.5"><div className="text-[9px] uppercase tracking-wider text-muted-foreground">Position · SSNIT No.</div><div className="font-semibold">{slip.position ?? slip.title ?? slip.role} {slip.ssnitNumber ? `· ${slip.ssnitNumber}` : ""}</div></div>
-                {slip.bankName && (
-                  <div className="rounded-lg bg-secondary/60 p-2.5"><div className="text-[9px] uppercase tracking-wider text-muted-foreground">Bank / MoMo</div><div className="font-semibold">{slip.bankName} · {maskAccount(slip.accountNumber ?? slip.momoNumber)}</div></div>
-                )}
-                <div className="rounded-lg bg-secondary/60 p-2.5"><div className="text-[9px] uppercase tracking-wider text-muted-foreground">Payment status</div><div className="font-semibold">{slip.status === "PAID" ? "Paid" : "Draft — not yet paid"}</div></div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-4 mt-4">
-                {/* earnings column */}
-                <div>
-                  <div className="font-semibold uppercase text-[9px] tracking-wider text-emerald-700 dark:text-emerald-400 border-b border-dashed pb-1 mb-1">Earnings</div>
-                  <table className="w-full text-[12.5px]">
-                    <tbody>
-                      <tr><td className="py-1">Basic salary</td><td className="py-1 text-right tabular-nums">{fmtCedi(slip.base)}</td></tr>
-                      {slip.allowances.map((a) => (
-                        <tr key={a.name}><td className="py-1">{a.name}</td><td className="py-1 text-right tabular-nums">{fmtCedi(a.amountCents)}</td></tr>
-                      ))}
-                      <tr className="border-t"><td className="py-1 font-semibold">Gross earnings</td><td className="py-1 text-right font-semibold tabular-nums">{fmtCedi(slip.gross)}</td></tr>
-                    </tbody>
-                  </table>
-                  <div className="mt-2 rounded-lg bg-primary/10 border border-primary/20 px-3 py-2">
-                    <div className="text-[9px] uppercase tracking-wider text-primary/80 font-semibold">Net pay</div>
-                    <div className="font-bold text-lg text-primary tabular-nums">{fmtCedi(slip.net)}</div>
-                  </div>
-                </div>
-                {/* deductions column */}
-                <div>
-                  <div className="rounded-md bg-secondary/50 border px-2 py-1.5 mb-1.5">
-                    <div className="text-[8.5px] uppercase tracking-wider text-muted-foreground font-semibold">Employer contributions (not deducted)</div>
-                    <div className="flex justify-between text-[12px]"><span>SSNIT Tier 1 employer ({rates.ssnitTier1Employer}%)</span><span className="tabular-nums">{fmtCedi(slip.ssnit.tier1Employer)}</span></div>
-                  </div>
-                  <div className="text-[8.5px] uppercase tracking-wider text-muted-foreground font-semibold border-b border-dashed pb-1 mb-1">Employee deductions</div>
-                  <table className="w-full text-[12.5px]">
-                    <tbody>
-                      <tr><td className="py-1">SSNIT Tier 1 employee ({rates.ssnitTier1Employee}%)</td><td className="py-1 text-right tabular-nums">{fmtCedi(slip.ssnit.tier1Employee)}</td></tr>
-                      <tr>
-                        <td className="py-1">{slip.tier2Provider ? <span>{slip.tier2Provider.toUpperCase()} <span className="text-[10px] text-muted-foreground">(Tier 2 {rates.ssnitTier2}%)</span></span> : `SSNIT Tier 2 (${rates.ssnitTier2}%)`}</td>
-                        <td className="py-1 text-right tabular-nums">{fmtCedi(slip.ssnit.tier2)}</td>
-                      </tr>
-                      <tr><td className="py-1">PAYE income tax</td><td className="py-1 text-right tabular-nums">{fmtCedi(slip.paye)}</td></tr>
-                      {slip.otherDeductions.map((d) => (
-                        <tr key={d.name}><td className="py-1">{d.name}</td><td className="py-1 text-right tabular-nums">{fmtCedi(d.amountCents)}</td></tr>
-                      ))}
-                      <tr className="border-t"><td className="py-1 font-semibold">Total deductions</td><td className="py-1 text-right font-semibold tabular-nums text-destructive">{fmtCedi(slip.totalDeductions)}</td></tr>
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-
-              <div className="mt-2 text-[10px] text-muted-foreground">Report discrepancies to the accounts office within 30 days. Computer-generated payslip — no signature required.</div>
-
-              <div className="grid grid-cols-2 gap-8 pt-5 text-[10px] text-muted-foreground">
-                <div className="border-t border-border pt-1">Employee signature</div>
-                <div className="border-t border-border pt-1 text-right">Bursar / Head signature</div>
-              </div>
-            </div>
-            <KenteStrip />
-          </div>
+          <PayslipSheet slip={slip} period={period} school={school} rates={rates} />
         </div>
         <DialogFooter className="sm:justify-center gap-2 no-print">
           <Button variant="outline" size="sm" onClick={() => window.print()}><Printer className="size-4" /> Print payslip</Button>
           <Button size="sm" onClick={() => onOpenChange(false)}>Done</Button>
         </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/* ── MARK RUN AS PAID — honesty dialog: the system only records the payment
+   (no MoMo disbursement happens here). Captures a reference + payment date
+   and posts them alongside the status flip for the audit trail. ── */
+function MarkPaidDialog({ run, onOpenChange, onDone }: { run: Run | null; onOpenChange: (o: boolean) => void; onDone: () => void }) {
+  const { currentSchoolId } = useStore();
+  const [reference, setReference] = useState("");
+  const [payDate, setPayDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (run) { setReference(""); setPayDate(new Date().toISOString().slice(0, 10)); }
+  }, [run]);
+
+  async function confirm() {
+    if (!currentSchoolId || !run) return;
+    setBusy(true);
+    try {
+      const res = await apiPost<any>(`/api/school/${currentSchoolId}/ops/payroll`, {
+        action: "pay-run", runId: run.id,
+        paymentReference: reference.trim() || undefined,
+        paymentDate: payDate || undefined,
+      });
+      toast({
+        title: "Run marked as paid",
+        description: `${run.period} — ${run.payslipCount} payslips set to PAID${res?.audit?.markedPaidBy ? ` by ${res.audit.markedPaidBy}` : ""}. No money moved — record the actual disbursement with your provider.`,
+      });
+      onDone();
+    } catch (e: any) { toast({ title: "Failed", description: e.message, variant: "destructive" }); }
+    finally { setBusy(false); }
+  }
+
+  return (
+    <Dialog open={!!run} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-md">
+        <DialogHeader>
+          <DialogTitle>Mark run as paid — {run?.period}</DialogTitle>
+          <DialogDescription>
+            Records that salaries for {run?.period} were disbursed outside Nyansapo. No MoMo transfer is initiated — this only flips the run and its {run?.payslipCount ?? 0} payslips to PAID.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="space-y-4 pt-1">
+          <div className="space-y-1.5">
+            <Label htmlFor="pay-reference">Payment reference (optional)</Label>
+            <Input id="pay-reference" placeholder="e.g. bank batch BC-2409 or MoMo ref" value={reference} onChange={(e) => setReference(e.target.value)} />
+            <p className="text-[11px] text-muted-foreground">Kept with the audit record of who marked the run paid.</p>
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="pay-date">Payment date</Label>
+            <DateField mode="date" value={payDate} onChange={(v) => setPayDate(v ?? "")} className="w-full" />
+          </div>
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
+          <Button onClick={confirm} disabled={busy || !payDate} className="gap-1.5"><Banknote className="size-4" /> {busy ? "Recording…" : "Mark as paid"}</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/* ── whole-run payslip print set: every slip in the selected PAID run,
+   one sheet per page (results.tsx "print all" pattern) ── */
+function BulkPayslipsDialog({ open, onOpenChange, payslips, period, school, rates }: {
+  open: boolean; onOpenChange: (o: boolean) => void; payslips: Slip[]; period: string; school: PayrollData["school"]; rates: Rates;
+}) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-[600px] max-h-[92vh] overflow-y-auto nice-scroll">
+        <DialogHeader className="no-print">
+          <DialogTitle className="flex items-center gap-2"><Printer className="size-4" /> All payslips — {period}</DialogTitle>
+          <DialogDescription>{payslips.length} slip{payslips.length === 1 ? "" : "s"} — each prints on its own page.</DialogDescription>
+          <div className="flex gap-2 pt-1">
+            <Button size="sm" className="gap-1.5" onClick={() => window.print()} disabled={!payslips.length}><Printer className="size-4" /> Print all {payslips.length}</Button>
+          </div>
+        </DialogHeader>
+        <div className="print-area space-y-5">
+          {payslips.map((p) => (
+            <PayslipSheet key={p.id} slip={p} period={period} school={school} rates={rates} />
+          ))}
+        </div>
       </DialogContent>
     </Dialog>
   );

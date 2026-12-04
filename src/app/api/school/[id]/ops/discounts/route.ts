@@ -312,6 +312,15 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     return NextResponse.json({ discount: updated });
   }
 
+  if (action === "delete-discount") {
+    // allowed only while the discount has zero applications — otherwise pause it
+    const d = await db.discount.findUnique({ where: { id: body.id }, include: { _count: { select: { applications: true } } } });
+    if (!d || d.schoolId !== schoolId) return NextResponse.json({ error: "Discount not found" }, { status: 404 });
+    if (d._count.applications > 0) return NextResponse.json({ error: "This discount has been applied to learners — pause it instead of deleting it" }, { status: 400 });
+    await db.discount.delete({ where: { id: d.id } });
+    return NextResponse.json({ ok: true });
+  }
+
   // ── apply discount or profile to a learner (iedupro "Apply Discount") ──
   // approveNow (default true for school staff) activates immediately with an audit trail;
   // otherwise the assignment waits in the approvals queue.

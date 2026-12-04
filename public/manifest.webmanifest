@@ -1,7 +1,8 @@
 {
-  "name": "Nyansapo — School Management Cloud for Ghana",
+  "name": "Nyansapo — School Management",
   "short_name": "Nyansapo",
   "description": "The Wisdom Knot that binds Ghana's private schools — school management, fees, defaulters registry, transfers, association oversight. Works offline.",
+  "lang": "en",
   "id": "/",
   "start_url": "/",
   "scope": "/",
@@ -9,7 +10,7 @@
   "orientation": "any",
   "background_color": "#faf7f0",
   "theme_color": "#0e5f3f",
-  "categories": ["education", "productivity", "business"],
+  "categories": ["education", "productivity"],
   "icons": [
     { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
     { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },

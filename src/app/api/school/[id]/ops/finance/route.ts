@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { sortClassrooms } from "@/lib/classes";
 import { db } from "@/lib/db";
+import { nextReceiptNo } from "@/lib/codes";
 import { opsAuth } from "@/lib/ops-auth";
 
 /* ── GET /api/school/[id]/ops/finance — income dashboard, expenditure, aging,
@@ -797,6 +798,41 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     return NextResponse.json(result);
   }
 
+  // ── refund a credit balance back to the guardian (graduation / withdrawal) ──
+  // Debits the wallet with an ADJUST ledger row flagged REFUND and mints a
+  // formal REFUND receipt (paymentType REFUND — excluded from income reports).
+  if (action === "credit-refund") {
+    const { studentId, amountCents, note, method } = body;
+    if (!studentId) return NextResponse.json({ error: "studentId required" }, { status: 400 });
+    const amt = Math.round(Number(amountCents) || 0);
+    if (!amt || amt <= 0) return NextResponse.json({ error: "Enter a refund amount above zero" }, { status: 400 });
+    const student = await db.student.findUnique({ where: { id: studentId } });
+    if (!student) return NextResponse.json({ error: "Learner not found" }, { status: 404 });
+    const bal = await creditBalance(schoolId, studentId);
+    if (bal < amt) return NextResponse.json({ error: `Insufficient credit — ${student.firstName}'s balance is ₵${(bal / 100).toFixed(2)}` }, { status: 400 });
+    const payMethod = typeof method === "string" && method ? method : "CASH";
+    const receiptNo = await nextReceiptNo(); // minted before the tx — a failed tx only leaves a harmless number gap
+    const result = await db.$transaction(async (tx) => {
+      const credit = await tx.studentCredit.create({
+        data: {
+          schoolId, studentId, kind: "ADJUST", amountCents: -amt, balanceAfter: bal - amt,
+          note: `REFUND: ${typeof note === "string" && note.trim() ? note.trim() : "Prepaid balance refunded to guardian"}`,
+          byName: user.fullName,
+        },
+      });
+      const payment = await tx.payment.create({
+        data: {
+          receiptNo, studentId, schoolId,
+          category: "CREDIT", amountCents: -amt, method: payMethod, paymentType: "REFUND",
+          reference: `Credit refund — ${student.firstName} ${student.lastName}`,
+          receivedByName: user.fullName, paidAt: new Date(),
+        },
+      });
+      return { credit, payment };
+    });
+    return NextResponse.json({ ...result, balanceCents: bal - amt });
+  }
+
   // ── student ledger: full statement of invoices (debits) & payments (credits) ──
   if (action === "ledger") {
     const { studentId, yearId } = body;
@@ -841,64 +877,142 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
   // ── terminal bills: arrears + next-term bill slips per student (printable) ──
   if (action === "terminal-bills") {
+    /* wave 79 — STRICT legacy CI3 creche_bill / creche_bill_landscape parity:
+       the payload mirrors the old controller's $students_data shape —
+       per-learner past-term invoice arrears, feeding/classes/transport daily
+       arrears, next-term bill items (gross), discount, prepaid credit and
+       the school letterhead the PHP views read from the settings table. */
     const { classroomId, studentIds, feeCategory } = body; // feeCategory: ALL | INVOICE | DAILY
     const year = await db.academicYear.findFirst({ where: { schoolId, isCurrent: true }, include: { terms: true } });
     if (!year) return NextResponse.json({ error: "No academic year" }, { status: 400 });
     const term = year.terms.find((t) => t.isCurrent) ?? year.terms[year.terms.length - 1];
     if (!term) return NextResponse.json({ error: "No terms configured" }, { status: 400 });
 
-    const where: any = { schoolId, termId: term.id };
+    // resolve the learner scope (class roster ∩ explicit selection)
+    let scopeStudentIds: string[] | null = null;
     if (classroomId) {
       const enrollments = await db.enrollment.findMany({ where: { classroomId, status: "ACTIVE" }, select: { studentId: true } });
       const ids = enrollments.map((e) => e.studentId);
-      where.studentId = { in: studentIds?.length ? ids.filter((i: string) => studentIds.includes(i)) : ids };
+      scopeStudentIds = studentIds?.length ? ids.filter((i: string) => studentIds.includes(i)) : ids;
     } else if (studentIds?.length) {
-      where.studentId = { in: studentIds };
+      scopeStudentIds = studentIds;
     }
+
+    // every invoice for the scope (all terms — past terms feed the arrears
+    // section, the current term feeds "Next Term Bills", CI3 parity)
     const invoices = await db.invoice.findMany({
-      where,
-      include: { student: { include: { enrollments: { where: { status: "ACTIVE" }, take: 1, include: { classroom: true } } } }, items: true, term: true, payments: true },
+      where: { schoolId, ...(scopeStudentIds ? { studentId: { in: scopeStudentIds } } : {}) },
+      include: { student: { include: { enrollments: { where: { status: "ACTIVE" }, take: 1, include: { classroom: true } } } }, items: true, term: { include: { academicYear: true } } },
     });
 
-    // daily arrears per student (all-time OWED)
+    // daily arrears split by service category (CI3 feeding_owe/classes_owe/transport_owe):
+    // MEAL|DRINK|CARE → feeding, CLASS → classes, TRANSPORT → transport
     const dailyOwed = await db.dailyCharge.groupBy({
       by: ["studentId"],
-      where: { schoolId, status: "OWED" },
+      where: { schoolId, status: "OWED", ...(scopeStudentIds ? { studentId: { in: scopeStudentIds } } : {}) },
       _sum: { amountCents: true },
     });
-    const dailyByStudent: Record<string, number> = {};
-    dailyOwed.forEach((d) => (dailyByStudent[d.studentId] = d._sum.amountCents ?? 0));
+    const dailyAll: Record<string, number> = {};
+    dailyOwed.forEach((d) => (dailyAll[d.studentId] = d._sum.amountCents ?? 0));
+    const dailySplit: Record<string, { feeding: number; classes: number; transport: number }> = {};
+    if (feeCategory !== "INVOICE" && Object.keys(dailyAll).length) {
+      const charged = await db.dailyCharge.findMany({
+        where: { schoolId, status: "OWED", studentId: { in: Object.keys(dailyAll) } },
+        select: { studentId: true, amountCents: true, service: { select: { category: true } } },
+      });
+      for (const c of charged) {
+        dailySplit[c.studentId] ??= { feeding: 0, classes: 0, transport: 0 };
+        const bucket = c.service.category === "CLASS" ? "classes" : c.service.category === "TRANSPORT" ? "transport" : "feeding";
+        dailySplit[c.studentId][bucket] += c.amountCents;
+      }
+    }
 
-    // transport assignment fares for context
-    const assignments = await db.transportAssignment.findMany({ where: { active: true }, include: { route: true } });
-    const routeByStudent: Record<string, { route: string; fare: number }> = {};
-    assignments.forEach((a) => (routeByStudent[a.studentId] = { route: a.route.name, fare: a.fareOverrideCents ?? a.route.farePerTermCents }));
-
-    // prepaid credit balances (invoice-scope) offset the total due on the slip
+    // prepaid credit balances (invoice-scope)
     const creditAgg = await db.studentCredit.groupBy({ by: ["studentId"], where: { schoolId }, _sum: { amountCents: true } });
     const creditByStudent: Record<string, number> = {};
     creditAgg.forEach((c) => (creditByStudent[c.studentId] = c._sum.amountCents ?? 0));
 
-    const bills = invoices.map((i) => {
-      const bal = i.totalCents - i.discountCents - i.paidCents;
-      const daily = feeCategory === "INVOICE" ? 0 : (dailyByStudent[i.studentId] ?? 0);
-      const t = routeByStudent[i.studentId];
+    // school letterhead (CI3 settings: system_name/location/phone/box_number/digital_address/logo)
+    const school = await db.school.findUnique({ where: { id: schoolId } });
+    const letterheadSettings = await db.schoolSetting.findMany({ where: { schoolId, key: { in: ["branding.logoUrl", "system.boxNumber", "system.digitalAddress"] } } });
+    const setting = (k: string): string | null => {
+      const raw = letterheadSettings.find((r) => r.key === k)?.value;
+      try { const v = raw ? JSON.parse(raw) : null; return typeof v === "string" && v.trim() ? v.trim() : null; } catch { return null; }
+    };
+    let logoUrl: string | null = null;
+    try { logoUrl = setting("branding.logoUrl"); } catch { logoUrl = null; }
+
+    // group invoices per learner: current-term → next-term bill; past-term unpaid → arrears
+    const byStudent = new Map<string, {
+      student: { id: string; name: string; code: string };
+      classroom: string | null;
+      arrears: { title: string; term: string; year: string; due: number }[];
+      nextItems: { title: string; gross: number }[];
+      nextDiscount: number; nextTotal: number;
+    }>();
+    const ensure = (studentId: string, name: string, code: string, classroom: string | null) => {
+      if (!byStudent.has(studentId)) {
+        byStudent.set(studentId, { student: { id: studentId, name, code }, classroom, arrears: [], nextItems: [], nextDiscount: 0, nextTotal: 0 });
+      }
+      return byStudent.get(studentId)!;
+    };
+    for (const i of invoices) {
+      const name = `${i.student.firstName} ${i.student.lastName}`;
+      const entry = ensure(i.studentId, name, i.student.nyansapoIndex ?? i.studentId, i.student.enrollments[0]?.classroom?.name ?? i.classroomName ?? null);
+      const due = Math.max(0, i.totalCents - i.discountCents - i.paidCents);
+      if (i.termId === term.id) {
+        // current-term bill → Next Term Bills section (gross items = CI3 amount + item discount);
+        // CI3 parity: fully-settled invoices (due ≤ 0) are not billed again
+        if (feeCategory !== "DAILY" && due > 0) {
+          for (const it of i.items) entry.nextItems.push({ title: it.name, gross: it.amountCents });
+          entry.nextDiscount = i.discountCents;
+          entry.nextTotal = due;
+        }
+      } else if (due > 0 && feeCategory !== "DAILY") {
+        // past-term unpaid → Outstanding Arrears (CI3 row: "School Fees [Term 1 | 2025]")
+        entry.arrears.push({
+          title: i.items.length === 1 ? i.items[0].name : "School Fees",
+          term: i.term.name.replace(" Term", ""), // "First Term" → "First" keeps rows compact
+          year: i.term.academicYear.name,
+          due,
+        });
+      }
+    }
+
+    const bills = [...byStudent.values()]
+      // CI3 parity: learners with no arrears, no daily fees and no next-term
+      // bill get no terminal bill page
+      .filter((e) => e.arrears.length > 0 || e.nextItems.length > 0 || (dailySplit[e.student.id]?.feeding ?? 0) > 0 || (dailySplit[e.student.id]?.classes ?? 0) > 0 || (dailySplit[e.student.id]?.transport ?? 0) > 0)
+      .map((e) => {
+      const split = feeCategory === "INVOICE" ? { feeding: 0, classes: 0, transport: 0 } : (dailySplit[e.student.id] ?? { feeding: 0, classes: 0, transport: 0 });
       return {
-        student: { id: i.studentId, name: `${i.student.firstName} ${i.student.lastName}`, index: i.student.nyansapoIndex, guardian: i.student.guardianName, guardianPhone: i.student.guardianPhone },
-        classroom: i.student.enrollments[0]?.classroom?.name ?? i.classroomName ?? null,
-        invoiceNo: i.invoiceNo,
-        termLabel: `${i.term.name} · ${year.name}`,
-        items: feeCategory === "DAILY" ? [] : i.items.map((x) => ({ name: x.name, amount: x.amountCents })),
-        discount: feeCategory === "DAILY" ? 0 : i.discountCents,
-        discountReason: feeCategory === "DAILY" ? null : i.discountReason,
-        paid: feeCategory === "DAILY" ? 0 : i.paidCents,
-        balance: feeCategory === "DAILY" ? 0 : bal,
-        dailyArrears: daily,
-        transport: t ?? null,
-        credit: Math.max(0, creditByStudent[i.studentId] ?? 0),
+        student: e.student,
+        classDisplay: e.classroom ?? "—",
+        arrearsInvoices: e.arrears,
+        feedingOwe: split.feeding,
+        classesOwe: split.classes,
+        transportOwe: split.transport,
+        nextTermItems: e.nextItems,
+        nextTermDiscount: e.nextDiscount,
+        nextTermTotal: e.nextTotal,
+        studentCredit: Math.max(0, creditByStudent[e.student.id] ?? 0),
       };
     });
-    return NextResponse.json({ termLabel: `${term.name} · ${year.name}`, bills });
+    return NextResponse.json({
+      termLabel: `${term.name} · ${year.name}`,
+      nextTerm: term.name.replace(" Term", ""),
+      nextYear: year.name,
+      currency: "GH₵",
+      school: {
+        name: school?.name ?? "School",
+        location: [school?.town, school?.region].filter(Boolean).join(", "),
+        phone: school?.phone ?? "",
+        boxNumber: setting("system.boxNumber") ?? "P.O. Box —",
+        digitalAddress: setting("system.digitalAddress") ?? school?.gpsAddress ?? "—",
+        logoUrl,
+      },
+      bills,
+    });
   }
 
   // ── cashier reports (iedupro parity: dashboard / summary / collections) ──

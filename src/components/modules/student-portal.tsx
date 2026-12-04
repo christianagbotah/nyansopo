@@ -71,8 +71,8 @@ const DAYS = ["", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday"];
 const ATT_COLOR: Record<string, string> = { PRESENT: "bg-emerald-600", LATE: "bg-amber-500", ABSENT: "bg-destructive", SICK: "bg-sky-500", EXCUSED: "bg-zinc-400" };
 const fmtTime = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
 
-export function StudentPortal() {
-  const { currentSchoolId } = useStore();
+export function StudentPortal({ target }: { target?: { tab?: string; classroomId?: string } | null }) {
+  const { currentSchoolId, setModule } = useStore();
   const [data, setData] = useState<StudentData | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [requestOpen, setRequestOpen] = useState(false);
@@ -103,6 +103,13 @@ export function StudentPortal() {
   /* wave 65 — outstanding homework count for the tab badge */
   const hwPending = me.homework.filter((h) => h.status === "OPEN" && (h.myStatus === "PENDING")).length;
 
+  /* wave 87 — the active tab comes from the app sidebar's target (ONE
+     navigation, like the parent portal): unknown/stale tabs fall back to
+     the overview, and clicking a tab updates the same target. */
+  const VALID_TABS = new Set(["overview", "homework", "timetable", "results", "library", "attendance", "exams", "messages"]);
+  const requestedTab = target?.tab ?? "overview";
+  const activeTab = VALID_TABS.has(requestedTab) ? requestedTab : "overview";
+
   return (
     <div>
       <ModuleHeader
@@ -118,7 +125,7 @@ export function StudentPortal() {
         <Tile icon={<Wallet className="size-4" />} label="Fees" value={me.feesBalance > 0 ? fmtCedi(me.feesBalance, { compact: true }) : "Settled"} sub={me.feesBalance > 0 ? "outstanding balance" : "nothing owing — keep it up!"} tone={me.feesBalance > 0 ? "danger" : "good"} />
       </div>
 
-      <Tabs defaultValue="overview">
+      <Tabs value={activeTab} onValueChange={(t) => setModule("campus", { tab: t })}>
         <TabsList className="flex-wrap h-auto">
           <TabsTrigger value="overview">Overview</TabsTrigger>
           <TabsTrigger value="homework" className="gap-1.5"><BookPlus className="size-4" /> Homework{hwPending ? ` (${hwPending})` : ""}</TabsTrigger>
