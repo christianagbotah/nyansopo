@@ -25,7 +25,7 @@ import { cn } from "@/lib/utils";
 import {
   TrendingUp, Wallet, AlertTriangle, Receipt, PieChart, BookOpenText, Timer, FileText, Plus,
   ArrowUpRight, ArrowDownLeft, Printer, Banknote, Trash2, Search, Users, ReceiptText, Download,
-  HandCoins, Scale, Bell, History, RefreshCw, SlidersHorizontal, BadgeCheck, Gauge,
+  HandCoins, Scale, Bell, History, RefreshCw, SlidersHorizontal, BadgeCheck, Gauge, Tags, Hourglass,
 } from "lucide-react";
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 
@@ -51,6 +51,8 @@ type FinanceData = {
     total: number;
     byCategory: { category: string; amount: number }[];
     recent: { id: string; category: string; description: string; amount: number; method: string; date: string; recordedByName: string | null }[];
+    /* wave 93 — school-defined expenditure categories */
+    customCategories: { id: string; name: string }[];
   };
   students: { id: string; name: string; classroom: string; guardianPhone: string }[];
 };
@@ -101,7 +103,8 @@ export function Finance() {
   if (navTarget !== appliedTarget) {
     setAppliedTarget(navTarget);
     const t = navTarget?.tab;
-    if (t && ["statements", "receivables", "payables", "income-expenditure"].includes(t)) setTab("statements");
+    /* wave 93 — item-monthly & ap-aging statement deep links */
+    if (t && ["statements", "receivables", "payables", "income-expenditure", "item-monthly", "ap-aging"].includes(t)) setTab("statements");
     if (t === "alerts") setTab("alerts");
   }
 
@@ -475,6 +478,10 @@ function ExpenditureTab({ data, onRefresh }: { data: FinanceData; onRefresh: () 
   const [amount, setAmount] = useState("");
   const [method, setMethod] = useState("CASH");
   const [busy, setBusy] = useState(false);
+  /* wave 93 — school-defined expenditure categories (manage + merged pickers) */
+  const [catDialog, setCatDialog] = useState(false);
+  const [newCat, setNewCat] = useState("");
+  const [catBusy, setCatBusy] = useState(false);
   // expense-list filters
   const [expCat, setExpCat] = useState("all");
   const [expMethod, setExpMethod] = useState("all");
@@ -486,6 +493,37 @@ function ExpenditureTab({ data, onRefresh }: { data: FinanceData; onRefresh: () 
     (expMethod === "all" || e.method === expMethod) &&
     (!expSearch.trim() || `${e.description} ${e.category} ${e.method}`.toLowerCase().includes(expSearch.toLowerCase()))
   ), [data, expCat, expMethod, expSearch]);
+  /* built-ins + customs merged (dedupe by name; customs store their name as the
+     expense category string, built-ins keep their key) */
+  const catOptions = useMemo(() => {
+    const custom = (data.expenditure.customCategories ?? [])
+      .filter((c) => !EXPENSE_CATEGORIES.some((b) => b.label.toLowerCase() === c.name.toLowerCase()))
+      .sort((a, b) => a.name.localeCompare(b.name));
+    return [
+      ...EXPENSE_CATEGORIES.map((c) => ({ value: c.key, label: c.label, custom: false })),
+      ...custom.map((c) => ({ value: c.name, label: c.name, custom: true })),
+    ];
+  }, [data]);
+
+  async function saveCat() {
+    const name = newCat.trim();
+    if (!name) { toast({ title: "Enter a category name" }); return; }
+    setCatBusy(true);
+    try {
+      await apiPost(`/api/school/${currentSchoolId}/ops/finance`, { action: "expense-cat-save", name });
+      toast({ title: "Category added", description: `"${name}" is now available when recording expenses.` });
+      setNewCat("");
+      onRefresh();
+    } catch (e: any) { toast({ title: "Could not save category", description: e.message, variant: "destructive" }); } finally { setCatBusy(false); }
+  }
+
+  async function deleteCat(c: { id: string; name: string }) {
+    try {
+      await apiPost(`/api/school/${currentSchoolId}/ops/finance`, { action: "expense-cat-delete", id: c.id });
+      toast({ title: "Category removed", description: `"${c.name}" is no longer offered — existing expenses keep their category.` });
+      onRefresh();
+    } catch (e: any) { toast({ title: "Could not delete category", description: e.message, variant: "destructive" }); }
+  }
 
   async function submit() {
     const cents = Math.round(parseFloat(amount || "0") * 100);
@@ -504,7 +542,11 @@ function ExpenditureTab({ data, onRefresh }: { data: FinanceData; onRefresh: () 
       <Card>
         <CardHeader className="pb-3 flex-row items-center justify-between space-y-0">
           <CardTitle className="text-base">Category breakdown</CardTitle>
-          <Button size="sm" className="gap-1" onClick={() => setDialog(true)}><Plus className="size-4" /> Expense</Button>
+          {/* wave 93 — manage school-defined categories beside the expense picker */}
+          <div className="flex gap-1.5">
+            <Button size="sm" variant="outline" className="gap-1" onClick={() => setCatDialog(true)}><Tags className="size-4" /> Categories</Button>
+            <Button size="sm" className="gap-1" onClick={() => setDialog(true)}><Plus className="size-4" /> Expense</Button>
+          </div>
         </CardHeader>
         <CardContent className="space-y-3">
           {data.expenditure.byCategory.length === 0 && <EmptyState title="No expenses recorded yet" hint="Track utilities, salaries, maintenance and supplies to see the true net position." />}
@@ -537,7 +579,7 @@ function ExpenditureTab({ data, onRefresh }: { data: FinanceData; onRefresh: () 
             <FilterBar active={expFiltersActive} onClear={() => { setExpCat("all"); setExpMethod("all"); setExpSearch(""); }} count={filteredExpenses.length} total={data.expenditure.recent.length} label="Expense filters">
               <FilterSearch value={expSearch} onChange={setExpSearch} placeholder="Description…" />
               <FilterSelect label="Category" value={expCat} onChange={setExpCat}
-                options={[{ value: "all", label: "All" }, ...EXPENSE_CATEGORIES.map((c) => ({ value: c.key, label: c.label }))]} />
+                options={[{ value: "all", label: "All" }, ...catOptions.map((c) => ({ value: c.value, label: c.label }))]} />
               <FilterSelect label="Method" value={expMethod} onChange={setExpMethod}
                 options={[{ value: "all", label: "All" }, ...Object.entries(PAYMENT_LABELS).map(([k, v]) => ({ value: k, label: v }))]} />
             </FilterBar>
@@ -587,7 +629,14 @@ function ExpenditureTab({ data, onRefresh }: { data: FinanceData; onRefresh: () 
               <Label>Category</Label>
               <Select value={category} onValueChange={setCategory}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
-                <SelectContent>{EXPENSE_CATEGORIES.map((c) => <SelectItem key={c.key} value={c.key}>{c.label}</SelectItem>)}</SelectContent>
+                {/* wave 93 — built-in + school-defined categories (customs badged) */}
+                <SelectContent>
+                  {catOptions.map((c) => (
+                    <SelectItem key={c.value} value={c.value}>
+                      <span className="flex items-center gap-1.5">{c.label}{c.custom && <Badge variant="outline" className="text-[9px] px-1 py-0 h-4">custom</Badge>}</span>
+                    </SelectItem>
+                  ))}
+                </SelectContent>
               </Select>
             </div>
             <div className="space-y-1.5 sm:col-span-2"><Label>Description *</Label><Input value={description} onChange={(e) => setDescription(e.target.value)} placeholder="e.g. ECG postpaid — September" /></div>
@@ -603,6 +652,38 @@ function ExpenditureTab({ data, onRefresh }: { data: FinanceData; onRefresh: () 
           <DialogFooter>
             <Button variant="outline" onClick={() => setDialog(false)}>Cancel</Button>
             <Button onClick={submit} disabled={busy}>{busy ? "Saving…" : "Record expense"}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* wave 93 — manage school-defined expenditure categories */}
+      <Dialog open={catDialog} onOpenChange={setCatDialog}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2"><Tags className="size-4 text-primary" /> Expenditure categories</DialogTitle>
+            <DialogDescription>Add your own spending categories alongside the built-ins — e.g. "Fuel (generator)". Existing expenses keep their category when you remove one.</DialogDescription>
+          </DialogHeader>
+          <div className="flex gap-2">
+            <Input value={newCat} onChange={(e) => setNewCat(e.target.value)} placeholder="e.g. Fuel (generator)" maxLength={40}
+              onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); saveCat(); } }} />
+            <Button className="gap-1 shrink-0" onClick={saveCat} disabled={catBusy || !newCat.trim()}><Plus className="size-4" /> Add</Button>
+          </div>
+          <div className="border rounded-lg divide-y max-h-56 overflow-y-auto nice-scroll">
+            {(data.expenditure.customCategories ?? []).length === 0 && (
+              <div className="p-4"><EmptyState icon={<Tags className="size-5" />} title="No custom categories yet" hint="Only the built-ins (salaries, utilities, maintenance…) are offered." /></div>
+            )}
+            {(data.expenditure.customCategories ?? []).map((c) => (
+              <div key={c.id} className="px-3 py-2 flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="text-sm font-medium truncate">{c.name}</div>
+                  {catOptions.some((o) => o.custom && o.value === c.name) ? null : <div className="text-[10px] text-muted-foreground">matches a built-in category</div>}
+                </div>
+                <Button size="icon" variant="ghost" className="size-7 text-destructive" aria-label={`Delete ${c.name}`} onClick={() => deleteCat(c)}><Trash2 className="size-3.5" /></Button>
+              </div>
+            ))}
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setCatDialog(false)}>Done</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -1532,7 +1613,7 @@ const AGING_COLS: { key: keyof AgingBuckets; label: string }[] = [
 
 function StatementsTab() {
   const { navTarget } = useStore();
-  const [rep, setRep] = useState<"receivables" | "payables" | "income-expenditure">("receivables");
+  const [rep, setRep] = useState<"receivables" | "payables" | "income-expenditure" | "item-monthly" | "ap-aging">("receivables");
   /* deep link from the Reports module quick cards picks the exact statement */
   const [appliedTarget, setAppliedTarget] = useState<any>(null);
   if (navTarget !== appliedTarget) {
@@ -1541,11 +1622,17 @@ function StatementsTab() {
     if (t === "payables") setRep("payables");
     if (t === "income-expenditure") setRep("income-expenditure");
     if (t === "statements" || t === "receivables") setRep("receivables");
+    /* wave 93 — item-monthly & ap-aging deep links */
+    if (t === "item-monthly") setRep("item-monthly");
+    if (t === "ap-aging") setRep("ap-aging");
   }
   const PICKS: { key: typeof rep; label: string; icon: typeof Timer }[] = [
     { key: "receivables", label: "Receivables", icon: Timer },
     { key: "payables", label: "Payables", icon: HandCoins },
     { key: "income-expenditure", label: "Income & Expenditure", icon: Scale },
+    /* wave 93 — item monthly & AP aging */
+    { key: "item-monthly", label: "Item monthly", icon: ReceiptText },
+    { key: "ap-aging", label: "AP aging", icon: Hourglass },
   ];
   return (
     <div className="space-y-4">
@@ -1559,6 +1646,8 @@ function StatementsTab() {
       {rep === "receivables" && <ReceivablesReport />}
       {rep === "payables" && <PayablesReport />}
       {rep === "income-expenditure" && <IncomeExpenditureReport />}
+      {rep === "item-monthly" && <ItemMonthlyReport />}
+      {rep === "ap-aging" && <ApAgingReport />}
     </div>
   );
 }
@@ -2138,6 +2227,319 @@ function IncomeExpenditureReport() {
                 <p className="text-xs text-muted-foreground mt-1">income − expenditure · CI3 income &amp; expenditure account</p>
               </CardContent>
             </Card>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+/* ── wave 93 — ITEM MONTHLY — payments pivoted fee item × month. Every invoice
+   receipt in the window is split pro-rata across its bill's item lines (the
+   server does the apportionment; the report only renders the matrix). */
+type ItemMonthlyData = {
+  window: { from: string; to: string };
+  months: string[];
+  rows: { name: string; perMonth: Record<string, number>; totalCents: number }[];
+  monthTotals: Record<string, number>;
+  monthReceipts: Record<string, number>;
+  receiptCount: number;
+  grandTotalCents: number;
+};
+
+/* "2026-09" → "Sep 2026" */
+const MONTH_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const monthLabel = (m: string) => {
+  const [y, mo] = m.split("-");
+  return `${MONTH_SHORT[Number(mo) - 1] ?? m} ${y}`;
+};
+
+function ItemMonthlyReport() {
+  const { currentSchoolId, schools } = useStore();
+  const schoolName = schools.find((s) => s.id === currentSchoolId)?.name ?? "";
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
+  const [data, setData] = useState<ItemMonthlyData | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const load = () => {
+    if (!currentSchoolId) return;
+    setBusy(true);
+    /* empty from/to = the server's default window (school year Sep → Aug) */
+    const params = new URLSearchParams({ tab: "item-monthly" });
+    if (from) params.set("from", from);
+    if (to) params.set("to", to);
+    apiGet<ItemMonthlyData>(`/api/school/${currentSchoolId}/ops/reports?${params.toString()}`)
+      .then(setData)
+      .catch((e) => toast({ title: "Could not load the item matrix", description: e.message, variant: "destructive" }))
+      .finally(() => setBusy(false));
+  };
+  useEffect(() => { load(); }, []); // eslint-disable-line react-hooks/set-state-in-effect
+
+  function exportCsv() {
+    if (!data) return;
+    const cents = (c: number) => (c / 100).toFixed(2);
+    const header = ["Fee item", ...data.months.map(monthLabel), "Total (GHS)"];
+    const lines: (string | number)[][] = data.rows.map((r) => [r.name, ...data.months.map((m) => cents(r.perMonth[m] ?? 0)), cents(r.totalCents)]);
+    lines.push(["MONTH TOTAL", ...data.months.map((m) => cents(data.monthTotals[m] ?? 0)), cents(data.grandTotalCents)]);
+    csvDownload(`Item_Monthly_${data.window.from}_${data.window.to}.csv`, header, lines);
+  }
+
+  const cell = (cents: number) => (
+    <td className={cn("px-3 py-2.5 text-right tabular-nums whitespace-nowrap", cents === 0 && "text-muted-foreground")}>
+      {cents ? fmtCedi(cents) : "—"}
+    </td>
+  );
+
+  return (
+    <div className="space-y-4">
+      <Card className="no-print">
+        <CardContent className="pt-4 flex flex-wrap gap-2 items-end">
+          <div className="space-y-1"><Label className="text-xs">Paid from</Label><DateField value={from} onChange={(v) => setFrom(v ?? "")} className="h-9 w-40" /></div>
+          <div className="space-y-1"><Label className="text-xs">Paid to</Label><DateField value={to} onChange={(v) => setTo(v ?? "")} className="h-9 w-40" /></div>
+          <Button size="sm" className="h-9 gap-1.5" onClick={load} disabled={busy}><FileText className="size-4" /> {busy ? "Loading…" : "Generate matrix"}</Button>
+          <p className="w-full text-xs text-muted-foreground">Defaults to this school year (September to August). Each month column shows the money that landed on each fee item that month.</p>
+        </CardContent>
+      </Card>
+
+      {!data ? <Card><CardContent><LoadingBlock label="Pivoting the payments…" /></CardContent></Card> : (
+        <>
+          <div className="no-print flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-sm text-muted-foreground">
+              <ReceiptText className="size-4" />
+              {data.receiptCount} receipt{data.receiptCount === 1 ? "" : "s"} · <b className="text-foreground tabular-nums">{fmtCedi(data.grandTotalCents)}</b> collected · {fmtDate(data.window.from)} – {fmtDate(data.window.to)}
+            </div>
+            <div className="flex gap-2">
+              <Button size="sm" variant="outline" className="gap-1.5" onClick={exportCsv} disabled={!data.rows.length}><Download className="size-4" /> Export CSV</Button>
+              <Button size="sm" variant="outline" className="gap-1.5" onClick={() => window.print()}><Printer className="size-4" /> Print</Button>
+            </div>
+          </div>
+
+          <div className="print-area">
+            <Card>
+              <CardHeader className="pb-3">
+                <CardTitle className="text-base">Item monthly — payments by fee item · {schoolName}</CardTitle>
+                <p className="text-xs text-muted-foreground">{fmtDate(data.window.from)} to {fmtDate(data.window.to)} · {data.receiptCount} receipts · rendered {new Date().toLocaleString("en-GB")}</p>
+              </CardHeader>
+              <CardContent className="p-0">
+                <div className="overflow-x-auto nice-scroll max-h-[560px]">
+                  <table className="w-full text-sm">
+                    <thead className="sticky top-0 bg-secondary/70 backdrop-blur">
+                      <tr className="text-left border-b text-xs uppercase tracking-wide text-muted-foreground">
+                        <th className="px-3 py-2.5 font-medium">Fee item</th>
+                        {data.months.map((m) => <th key={m} className="px-3 py-2.5 font-medium text-right whitespace-nowrap">{monthLabel(m)}</th>)}
+                        <th className="px-3 py-2.5 font-medium text-right">Total</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {data.rows.length === 0 && <tr><td colSpan={data.months.length + 2}><EmptyState title="No payments in this window" hint="Invoice receipts appear here the moment they are collected." /></td></tr>}
+                      {data.rows.map((r) => (
+                        <tr key={r.name} className="border-b last:border-0 hover:bg-secondary/30">
+                          <td className="px-3 py-2.5 font-medium">{r.name}</td>
+                          {data.months.map((m) => <Fragment key={m}>{cell(r.perMonth[m] ?? 0)}</Fragment>)}
+                          <td className="px-3 py-2.5 text-right tabular-nums font-semibold">{fmtCedi(r.totalCents)}</td>
+                        </tr>
+                      ))}
+                      {data.rows.length > 0 && (
+                        <tr className="border-t-2 bg-primary/5 font-bold">
+                          <td className="px-3 py-3">MONTH TOTAL{data.receiptCount === 1 ? "" : ` · ${data.receiptCount} receipts`}</td>
+                          {data.months.map((m) => (
+                            <td key={m} className="px-3 py-3 text-right tabular-nums whitespace-nowrap">
+                              {fmtCedi(data.monthTotals[m] ?? 0)}
+                              {data.monthReceipts[m] ? <span className="block text-[10px] font-normal text-muted-foreground">{data.monthReceipts[m]} receipt{data.monthReceipts[m] === 1 ? "" : "s"}</span> : null}
+                            </td>
+                          ))}
+                          <td className="px-3 py-3 text-right tabular-nums">{fmtCedi(data.grandTotalCents)}</td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+                <p className="px-3 py-2 text-[10px] text-muted-foreground border-t">Every invoice receipt is split pro-rata across its bill&apos;s item lines.</p>
+              </CardContent>
+            </Card>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+/* ── wave 93 — AP AGING — what the school owes, and how late. Open purchase
+   orders bucketed by days past their expected-delivery date, per supplier and
+   in full detail; approved-but-unpaid payroll rides alongside. */
+type ApAgingData = {
+  asOf: string;
+  suppliers: { supplier: string; phone: string | null; orders: number; totalCents: number; buckets: { current: number; d30: number; d60: number; d90: number; d90plus: number } }[];
+  orders: { poNo: string; supplier: string; supplierPhone: string | null; expectedDate: string | null; createdAt: string; daysPastDue: number; bucket: string; totalCents: number; note: string | null }[];
+  totals: { current: number; d30: number; d60: number; d90: number; d90plus: number; openTotalCents: number; orderCount: number };
+  payroll: { count: number; totalCents: number; rows: { id: string; period: string; totalNetCents: number; approvedByName: string | null; createdAt: string }[] };
+  grandTotalCents: number;
+};
+const AP_BUCKETS: { key: keyof ApAgingData["totals"]; label: string }[] = [
+  { key: "current", label: "Current" },
+  { key: "d30", label: "1–30 days" },
+  { key: "d60", label: "31–60 days" },
+  { key: "d90", label: "61–90 days" },
+  { key: "d90plus", label: "90+ days" },
+];
+
+function ApAgingReport() {
+  const { currentSchoolId, schools } = useStore();
+  const schoolName = schools.find((s) => s.id === currentSchoolId)?.name ?? "";
+  const [data, setData] = useState<ApAgingData | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const load = () => {
+    if (!currentSchoolId) return;
+    setBusy(true);
+    apiGet<ApAgingData>(`/api/school/${currentSchoolId}/ops/finance?action=ap-aging`)
+      .then(setData)
+      .catch((e) => toast({ title: "Could not age the payables", description: e.message, variant: "destructive" }))
+      .finally(() => setBusy(false));
+  };
+  useEffect(() => { load(); }, []); // eslint-disable-line react-hooks/set-state-in-effect
+
+  function exportCsv() {
+    if (!data) return;
+    const cents = (c: number) => (c / 100).toFixed(2);
+    const header = ["Supplier", "Phone", "Orders", "Current (GHS)", "1-30 (GHS)", "31-60 (GHS)", "61-90 (GHS)", "90+ (GHS)", "Total (GHS)"];
+    const lines: (string | number)[][] = data.suppliers.map((s) => [s.supplier, s.phone ?? "", s.orders, cents(s.buckets.current), cents(s.buckets.d30), cents(s.buckets.d60), cents(s.buckets.d90), cents(s.buckets.d90plus), cents(s.totalCents)]);
+    lines.push(["TOTAL", "", data.totals.orderCount, cents(data.totals.current), cents(data.totals.d30), cents(data.totals.d60), cents(data.totals.d90), cents(data.totals.d90plus), cents(data.totals.openTotalCents)]);
+    csvDownload(`AP_Aging_${new Date().toISOString().slice(0, 10)}.csv`, header, lines);
+  }
+
+  /* severity ramp — no blue/indigo: amber → orange → red as lateness grows */
+  const dueTone = (d: number) =>
+    d <= 0 ? "text-muted-foreground" : d <= 30 ? "text-amber-600" : d <= 60 ? "text-orange-600" : d <= 90 ? "text-red-600" : "text-destructive font-semibold";
+
+  return (
+    <div className="space-y-4">
+      {!data ? <Card><CardContent><LoadingBlock label="Aging the payables…" /></CardContent></Card> : (
+        <>
+          <div className="no-print flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-sm text-muted-foreground">
+              <Hourglass className="size-4" />
+              {data.totals.orderCount} open order{data.totals.orderCount === 1 ? "" : "s"} · <b className="text-foreground tabular-nums">{fmtCedi(data.totals.openTotalCents)}</b> owed to suppliers · aged as of {fmtDate(data.asOf)}
+            </div>
+            <div className="flex gap-2">
+              <Button size="sm" variant="outline" className="gap-1.5" onClick={exportCsv} disabled={!data.suppliers.length}><Download className="size-4" /> Export CSV</Button>
+              <Button size="sm" variant="outline" className="gap-1.5" onClick={() => window.print()}><Printer className="size-4" /> Print</Button>
+            </div>
+          </div>
+
+          {/* bucket summary cards */}
+          <div className="print-area space-y-4">
+            <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-5 gap-3">
+              {AP_BUCKETS.map((b, i) => (
+                <StatCard
+                  key={b.key}
+                  icon={<Hourglass className="size-4" />}
+                  label={b.label}
+                  value={fmtCedi(data.totals[b.key], { compact: true })}
+                  tone={b.key === "current" ? "default" : i >= 3 ? "danger" : "gold"}
+                  sub={b.key === "current" ? "not yet due" : "days overdue"}
+                />
+              ))}
+            </div>
+
+            {/* per-supplier aging */}
+            <Card>
+              <CardHeader className="pb-3">
+                <CardTitle className="text-base">Accounts-payable aging — {schoolName}</CardTitle>
+                <p className="text-xs text-muted-foreground">Open purchase orders per supplier, bucketed by days past expected delivery · rendered {new Date().toLocaleString("en-GB")}</p>
+              </CardHeader>
+              <CardContent className="p-0">
+                <div className="overflow-x-auto nice-scroll max-h-[420px]">
+                  <table className="w-full text-sm">
+                    <thead className="sticky top-0 bg-secondary/70 backdrop-blur">
+                      <tr className="text-left border-b text-xs uppercase tracking-wide text-muted-foreground">
+                        <th className="px-3 py-2.5 font-medium">Supplier</th>
+                        <th className="px-3 py-2.5 font-medium text-right">Orders</th>
+                        {AP_BUCKETS.map((b) => <th key={b.key} className="px-3 py-2.5 font-medium text-right">{b.label}</th>)}
+                        <th className="px-3 py-2.5 font-medium text-right">Total</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {data.suppliers.length === 0 && <tr><td colSpan={AP_BUCKETS.length + 3}><EmptyState title="No open purchase orders" hint="Everything ordered has been received or cancelled — nothing is owed to suppliers." /></td></tr>}
+                      {data.suppliers.map((s) => (
+                        <tr key={s.supplier} className="border-b last:border-0 hover:bg-secondary/30">
+                          <td className="px-3 py-2.5">
+                            <div className="font-medium">{s.supplier}</div>
+                            {s.phone && <div className="text-[11px] text-muted-foreground">{s.phone}</div>}
+                          </td>
+                          <td className="px-3 py-2.5 text-right tabular-nums">{s.orders}</td>
+                          {AP_BUCKETS.map((b) => (
+                            <td key={b.key} className={cn("px-3 py-2.5 text-right tabular-nums whitespace-nowrap", s.buckets[b.key] === 0 && "text-muted-foreground")}>
+                              {s.buckets[b.key] ? fmtCedi(s.buckets[b.key]) : "—"}
+                            </td>
+                          ))}
+                          <td className="px-3 py-2.5 text-right tabular-nums font-semibold">{fmtCedi(s.totalCents)}</td>
+                        </tr>
+                      ))}
+                      {data.suppliers.length > 0 && (
+                        <tr className="border-t-2 bg-primary/5 font-bold">
+                          <td className="px-3 py-3">TOTAL — {data.suppliers.length} supplier{data.suppliers.length === 1 ? "" : "s"}</td>
+                          <td className="px-3 py-3 text-right tabular-nums">{data.totals.orderCount}</td>
+                          {AP_BUCKETS.map((b) => <td key={b.key} className="px-3 py-3 text-right tabular-nums whitespace-nowrap">{fmtCedi(data.totals[b.key])}</td>)}
+                          <td className="px-3 py-3 text-right tabular-nums">{fmtCedi(data.totals.openTotalCents)}</td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </CardContent>
+            </Card>
+
+            {/* open order detail */}
+            <Card>
+              <CardHeader className="pb-3"><CardTitle className="text-base">Open orders — oldest expected first</CardTitle></CardHeader>
+              <CardContent className="p-0">
+                <div className="overflow-x-auto nice-scroll max-h-[360px]">
+                  <table className="w-full text-sm">
+                    <thead className="sticky top-0 bg-secondary/70 backdrop-blur">
+                      <tr className="text-left border-b text-xs uppercase tracking-wide text-muted-foreground">
+                        <th className="px-3 py-2.5 font-medium">PO #</th>
+                        <th className="px-3 py-2.5 font-medium">Supplier</th>
+                        <th className="px-3 py-2.5 font-medium hidden md:table-cell">Expected</th>
+                        <th className="px-3 py-2.5 font-medium text-right">Days past due</th>
+                        <th className="px-3 py-2.5 font-medium hidden lg:table-cell">Note</th>
+                        <th className="px-3 py-2.5 font-medium text-right">Amount</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {data.orders.length === 0 && <tr><td colSpan={6}><EmptyState title="No open orders to age" /></td></tr>}
+                      {data.orders.map((o) => (
+                        <tr key={o.poNo} className="border-b last:border-0 hover:bg-secondary/30">
+                          <td className="px-3 py-2.5 font-mono text-xs">{o.poNo}</td>
+                          <td className="px-3 py-2.5">
+                            <div className="font-medium">{o.supplier}</div>
+                            {o.supplierPhone && <div className="text-[11px] text-muted-foreground">{o.supplierPhone}</div>}
+                          </td>
+                          <td className="px-3 py-2.5 hidden md:table-cell text-muted-foreground whitespace-nowrap">{o.expectedDate ? fmtDate(o.expectedDate) : fmtDate(o.createdAt)}</td>
+                          <td className={cn("px-3 py-2.5 text-right tabular-nums whitespace-nowrap", dueTone(o.daysPastDue))}>
+                            {o.daysPastDue > 0 ? `${o.daysPastDue} day${o.daysPastDue === 1 ? "" : "s"}` : "not yet due"}
+                          </td>
+                          <td className="px-3 py-2.5 hidden lg:table-cell text-muted-foreground text-xs max-w-56 truncate">{o.note ?? "—"}</td>
+                          <td className="px-3 py-2.5 text-right tabular-nums font-semibold">{fmtCedi(o.totalCents)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </CardContent>
+            </Card>
+
+            {/* staff obligation rides alongside */}
+            <div className={cn("flex items-center justify-between rounded-xl border-2 px-4 py-3.5", data.grandTotalCents > 0 ? "border-destructive/40 bg-destructive/5" : "border-border bg-secondary/40")}>
+              <div>
+                <div className="font-bold text-lg">TOTAL PAYABLE</div>
+                <div className="text-xs text-muted-foreground">
+                  open orders {fmtCedi(data.totals.openTotalCents)} · approved payroll awaiting settlement: {data.payroll.count} run{data.payroll.count === 1 ? "" : "s"} ({fmtCedi(data.payroll.totalCents)})
+                </div>
+              </div>
+              <div className={cn("text-2xl font-bold tabular-nums", data.grandTotalCents > 0 ? "text-destructive" : "")}>{fmtCedi(data.grandTotalCents)}</div>
+            </div>
           </div>
         </>
       )}

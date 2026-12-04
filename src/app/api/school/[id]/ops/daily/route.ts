@@ -579,18 +579,41 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   }
 
   if (action === "enroll") {
-    const { serviceId, studentIds, priceCentsOverride } = body;
+    const { serviceId, studentIds, priceCentsOverride, autoOptIn } = body;
     if (!serviceId || !Array.isArray(studentIds) || !studentIds.length) return NextResponse.json({ error: "serviceId and studentIds[] required" }, { status: 400 });
     let n = 0;
     for (const studentId of studentIds) {
       await db.dailyServiceEnrollment.upsert({
         where: { serviceId_studentId: { serviceId, studentId } },
-        update: { active: true, priceCentsOverride: priceCentsOverride ? Number(priceCentsOverride) : null },
-        create: { serviceId, studentId, priceCentsOverride: priceCentsOverride ? Number(priceCentsOverride) : null },
+        update: { active: true, priceCentsOverride: priceCentsOverride ? Number(priceCentsOverride) : null, ...(typeof autoOptIn === "boolean" ? { autoOptIn } : {}) },
+        create: { serviceId, studentId, priceCentsOverride: priceCentsOverride ? Number(priceCentsOverride) : null, autoOptIn: autoOptIn === true },
       });
       n++;
     }
     return NextResponse.json({ enrolled: n });
+  }
+
+  // wave 93 — persistent breakfast/water subscription (standing order): the
+  // counter can flip a learner's autoOptIn for one optional service without
+  // opening the admin enrolment dialog. Collect-level permission (cashiers and
+  // teachers do this at the till every morning).
+  if (action === "set-subscription") {
+    const { studentId, serviceId, autoOptIn } = body;
+    if (!studentId || !serviceId) return NextResponse.json({ error: "studentId and serviceId are required" }, { status: 400 });
+    const svc = await db.dailyService.findFirst({ where: { id: serviceId, schoolId } });
+    if (!svc) return NextResponse.json({ error: "Service not found" }, { status: 404 });
+    if (!svc.optInDaily) return NextResponse.json({ error: "Only opt-in services (e.g. breakfast, sachet water) take a standing order" }, { status: 400 });
+    const enrollment = await db.dailyServiceEnrollment.upsert({
+      where: { serviceId_studentId: { serviceId, studentId } },
+      update: { autoOptIn: autoOptIn === true, active: true },
+      create: { serviceId, studentId, autoOptIn: autoOptIn === true },
+    });
+    await logDailyFeeAudit(db, {
+      schoolId, studentId, actionType: "SUBSCRIPTION_SET", serviceCode: svc.name, amountCents: 0,
+      performedByName: user.fullName, performedByRole: user.role,
+      reference: enrollment.id, notes: autoOptIn ? "standing order ON — auto-prefill at the counter" : "standing order OFF",
+    });
+    return NextResponse.json({ enrollment: { id: enrollment.id, serviceId: enrollment.serviceId, autoOptIn: enrollment.autoOptIn, active: enrollment.active } });
   }
 
   if (action === "unenroll") {

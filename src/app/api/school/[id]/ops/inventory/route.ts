@@ -7,6 +7,7 @@ import { nextReceiptNo } from "@/lib/codes";
 // ── GET /api/school/[id]/ops/inventory — items, movements, suppliers ──
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id: schoolId } = await params;
+  const url = new URL(req.url);
   const auth = await opsAuth(req, schoolId, "GET", { perms: ["inventory.view"] });
   if (!auth.ok) return auth.res;
 
@@ -18,6 +19,8 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     include: { item: true, student: true },
   });
   const suppliers = await db.supplier.findMany({ where: { schoolId }, orderBy: { name: "asc" } });
+  // wave 93 — school-defined inventory item categories
+  const itemCategories = await db.customCategory.findMany({ where: { schoolId, kind: "INVENTORY", active: true }, orderBy: { name: "asc" } });
 
   const stockValue = items.reduce((s, i) => s + i.stockQty * i.unitCostCents, 0);
   const lowStock = items.filter((i) => i.stockQty < i.reorderLevel);
@@ -42,11 +45,21 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
   const monthStart = new Date(); monthStart.setDate(1); monthStart.setHours(0, 0, 0, 0);
   const returns30 = returnLines.filter((l) => l.createdAt >= monthStart).reduce((s, l) => s + (l.amountCents ?? 0), 0);
 
-  // counter sales (POS): group ISSUE movements carrying a saleNo
+  // counter sales (POS): group ISSUE movements carrying a saleNo.
+  // wave 93 — with from/to the query widens into the full sales-history window
+  // (default keeps the recent-24 feed the POS tab shows).
+  const salesFrom = url.searchParams.get("from");
+  const salesTo = url.searchParams.get("to");
+  const salesRange = salesFrom || salesTo
+    ? {
+        ...(salesFrom && /^\d{4}-\d{2}-\d{2}$/.test(salesFrom) ? { gte: new Date(`${salesFrom}T00:00:00.000Z`) } : {}),
+        ...(salesTo && /^\d{4}-\d{2}-\d{2}$/.test(salesTo) ? { lte: new Date(`${salesTo}T23:59:59.999Z`) } : {}),
+      }
+    : undefined;
   const saleLines = await db.stockMovement.findMany({
-    where: { schoolId, type: "ISSUE", saleNo: { not: null } },
+    where: { schoolId, type: "ISSUE", saleNo: { not: null }, ...(salesRange ? { createdAt: salesRange } : {}) },
     orderBy: { createdAt: "desc" },
-    take: 240,
+    take: salesRange ? 2000 : 240,
     include: { item: true },
   });
   const saleMap: Record<string, { saleNo: string; buyer: string; method: string; total: number; at: string; lines: { item: string; qty: number; amount: number }[] }> = {};
@@ -60,7 +73,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     saleMap[no].lines.push({ item: l.item.name, qty: Math.abs(l.qty), amount: l.amountCents ?? 0 });
     if (l.note?.startsWith("METHOD:")) saleMap[no].method = l.note.slice(7);
   }
-  const sales = Object.values(saleMap).sort((a, b) => (a.at < b.at ? 1 : -1)).slice(0, 24);
+  const sales = Object.values(saleMap).sort((a, b) => (a.at < b.at ? 1 : -1)).slice(0, salesRange ? 400 : 24);
   const monthStart2 = new Date(); monthStart2.setDate(1); monthStart2.setHours(0, 0, 0, 0);
   const salesMonth = saleLines.filter((l) => l.createdAt >= monthStart2).reduce((s, l) => s + (l.amountCents ?? 0), 0);
 
@@ -73,6 +86,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
       chargedToInvoice: m.chargedToInvoice, note: m.note, createdAt: m.createdAt,
     })),
     suppliers: suppliers.map((s) => ({ id: s.id, name: s.name, phone: s.phone, email: s.email, itemsSupplied: s.itemsSupplied, notes: s.notes })),
+    itemCategories: itemCategories.map((c) => ({ id: c.id, name: c.name })),
     stats: { stockValue, lowStock: lowStock.length, items: items.length, movements: movements.length, salesMonth, salesCount: sales.length, returns30, pendingOrders: purchaseOrders.filter((p) => p.status === "PENDING").length, pendingOrdersValue: purchaseOrders.filter((p) => p.status === "PENDING").reduce((s, p) => s + p.totalCents, 0) },
     lowStockItems: lowStock.map((i) => ({ id: i.id, name: i.name, stockQty: i.stockQty, reorderLevel: i.reorderLevel, unit: i.unit })),
     students: students.map((e) => ({ id: e.studentId, name: `${e.student.firstName} ${e.student.lastName}`, classroom: e.classroom.name })),
@@ -93,6 +107,30 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   const auth = await opsAuth(req, schoolId, "POST", { perms: action === "sale" ? ["inventory.pos", "inventory.manage"] : ["inventory.manage"] });
   if (!auth.ok) return auth.res;
   const user = auth.user;
+
+  // ── wave 93 — school-defined inventory item categories ──
+  if (action === "item-cat-save") {
+    const { id, name } = body;
+    const trimmed = (name ?? "").toString().trim();
+    if (!trimmed) return NextResponse.json({ error: "Category name is required" }, { status: 400 });
+    if (trimmed.length > 40) return NextResponse.json({ error: "Keep the category name under 40 characters" }, { status: 400 });
+    if (id) {
+      const existing = await db.customCategory.findUnique({ where: { id } });
+      if (!existing || existing.schoolId !== schoolId || existing.kind !== "INVENTORY") return NextResponse.json({ error: "Category not found" }, { status: 404 });
+      const cat = await db.customCategory.update({ where: { id }, data: { name: trimmed, active: typeof body.active === "boolean" ? body.active : existing.active } });
+      return NextResponse.json({ category: cat });
+    }
+    const cat = await db.customCategory.create({ data: { schoolId, kind: "INVENTORY", name: trimmed } }).catch(() => null);
+    if (!cat) return NextResponse.json({ error: `"${trimmed}" is already a category` }, { status: 409 });
+    return NextResponse.json({ category: cat });
+  }
+
+  if (action === "item-cat-delete") {
+    const existing = await db.customCategory.findUnique({ where: { id: body.id } });
+    if (!existing || existing.schoolId !== schoolId || existing.kind !== "INVENTORY") return NextResponse.json({ error: "Category not found" }, { status: 404 });
+    await db.customCategory.delete({ where: { id: existing.id } });
+    return NextResponse.json({ ok: true });
+  }
 
   if (action === "save-item") {
     const { id, name, sku, category, unit, unitCostCents, sellPriceCents, reorderLevel, location, initialQty } = body;
