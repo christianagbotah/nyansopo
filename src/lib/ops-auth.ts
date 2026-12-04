@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getUser, canOperateSchool } from "@/lib/session";
 import { canAny } from "@/lib/rbac";
-import { isPlatformRole } from "@/lib/platform-auth";
 
 export type OpsAuth =
   | { ok: true; user: NonNullable<Awaited<ReturnType<typeof getUser>>>; schoolId: string }
@@ -56,7 +55,7 @@ export async function opsAuth(req: NextRequest, schoolId: string, mode: "GET" | 
   if (mode === "POST") {
     if (!canOperate) return { ok: false, res: NextResponse.json({ error: "Forbidden — you cannot operate this school" }, { status: 403 }) };
     if (!hasPerms) return { ok: false, res: NextResponse.json({ error: "Forbidden — missing permission for this action" }, { status: 403 }) };
-    if (!opts?.bypassSubscription && !isPlatformRole(user.role)) {
+    if (!opts?.bypassSubscription && user.role !== "SYSTEM_ADMIN") {
       const enforcement = await subscriptionEnforcement(schoolId);
       if (enforcement === "expired") {
         return {

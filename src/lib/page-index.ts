@@ -19,7 +19,7 @@ import {
   Trophy, Medal, BookUser, Footprints, Truck, AlarmClock, Target,
   DoorOpen, CalendarClock, PhoneCall, Mailbox, CalendarRange, BellRing, FileBadge, Stamp, Gauge, GitMerge, History,
   Table2, Database, Globe, Newspaper, Image, Inbox, FileText, IdCard, Megaphone, BookPlus, UserCheck, Grid3x3,
-  HandHeart, Radar, CreditCard, KeyRound, Rocket, Database,
+  HandHeart, Radar, CreditCard, KeyRound, Rocket,
 } from "lucide-react";
 
 export type PageEntry = {
