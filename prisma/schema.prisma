@@ -129,6 +129,7 @@ model School {
   establishedYear      Int?
   studentsOnRoll       Int                   @default(0)
   logoColor            String                @default("#0F6B47")
+  subdomain            String?               @unique // tenant slug → <slug>-nyansapo.lightworldtech.com (Cloudflare-managed)
   createdAt            DateTime              @default(now())
   users                User[]
   classrooms           Classroom[]
