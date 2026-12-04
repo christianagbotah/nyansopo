@@ -685,18 +685,20 @@ function PagesTab({ setting, busy, act }: { setting: SettingRow | null; busy: bo
   const [aboutUs, setAboutUs] = useState(setting?.aboutUs ?? "");
   const [terms, setTerms] = useState(setting?.terms ?? "");
   const [privacy, setPrivacy] = useState(setting?.privacy ?? "");
+  const [dataProtection, setDataProtection] = useState((setting as any)?.dataProtection ?? "");
   const [contactEmail, setContactEmail] = useState(setting?.contactEmail ?? "");
   const [contactPhone, setContactPhone] = useState(setting?.contactPhone ?? "");
   const [aboutPic, setAboutPic] = useState<string | null>(null);
 
   // adjust-to-props pattern (no effect): re-seed the form when the saved setting changes
-  const signature = [setting?.aboutUs, setting?.terms, setting?.privacy, setting?.contactEmail, setting?.contactPhone, setting?.aboutUsImageId].join("\u0000");
+  const signature = [setting?.aboutUs, setting?.terms, setting?.privacy, (setting as any)?.dataProtection, setting?.contactEmail, setting?.contactPhone, setting?.aboutUsImageId].join("\u0000");
   const [seen, setSeen] = useState(signature);
   if (seen !== signature) {
     setSeen(signature);
     setAboutUs(setting?.aboutUs ?? "");
     setTerms(setting?.terms ?? "");
     setPrivacy(setting?.privacy ?? "");
+    setDataProtection((setting as any)?.dataProtection ?? "");
     setContactEmail(setting?.contactEmail ?? "");
     setContactPhone(setting?.contactPhone ?? "");
     setAboutPic(null);
@@ -736,9 +738,12 @@ function PagesTab({ setting, busy, act }: { setting: SettingRow | null; busy: bo
             <Textarea rows={5} value={privacy} onChange={(e) => setPrivacy(e.target.value)} />
           </FormField>
         </FormGrid>
+        <FormField label="Data protection (Ghana DPA)" hint="Data Protection Act 2012 (Act 843) — registration status, what you collect, retention, data-subject rights. Shows a 'Data protection' footer link on the public site.">
+          <Textarea rows={5} value={dataProtection} onChange={(e) => setDataProtection(e.target.value)} placeholder={"Data controller: … (school name)\nDPA registration no.: …\nWe collect: …\nRetention: …\nRights: access, correction, deletion — contact the headteacher's office."} />
+        </FormField>
         <Button
           disabled={busy}
-          onClick={() => act({ action: "settings.save", aboutUs, terms, privacy, contactEmail, contactPhone, aboutUsImage: aboutPic ?? undefined }, "Pages saved")}
+          onClick={() => act({ action: "settings.save", aboutUs, terms, privacy, dataProtection, contactEmail, contactPhone, aboutUsImage: aboutPic ?? undefined }, "Pages saved")}
         >
           {busy ? "Saving…" : "Save pages"}
         </Button>

@@ -3416,6 +3416,7 @@ model SiteSetting {
   aboutUsImageId String?
   terms          String?
   privacy        String?
+  dataProtection String? // wave 90 — Ghana Data Protection Act page (DPA registration, retention, rights)
   contactEmail   String?
   contactPhone   String?
   updatedAt      DateTime @updatedAt

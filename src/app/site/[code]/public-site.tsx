@@ -26,7 +26,7 @@ export type SitePayload = {
   staff: { id: string; fullName: string; role: string; title: string | null; qualification: string | null }[];
 };
 
-type PageId = "home" | "about" | "events" | "news" | "gallery" | "staff" | "contact" | "terms" | "privacy";
+type PageId = "home" | "about" | "events" | "news" | "gallery" | "staff" | "contact" | "terms" | "privacy" | "data-protection";
 
 const NAV: { id: PageId; label: string }[] = [
   { id: "home", label: "Home" },
@@ -117,6 +117,7 @@ export default function PublicSite({ data }: { data: SitePayload }) {
         {page === "contact" && <ContactPage data={data} accent={accent} />}
         {page === "terms" && <StaticPage title="Terms &amp; conditions" body={data.terms} accent={accent} />}
         {page === "privacy" && <StaticPage title="Privacy policy" body={data.privacy} accent={accent} />}
+        {page === "data-protection" && <StaticPage title="Data protection" body={data.dataProtection} accent={accent} />}
       </main>
 
       {/* footer */}
@@ -139,6 +140,7 @@ export default function PublicSite({ data }: { data: SitePayload }) {
             <div className="mb-1.5 font-semibold text-neutral-700">Legal</div>
             <button className="block underline hover:text-neutral-700" onClick={() => go("terms")}>Terms &amp; conditions</button>
             <button className="mt-1 block underline hover:text-neutral-700" onClick={() => go("privacy")}>Privacy policy</button>
+            {(data as any).dataProtection && <button className="mt-1 block underline hover:text-neutral-700" onClick={() => go("data-protection")}>Data protection</button>}
           </div>
         </div>
         <div className="border-t border-neutral-100 py-3 text-center text-[11px] text-neutral-400">
