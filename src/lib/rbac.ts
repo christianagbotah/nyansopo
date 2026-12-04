@@ -193,6 +193,11 @@ export const ROLE_DEFAULTS: Record<string, string[] | "*"> = {
     "daily.view", "daily.collect",
     "transport.view", "transport.conduct", "messages.use",
     "shop.manage",
+    // iEduPro navigation_cashier.php parity — the legacy level-4 cashier sidebar
+    // also showed fee rates, discount assignments, transport student assignment
+    // and "my profile": those menu items exist here too, so grant the defaults.
+    // (Narrow it per-user from RBAC › Users if a school prefers.)
+    "daily.manage", "discounts.manage", "transport.manage", "staffhub.self",
   ],
   BUS_CONDUCTOR: [
     "students.view", "transport.view", "transport.conduct", "daily.view", "staffhub.self", "messages.use",
@@ -218,6 +223,11 @@ export const ROLE_DEFAULTS: Record<string, string[] | "*"> = {
     // wave 59: teachers can view the visitors book — the front-desk "to see
     // who" alert deep-links here, and staff can check who is waiting for them
     "frontoffice.view",
+    // iEduPro teacher/navigation.php parity — the legacy teacher sidebar also
+    // showed the staff (teacher) list, the library catalogue and transport.
+    // Read-only grants: the teaching directory, browsing books and viewing
+    // routes, matching what learners' teachers could always see.
+    "staff.view", "library.view",
   ],
   // non-teaching staff often man the front desk (secretary / receptionist)
   NON_TEACHING: ["staffhub.self", "messages.use", "frontoffice.view", "frontoffice.manage", "certificates.view", "certificates.manage", "siren.manage", "office.use", "shop.manage"],

@@ -70,8 +70,8 @@ const RbacConsole = dynamic(() => import("@/components/modules/rbac-console").th
 const CashierConsole = dynamic(() => import("@/components/modules/cashier-console").then((m: any) => m.CashierConsole), { loading: () => <ModuleSkeleton /> });
 const ConductorPortal = dynamic(() => import("@/components/modules/conductor-portal").then((m: any) => m.ConductorPortal), { loading: () => <ModuleSkeleton /> });
 const StaffPortal = dynamic(() => import("@/components/modules/staff-portal").then((m: any) => m.StaffPortal), { loading: () => <ModuleSkeleton /> });
-const ParentPortal = dynamic(() => import("@/components/modules/parent-portal").then((m: any) => m.ParentPortal), { loading: () => <ModuleSkeleton /> });
-const StudentPortal = dynamic(() => import("@/components/modules/student-portal").then((m: any) => m.StudentPortal), { loading: () => <ModuleSkeleton /> });
+const ParentPortal = dynamic<{ target?: NavTarget }>(() => import("@/components/modules/parent-portal").then((m: any) => m.ParentPortal), { loading: () => <ModuleSkeleton /> });
+const StudentPortal = dynamic<{ target?: NavTarget }>(() => import("@/components/modules/student-portal").then((m: any) => m.StudentPortal), { loading: () => <ModuleSkeleton /> });
 const Boarding = dynamic(() => import("@/components/modules/boarding").then((m: any) => m.Boarding), { loading: () => <ModuleSkeleton /> });
 const Discipline = dynamic(() => import("@/components/modules/discipline").then((m: any) => m.Discipline), { loading: () => <ModuleSkeleton /> });
 const Health = dynamic(() => import("@/components/modules/health").then((m: any) => m.Health), { loading: () => <ModuleSkeleton /> });
@@ -85,7 +85,7 @@ const AuditTrail = dynamic(() => import("@/components/modules/audit").then((m: a
 const SyncCenter = dynamic(() => import("@/components/modules/sync-center").then((m: any) => m.SyncCenter), { loading: () => <ModuleSkeleton /> });
 const Website = dynamic(() => import("@/components/modules/website").then((m: any) => m.Website), { loading: () => <ModuleSkeleton /> });
 const Siren = dynamic(() => import("@/components/modules/siren").then((m: any) => m.Siren), { loading: () => <ModuleSkeleton /> });
-const SirenTicker = dynamic(() => import("@/components/modules/siren").then((m: any) => m.SirenTicker), { ssr: false });
+const SirenTicker = dynamic<{ schoolId: string | null }>(() => import("@/components/modules/siren").then((m: any) => m.SirenTicker), { ssr: false });
 const AiCopilot = dynamic(() => import("@/components/owner-assistant").then((m: any) => m.AiCopilot), { ssr: false });
 const Waec = dynamic(() => import("@/components/modules/waec").then((m: any) => m.Waec), { loading: () => <ModuleSkeleton /> });
 const StaffCpd = dynamic(() => import("@/components/modules/staff-cpd").then((m: any) => m.StaffCpd), { loading: () => <ModuleSkeleton /> });
@@ -107,7 +107,7 @@ import {
   PanelLeftClose, PanelLeftOpen, Palette, SlidersHorizontal, Archive, FileText, BookMarked, Target, PiggyBank, Award, IdCard,
   MessagesSquare, Landmark as LedgerIcon, DatabaseBackup, Gavel, HeartPulse, Stethoscope, Ruler, Trophy, Footprints,
   DoorOpen, CalendarClock, FileBadge, History, Truck, AlarmClock, Globe, BadgeCheck, ClipboardCheck,
-  BookPlus, HandHeart, Store, Radar, BadgePercent, CreditCard, KeyRound, Rocket,
+  BookPlus, HandHeart, Store, Radar, BadgePercent, CreditCard, KeyRound, Rocket, ScrollText, Megaphone,
 } from "lucide-react";
 
 type NavLeaf = { id: string; label: string; icon?: any; target?: NavTarget };
@@ -193,16 +193,27 @@ const PARENT_MENU: NavItem[] = [
 
 /* wave 87 — the learner portal gets the same grouped navigation the parent
    portal has (ONE menu): every entry opens the learner module with a tab
-   target. Groups mirror the portal's own tabs — Home, Academics, School life. */
+   target. Groups mirror the portal's own tabs — Home, Academics, School life,
+   Me. iEduPro parity: every page on the legacy student sidebar (subjects,
+   teachers, invoices/payment, study material, syllabus, transport,
+   noticeboard, account) is a first-class menu item here too. */
 const STUDENT_MENU: NavItem[] = [
   { id: "campus", label: "Overview", icon: Home, section: "Home", target: { tab: "overview" } },
   { id: "campus", label: "Homework", icon: BookPlus, section: "Academics", target: { tab: "homework" } },
   { id: "campus", label: "Timetable", icon: CalendarDays, section: "Academics", target: { tab: "timetable" } },
+  { id: "campus", label: "Subjects", icon: BookOpen, section: "Academics", target: { tab: "subjects" } },
+  { id: "campus", label: "My teachers", icon: Users, section: "Academics", target: { tab: "teachers" } },
   { id: "campus", label: "My results", icon: GraduationCap, section: "Academics", target: { tab: "results" } },
   { id: "campus", label: "Attendance", icon: CalendarCheck, section: "Academics", target: { tab: "attendance" } },
   { id: "campus", label: "Online exams", icon: Laptop, section: "Academics", target: { tab: "exams" } },
+  { id: "campus", label: "Study material", icon: FileText, section: "Academics", target: { tab: "studymaterial" } },
+  { id: "campus", label: "Syllabus", icon: ScrollText, section: "Academics", target: { tab: "syllabus" } },
+  { id: "campus", label: "Fees & receipts", icon: Wallet, section: "School life", target: { tab: "fees" } },
   { id: "campus", label: "Library", icon: BookOpen, section: "School life", target: { tab: "library" } },
+  { id: "campus", label: "Transport", icon: Bus, section: "School life", target: { tab: "transport" } },
+  { id: "campus", label: "Noticeboard", icon: Megaphone, section: "School life", target: { tab: "noticeboard" } },
   { id: "campus", label: "Messages", icon: MessageSquareText, section: "School life", target: { tab: "messages" } },
+  { id: "campus", label: "My account", icon: UserRound, section: "Me", target: { tab: "account" } },
 ];
 
 /* iEduPro level bands — classroom gradeLevel → the CI3 class groups
