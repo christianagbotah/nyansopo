@@ -70,8 +70,8 @@ const RbacConsole = dynamic(() => import("@/components/modules/rbac-console").th
 const CashierConsole = dynamic(() => import("@/components/modules/cashier-console").then((m: any) => m.CashierConsole), { loading: () => <ModuleSkeleton /> });
 const ConductorPortal = dynamic(() => import("@/components/modules/conductor-portal").then((m: any) => m.ConductorPortal), { loading: () => <ModuleSkeleton /> });
 const StaffPortal = dynamic(() => import("@/components/modules/staff-portal").then((m: any) => m.StaffPortal), { loading: () => <ModuleSkeleton /> });
-const ParentPortal = dynamic(() => import("@/components/modules/parent-portal").then((m: any) => m.ParentPortal), { loading: () => <ModuleSkeleton /> });
-const StudentPortal = dynamic(() => import("@/components/modules/student-portal").then((m: any) => m.StudentPortal), { loading: () => <ModuleSkeleton /> });
+const ParentPortal = dynamic<{ target?: NavTarget }>(() => import("@/components/modules/parent-portal").then((m: any) => m.ParentPortal), { loading: () => <ModuleSkeleton /> });
+const StudentPortal = dynamic<{ target?: NavTarget }>(() => import("@/components/modules/student-portal").then((m: any) => m.StudentPortal), { loading: () => <ModuleSkeleton /> });
 const Boarding = dynamic(() => import("@/components/modules/boarding").then((m: any) => m.Boarding), { loading: () => <ModuleSkeleton /> });
 const Discipline = dynamic(() => import("@/components/modules/discipline").then((m: any) => m.Discipline), { loading: () => <ModuleSkeleton /> });
 const Health = dynamic(() => import("@/components/modules/health").then((m: any) => m.Health), { loading: () => <ModuleSkeleton /> });
@@ -81,11 +81,12 @@ const StaffDaily = dynamic(() => import("@/components/modules/staff-daily").then
 const TimetableIntel = dynamic(() => import("@/components/modules/timetable-intel").then((m: any) => m.TimetableIntel), { loading: () => <ModuleSkeleton /> });
 const FrontOffice = dynamic(() => import("@/components/modules/front-office").then((m: any) => m.FrontOffice), { loading: () => <ModuleSkeleton /> });
 const Certificates = dynamic(() => import("@/components/modules/certificates").then((m: any) => m.Certificates), { loading: () => <ModuleSkeleton /> });
+const Alumni = dynamic(() => import("@/components/modules/alumni").then((m: any) => m.Alumni), { loading: () => <ModuleSkeleton /> });
 const AuditTrail = dynamic(() => import("@/components/modules/audit").then((m: any) => m.AuditTrail), { loading: () => <ModuleSkeleton /> });
 const SyncCenter = dynamic(() => import("@/components/modules/sync-center").then((m: any) => m.SyncCenter), { loading: () => <ModuleSkeleton /> });
 const Website = dynamic(() => import("@/components/modules/website").then((m: any) => m.Website), { loading: () => <ModuleSkeleton /> });
 const Siren = dynamic(() => import("@/components/modules/siren").then((m: any) => m.Siren), { loading: () => <ModuleSkeleton /> });
-const SirenTicker = dynamic(() => import("@/components/modules/siren").then((m: any) => m.SirenTicker), { ssr: false });
+const SirenTicker = dynamic<{ schoolId: string | null }>(() => import("@/components/modules/siren").then((m: any) => m.SirenTicker), { ssr: false });
 const AiCopilot = dynamic(() => import("@/components/owner-assistant").then((m: any) => m.AiCopilot), { ssr: false });
 const Waec = dynamic(() => import("@/components/modules/waec").then((m: any) => m.Waec), { loading: () => <ModuleSkeleton /> });
 const StaffCpd = dynamic(() => import("@/components/modules/staff-cpd").then((m: any) => m.StaffCpd), { loading: () => <ModuleSkeleton /> });
@@ -93,6 +94,9 @@ const Emis = dynamic(() => import("@/components/modules/emis").then((m: any) => 
 const Office = dynamic(() => import("@/components/modules/office").then((m: any) => m.Office), { loading: () => <ModuleSkeleton /> });
 const Homework = dynamic(() => import("@/components/modules/homework").then((m: any) => m.HomeworkModule), { loading: () => <ModuleSkeleton /> });
 const EarlyWarning = dynamic(() => import("@/components/modules/early-warning").then((m: any) => m.EarlyWarning), { loading: () => <ModuleSkeleton /> });
+const SaasBilling = dynamic(() => import("@/components/modules/saas-billing").then((m: any) => m.SaasBilling), { loading: () => <ModuleSkeleton /> });
+const ProviderSettings = dynamic(() => import("@/components/modules/provider-settings").then((m: any) => m.ProviderSettings), { loading: () => <ModuleSkeleton /> });
+const SetupWizard = dynamic(() => import("@/components/modules/setup").then((m: any) => m.SetupWizard), { loading: () => <ModuleSkeleton /> });
 import { applyThemeToDOM, type SchoolTheme } from "@/lib/theme";
 import { sortClassrooms } from "@/lib/classes";
 import {
@@ -104,7 +108,8 @@ import {
   PanelLeftClose, PanelLeftOpen, Palette, SlidersHorizontal, Archive, FileText, BookMarked, Target, PiggyBank, Award, IdCard,
   MessagesSquare, Landmark as LedgerIcon, DatabaseBackup, Gavel, HeartPulse, Stethoscope, Ruler, Trophy, Footprints,
   DoorOpen, CalendarClock, FileBadge, History, Truck, AlarmClock, Globe, BadgeCheck, ClipboardCheck,
-  BookPlus, HandHeart, Store, Radar, BadgePercent,
+  BookPlus, HandHeart, Store, Radar, BadgePercent, CreditCard, KeyRound, Rocket, ScrollText, Megaphone,
+  UsersRound,
 } from "lucide-react";
 
 type NavLeaf = { id: string; label: string; icon?: any; target?: NavTarget };
@@ -146,6 +151,7 @@ const SCHOOL_NAV: NavItem[] = [
   { id: "results", label: "Results & Report Cards", icon: Award, section: "Academic" },
   { id: "radar", label: "Early-Warning Radar", icon: Radar, section: "Academic" },
   { id: "certificates", label: "Certificates & Documents", icon: FileBadge, section: "Academic" },
+  { id: "alumni", label: "Graduation & Alumni", icon: UsersRound, section: "Academic" },
   { id: "curriculum", label: "Curriculum & Notes", icon: NotebookPen, section: "Academic" },
   { id: "reports", label: "Exams & Reports", icon: GraduationCap, section: "Academic" },
   { id: "exams", label: "Online Exams", icon: Laptop, section: "Academic" },
@@ -190,16 +196,27 @@ const PARENT_MENU: NavItem[] = [
 
 /* wave 87 — the learner portal gets the same grouped navigation the parent
    portal has (ONE menu): every entry opens the learner module with a tab
-   target. Groups mirror the portal's own tabs — Home, Academics, School life. */
+   target. Groups mirror the portal's own tabs — Home, Academics, School life,
+   Me. iEduPro parity: every page on the legacy student sidebar (subjects,
+   teachers, invoices/payment, study material, syllabus, transport,
+   noticeboard, account) is a first-class menu item here too. */
 const STUDENT_MENU: NavItem[] = [
   { id: "campus", label: "Overview", icon: Home, section: "Home", target: { tab: "overview" } },
   { id: "campus", label: "Homework", icon: BookPlus, section: "Academics", target: { tab: "homework" } },
   { id: "campus", label: "Timetable", icon: CalendarDays, section: "Academics", target: { tab: "timetable" } },
+  { id: "campus", label: "Subjects", icon: BookOpen, section: "Academics", target: { tab: "subjects" } },
+  { id: "campus", label: "My teachers", icon: Users, section: "Academics", target: { tab: "teachers" } },
   { id: "campus", label: "My results", icon: GraduationCap, section: "Academics", target: { tab: "results" } },
   { id: "campus", label: "Attendance", icon: CalendarCheck, section: "Academics", target: { tab: "attendance" } },
   { id: "campus", label: "Online exams", icon: Laptop, section: "Academics", target: { tab: "exams" } },
+  { id: "campus", label: "Study material", icon: FileText, section: "Academics", target: { tab: "studymaterial" } },
+  { id: "campus", label: "Syllabus", icon: ScrollText, section: "Academics", target: { tab: "syllabus" } },
+  { id: "campus", label: "Fees & receipts", icon: Wallet, section: "School life", target: { tab: "fees" } },
   { id: "campus", label: "Library", icon: BookOpen, section: "School life", target: { tab: "library" } },
+  { id: "campus", label: "Transport", icon: Bus, section: "School life", target: { tab: "transport" } },
+  { id: "campus", label: "Noticeboard", icon: Megaphone, section: "School life", target: { tab: "noticeboard" } },
   { id: "campus", label: "Messages", icon: MessageSquareText, section: "School life", target: { tab: "messages" } },
+  { id: "campus", label: "My account", icon: UserRound, section: "Me", target: { tab: "account" } },
 ];
 
 /* iEduPro level bands — classroom gradeLevel → the CI3 class groups
@@ -407,6 +424,31 @@ export function AppShell() {
   /* module-gating role: custom backoffice roles behave like SCHOOL_ADMIN for
      the hard role gates (dashboard) — everything else is permission-list-gated */
   const gatingRole = gateRole(session);
+
+  /* ── wave 90 — subscription state for the soft-enforcement banner ── */
+  const [saasBanner, setSaasBanner] = useState<{ enforcement: string; title: string; detail: string } | null>(null);
+  const bannerRoles = ["GROUP_OWNER", "SYSTEM_ADMIN", "SUPER_ADMIN", "SCHOOL_ADMIN"];
+  useEffect(() => {
+    if (!currentSchoolId || !session || !bannerRoles.includes(session.role)) return;
+    let alive = true;
+    apiGet<{ state: any }>(`/api/saas/state?schoolId=${currentSchoolId}`)
+      .then(({ state }) => {
+        if (!alive) return;
+        if (!state || state.enforcement === "ok") { setSaasBanner(null); return; }
+        const plan = state.planName ?? "Trial";
+        const end = state.periodEnd ? new Date(state.periodEnd).toLocaleDateString("en-GH", { day: "numeric", month: "short" }) : "";
+        const grace = state.graceUntil ? new Date(state.graceUntil).toLocaleDateString("en-GH", { day: "numeric", month: "short" }) : "";
+        setSaasBanner(
+          state.enforcement === "trial"
+            ? { enforcement: "trial", title: `${plan} trial — ${state.daysLeft} day${state.daysLeft === 1 ? "" : "s"} left`, detail: `Trial ends ${end}. Activate a plan in Platform Billing to keep going.` }
+            : state.enforcement === "grace"
+              ? { enforcement: "grace", title: "Subscription past due", detail: `Settle the ${state.termLabel} invoice — grace until ${grace}.` }
+              : { enforcement: "expired", title: "Subscription expired", detail: "Renew in Platform Billing to restore full access." },
+        );
+      })
+      .catch(() => { if (alive) setSaasBanner(null); });
+    return () => { alive = false; };
+  }, [currentSchoolId, session?.role, module]);
 
   useEffect(() => {
     document.documentElement.classList.toggle("dark", theme === "dark");
@@ -696,6 +738,13 @@ export function AppShell() {
     if (isGroupOwner) {
       const idx = items.findIndex((i) => i.id === "reports");
       if (idx >= 0) items.splice(idx + 1, 0, { id: "branches", label: "Branch Console", icon: Building2, section: "Academic" });
+      // wave 90 — platform-operator surfaces (SaaS billing + provider API keys)
+      items.push({ id: "billing", label: "Platform Billing", icon: CreditCard, section: "Support" });
+      items.push({ id: "providers", label: "Provider Settings", icon: KeyRound, section: "Support" });
+    }
+    // wave 91 — setup & data import for every school admin (auto-opens after signup)
+    if (["GROUP_OWNER", "SUPER_ADMIN", "SCHOOL_ADMIN"].includes(session?.role ?? "")) {
+      items.push({ id: "setup", label: "Setup & Import", icon: Rocket, section: "Support" });
     }
     // parent & learner portals — wave 85: parents get the portal's full
     // grouped menu inline (single navigation); wave 87 gives learners the same.
@@ -835,6 +884,7 @@ export function AppShell() {
           /* wave 87 — welfare, documents & the early-warning radar join the wall */
           { key: "m-counsel", label: "Guidance & Counselling", icon: HandHeart, module: "counsel", color: C.pink, when: open("counsel") },
           { key: "m-certs", label: "Certificates & Documents", icon: FileBadge, module: "certificates", color: C.gray, when: open("certificates") },
+          { key: "m-alumni", label: "Graduation & Alumni", icon: UsersRound, module: "alumni", color: C.violet, when: open("alumni") },
           { key: "m-radar", label: "Early-Warning Radar", icon: Radar, module: "radar", color: C.red, when: open("radar") },
         ],
       },
@@ -1228,7 +1278,24 @@ export function AppShell() {
         </aside>
 
         {/* module content — permission-guarded (wave 61: fades/rises in on every switch) */}
+        {/* wave 92 fix — the saas banner used to sit as a flex sibling of <main>,
+            squeezing module content to a sliver between 768–1024px. It now renders
+            inside main, above the module content, as a full-width horizontal bar. */}
         <main id="main-content" className="flex-1 min-w-0 p-4 sm:p-6">
+          {saasBanner && (
+            <div role="status" className={`mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border px-4 py-2.5 pr-14 text-sm ${
+              saasBanner.enforcement === "expired" ? "border-destructive/40 bg-destructive/10 text-destructive"
+                : "border-amber-500/40 bg-amber-500/10 text-amber-900 dark:text-amber-200"}`}>
+              <CreditCard className="size-4 shrink-0" />
+              <span className="font-medium">{saasBanner.title}</span>
+              <span className="text-xs opacity-90">{saasBanner.detail}</span>
+              {(isGroupOwner || session?.role === "SYSTEM_ADMIN") && (
+                <button onClick={() => setModule("billing")} className="ml-auto text-xs font-semibold underline underline-offset-2 min-h-9">
+                  Open billing →
+                </button>
+              )}
+            </div>
+          )}
           <div className="mx-auto max-w-7xl">
             <PageTransition moduleKey={module}>
             {module === "association" && assocScope ? <AssociationPortal /> :
@@ -1253,6 +1320,7 @@ export function AppShell() {
              module === "staffduty" && show("staffduty") ? <StaffDaily /> :
              module === "frontoffice" && show("frontoffice") ? <FrontOffice /> :
              module === "certificates" && show("certificates") ? <Certificates /> :
+             module === "alumni" && show("alumni") ? <Alumni /> :
              module === "audit" && show("audit") ? <AuditTrail /> :
              module === "sync" && show("sync") ? <SyncCenter /> :
              module === "website" && show("website") ? <Website /> :
@@ -1280,6 +1348,9 @@ export function AppShell() {
              module === "portal" && show("portal") ? <ParentPortal target={navTarget} /> :
              module === "campus" && show("campus") ? <StudentPortal target={navTarget} /> :
              module === "branches" && show("branches") ? <BranchConsole /> :
+             module === "billing" && show("billing") ? <SaasBilling /> :
+             module === "providers" && show("providers") ? <ProviderSettings /> :
+             module === "setup" && show("setup") ? <SetupWizard /> :
              module === "ai" && show("ai") ? <AiCenter /> :
              module === "settings" && show("settings") ? <Settings /> :
              show("dashboard") ? <Dashboard /> :

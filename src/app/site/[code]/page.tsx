@@ -90,6 +90,7 @@ export default async function SitePage({ params }: { params: Promise<{ code: str
     aboutUsImageUrl: mediaUrl(setting.aboutUsImageId),
     terms: setting.terms,
     privacy: setting.privacy,
+    dataProtection: setting.dataProtection,
     contactEmail: setting.contactEmail,
     contactPhone: setting.contactPhone,
     events: events.map((e) => ({ ...e, startsAt: e.startsAt.toISOString(), endsAt: e.endsAt ? e.endsAt.toISOString() : null })),

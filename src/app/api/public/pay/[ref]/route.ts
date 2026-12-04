@@ -44,7 +44,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ ref
     checkoutUrl: request.status === "PENDING" && request.method === "PAYMENT_LINK" ? request.checkoutUrl : null,
     provider: request.provider,
     providerLabel: PAYMENT_PROVIDER_LABELS[request.provider] ?? request.provider,
-    simulated: isSimulatedRequest(request) && paymentsProvider() === "SIMULATED",
+    simulated: isSimulatedRequest(request) && (await paymentsProvider()) === "SIMULATED",
     createdAt: request.createdAt,
   });
 }
@@ -56,7 +56,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ref
   const request = await db.paymentRequest.findUnique({ where: { clientReference: ref.toUpperCase() } });
   if (!request) return NextResponse.json({ error: "Payment reference not found" }, { status: 404 });
   if (request.status !== "PENDING") return NextResponse.json({ error: "This request is no longer pending" }, { status: 400 });
-  if (!isSimulatedRequest(request) || paymentsProvider() !== "SIMULATED")
+  if (!isSimulatedRequest(request) || (await paymentsProvider()) !== "SIMULATED")
     return NextResponse.json({ error: "Simulation disabled — this request rides live gateway credentials" }, { status: 400 });
 
   if (body.action === "fail") {

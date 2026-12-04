@@ -31,12 +31,12 @@ export type ModuleId =
   | "boarding" | "curriculum" | "momo" | "accounts" | "messages" | "budget"
   | "discipline" | "health" | "clubs" | "staffduty" | "frontoffice" | "certificates" | "audit" | "sync"
   | "website" | "siren" | "office" | "waec" | "staffcpd" | "emis" | "homework"
-  | "timetable" | "counsel" | "shop" | "radar";
+  | "timetable" | "counsel" | "shop" | "radar" | "billing" | "providers" | "setup";
 
 /** Deep-link target within a module (iedupro nested navigation):
  *  tab — a named tab inside the module (e.g. daily → rates / recon)
  *  classroomId — a preselected class (e.g. Students → Basic 4 Gold) */
-export type NavTarget = { tab?: string; classroomId?: string } | null;
+export type NavTarget = { tab?: string; classroomId?: string; studentId?: string } | null;
 
 type Store = {
   session: SessionUser | null;

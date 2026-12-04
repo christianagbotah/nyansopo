@@ -1,5 +1,7 @@
 "use client";
+import { useState } from "react";
 import { motion, MotionConfig, useReducedMotion, type Variants } from "framer-motion";
+import { SignupWizard } from "@/components/signup";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
@@ -74,24 +76,27 @@ const rowsStagger: Variants = {
 };
 
 export function Landing() {
+  const [signupOpen, setSignupOpen] = useState(false);
   const setScreen = useStore((s) => s.setScreen);
   const prefersReduced = useReducedMotion();
   return (
     <MotionConfig reducedMotion="user">
     <div className="min-h-screen flex flex-col bg-background">
+      <SignupWizard open={signupOpen} onOpenChange={setSignupOpen} />
       {/* nav */}
       <header className="sticky top-0 z-40 bg-background/85 backdrop-blur border-b border-border">
         <div className="mx-auto max-w-6xl px-4 sm:px-6 h-16 flex items-center justify-between">
           <BrandWord />
-          <nav className="hidden md:flex items-center gap-6 text-sm text-muted-foreground">
+          <nav className="hidden lg:flex items-center gap-6 text-sm text-muted-foreground whitespace-nowrap">
             <a href="#features" className="hover:text-foreground">Features</a>
             <a href="#how" className="hover:text-foreground">How the knot works</a>
             <a href="#curricula" className="hover:text-foreground">Curricula</a>
             <a href="#demo" className="hover:text-foreground">Demo accounts</a>
           </nav>
           <div className="flex items-center gap-2">
-            <Button variant="outline" onClick={() => setScreen("login")}>Sign in</Button>
-            <Button onClick={() => setScreen("login")} className="gap-1.5">Launch demo <ArrowRight className="size-4" /></Button>
+            <Button onClick={() => setSignupOpen(true)} className="gap-1.5 whitespace-nowrap bg-[#0e5f3f] hover:bg-[#0c5236]">Start free trial</Button>
+            <Button variant="outline" className="hidden sm:inline-flex" onClick={() => setScreen("login")}>Sign in</Button>
+            <Button onClick={() => setScreen("login")} className="hidden lg:inline-flex gap-1.5 whitespace-nowrap">Launch demo <ArrowRight className="size-4" /></Button>
           </div>
         </div>
         <KenteStrip />
@@ -115,7 +120,10 @@ export function Landing() {
                   the whole network knows.
                 </motion.p>
                 <motion.div variants={fadeRise} className="mt-8 flex flex-wrap gap-3">
-                  <Button size="lg" onClick={() => setScreen("login")} className="bg-[#d9a521] hover:bg-[#c4941c] text-[#20180a] gap-2">
+                  <Button size="lg" onClick={() => setSignupOpen(true)} className="bg-[#e5b83b] hover:bg-[#d9a521] text-[#20180a] gap-2">
+                    Create your school — free <ArrowRight className="size-4" />
+                  </Button>
+                  <Button size="lg" onClick={() => setScreen("login")} className="bg-[#d9a521]/40 hover:bg-[#d9a521]/60 border border-[#e5b83b]/50 text-white gap-2">
                     Explore the live demo <ArrowRight className="size-4" />
                   </Button>
                   <Button size="lg" variant="outline" className="bg-white/10 border-white/30 text-white hover:bg-white/20 hover:text-white" onClick={() => document.getElementById("how")?.scrollIntoView({ behavior: "smooth" })}>
