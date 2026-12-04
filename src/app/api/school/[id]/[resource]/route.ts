@@ -115,6 +115,9 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
             photoUrl: e.student.photoUrl ?? null, // wave 81 — legacy CI3 ID card portrait
             classroom: e.classroom.name, classroomId: e.classroomId, rollNo: e.rollNo,
             guardianName: e.student.guardianName, guardianPhone: e.student.guardianPhone, relationship: e.student.relationship,
+            // wave 93 — parents-directory columns (guardian block CRUD)
+            guardianAltPhone: e.student.guardianAltPhone, guardianEmail: e.student.guardianEmail,
+            guardianOccupation: e.student.guardianOccupation, guardianAddress: e.student.guardianAddress,
             admissionDate: e.admissionDate, status: e.status,
             dietNote: e.student.dietNote,
             promotedFrom: e.promotedFromName, promotedAt: e.promotedAt,
@@ -1059,6 +1062,29 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         const { studentId, dietNote } = body;
         const st = await db.student.update({ where: { id: studentId }, data: { dietNote: dietNote?.trim() ? dietNote.trim() : null } });
         return NextResponse.json({ student: { id: st.id, dietNote: st.dietNote } });
+      }
+      // wave 93 — parents-directory CRUD: update the guardian block of one
+      // learner (the directory lists guardians from the Student record; this is
+      // its edit action). All fields optional — only provided keys are written.
+      if (action === "update-guardian") {
+        const { studentId, guardianName, guardianPhone, guardianAltPhone, guardianEmail, guardianOccupation, guardianAddress, relationship } = body;
+        if (!studentId) return NextResponse.json({ error: "studentId is required" }, { status: 400 });
+        const st = await db.student.findUnique({ where: { id: studentId }, include: { enrollments: { where: { schoolId }, take: 1 } } });
+        if (!st || !st.enrollments.length) return NextResponse.json({ error: "Learner not found in this school" }, { status: 404 });
+        if (guardianPhone !== undefined && guardianPhone !== null && String(guardianPhone).trim() === "") return NextResponse.json({ error: "Guardian phone cannot be blank" }, { status: 400 });
+        const updated = await db.student.update({
+          where: { id: studentId },
+          data: {
+            ...(guardianName !== undefined ? { guardianName: String(guardianName).trim().slice(0, 120) } : {}),
+            ...(guardianPhone !== undefined ? { guardianPhone: String(guardianPhone).trim().slice(0, 30) } : {}),
+            ...(guardianAltPhone !== undefined ? { guardianAltPhone: guardianAltPhone ? String(guardianAltPhone).trim().slice(0, 30) : null } : {}),
+            ...(guardianEmail !== undefined ? { guardianEmail: guardianEmail ? String(guardianEmail).trim().slice(0, 160) : null } : {}),
+            ...(guardianOccupation !== undefined ? { guardianOccupation: guardianOccupation ? String(guardianOccupation).trim().slice(0, 120) : null } : {}),
+            ...(guardianAddress !== undefined ? { guardianAddress: guardianAddress ? String(guardianAddress).trim().slice(0, 240) : null } : {}),
+            ...(relationship !== undefined ? { relationship: String(relationship).trim().slice(0, 40) || "Parent" } : {}),
+          },
+        });
+        return NextResponse.json({ student: { id: updated.id, guardianName: updated.guardianName, guardianPhone: updated.guardianPhone } });
       }
       if (action === "create") {
         const { firstName, lastName, otherNames, gender, dateOfBirth, guardianName, guardianPhone, guardianOccupation, relationship, classroomId, previousSchool, inquiryId } = body;

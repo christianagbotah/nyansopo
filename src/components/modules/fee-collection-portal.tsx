@@ -18,6 +18,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch"; // wave 93 — standing-order toggle (same shadcn Switch the settings screens use)
 import { DateField } from "@/components/date-field";
 import { EmptyState, LoadingBlock } from "@/components/ui-helpers";
 import { CEDI, fmtCedi, fmtDate, fmtDateTime, PAYMENT_LABELS } from "@/lib/format";
@@ -28,7 +29,7 @@ import {
   UtensilsCrossed, Droplets, BookOpenCheck, Coffee, Bus, Wallet, Search, Printer, UserCheck,
   PauseCircle, PlayCircle, Trash2, Ticket, TrendingUp, HandCoins, AlertTriangle, CheckCircle2,
   GraduationCap, Percent, X, Banknote, CircleDollarSign, SplitSquareHorizontal, Pencil, Plus, Gift,
-  ChevronDown,
+  ChevronDown, Clock, Repeat,
 } from "lucide-react";
 
 /* ── types ── */
@@ -65,6 +66,7 @@ type PortalCard = {
   hidden: boolean; optional: boolean;
   optOut: { status: string; reason: string | null } | null;
   optedIn: { status: string; reason: string | null } | null;
+  autoOptIn: boolean; // wave 93 — standing-order subscription (persistent opt-in at the counter)
   arrearsCents: number; prepaidCents: number;
   weekly: boolean; weeklyBilledThisWeek: boolean; weekdays: string;
   today: { amountCents: number; status: string; usage: string | null; paymentId: string | null } | null;
@@ -244,6 +246,23 @@ export function FeeCollectionPortal({ online, canInvoice, onDone }: { online: bo
 
   /* ── the loaded learner + portal payload ── */
   const [date, setDate] = useState(todayStr());
+
+  /* wave 93 — counter clock: live HH:MM:SS beside the working date in the
+     sticky strip. The time state starts empty so SSR/CSR agree (set in the
+     effect, ticking each second). */
+  const [now, setNow] = useState<number | null>(null);
+  useEffect(() => {
+    setNow(Date.now());
+    const iv = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(iv);
+  }, []);
+  const clockDate = useMemo(() => {
+    if (!date) return "";
+    // local-midnight parse — the weekday must match the counter's calendar
+    return new Date(`${date}T00:00:00`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric" });
+  }, [date]);
+  const clockTime = now ? new Date(now).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", second: "2-digit" }) : "--:--:--";
+
   const [info, setInfo] = useState<PortalInfo | null>(null);
   const [infoLoading, setInfoLoading] = useState(false);
   const loadInfo = useCallback((studentId: string, on: string) => {
@@ -258,7 +277,8 @@ export function FeeCollectionPortal({ online, canInvoice, onDone }: { online: bo
         d.cards.forEach((c) => {
           if (c.optOut?.status === "APPROVED") return;
           if (c.weekly && c.weeklyBilledThisWeek) return; // water already paid this week
-          if (c.optional && !(c.optedIn?.status === "APPROVED")) return; // breakfast off unless opted in
+          // wave 93 — standing orders (autoOptIn) prefill too; an approved OPT_OUT still wins above
+          if (c.optional && !(c.optedIn?.status === "APPROVED") && !c.autoOptIn) return; // breakfast off unless opted in / on a standing order
           if (c.today?.status === "PAID") return; // CI3 L1906–1937: already settled today (e.g. wallet auto-deduct) — never auto-check, the excess would bank as unwanted advance
           if (c.arrearsCents > 0 || c.discountedCents > 0) {
             pre[c.serviceId] = ((c.arrearsCents > 0 ? c.arrearsCents : c.discountedCents) / 100).toFixed(2);
@@ -395,6 +415,28 @@ export function FeeCollectionPortal({ online, canInvoice, onDone }: { online: bo
     } else {
       setAmounts((a) => { const n = { ...a }; delete n[c.serviceId]; return n; });
     }
+  };
+
+  /* wave 93 — standing order (persistent subscription) toggle: flips the
+     learner's autoOptIn on one optional service (perm daily.collect). Deliberately
+     NOT queueable — the optimistic flip is settled from the live response, so
+     offline shows an error toast instead of queueing. */
+  const [subBusy, setSubBusy] = useState<string | null>(null);
+  const setSubscription = async (c: PortalCard, on: boolean) => {
+    if (!info || !S) return;
+    if (!online) { toast({ title: "Needs a connection", description: "Standing orders can't be changed offline — reconnect and try again.", variant: "destructive" }); return; }
+    setSubBusy(c.serviceId);
+    // optimistic: the chip and prefill state react at once, rolled back on failure
+    setInfo((cur) => cur ? { ...cur, cards: cur.cards.map((x) => (x.serviceId === c.serviceId ? { ...x, autoOptIn: on } : x)) } : cur);
+    try {
+      await apiPost(`/api/school/${S}/ops/daily`, { action: "set-subscription", studentId: info.student.id, serviceId: c.serviceId, autoOptIn: on });
+      toast(on
+        ? { title: `Standing order on — ${c.name} will prefill every day`, description: info.student.name }
+        : { title: "Standing order off", description: `${c.name} no longer auto-prefills for ${info.student.name}.` });
+    } catch (e: any) {
+      setInfo((cur) => cur ? { ...cur, cards: cur.cards.map((x) => (x.serviceId === c.serviceId ? { ...x, autoOptIn: !on } : x)) } : cur); // roll back
+      toast({ title: "Could not update the standing order", description: e.message, variant: "destructive" });
+    } finally { setSubBusy(null); }
   };
 
   /* ── split helpers: parts must sum to the WHOLE collection (daily items +
@@ -788,6 +830,14 @@ export function FeeCollectionPortal({ online, canInvoice, onDone }: { online: bo
       {!kpi && <LoadingBlock label="Counting today's takings…" />}
       {kpi && (
         <div className="sticky top-0 z-10 -mx-1 px-1 pt-1 pb-2 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80">
+          {/* wave 93 — counter clock chip: working date + live time (tabular, subtle) */}
+          <div className="flex justify-end mb-1">
+            <span className="inline-flex items-center gap-1.5 rounded-full border bg-card px-2.5 py-1 text-xs tabular-nums text-muted-foreground shadow-sm">
+              <Clock className="size-3.5 text-primary" />
+              <span className="font-semibold text-foreground">{clockDate}</span>
+              <span>{clockTime}</span>
+            </span>
+          </div>
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-[repeat(var(--n),minmax(0,1fr))] gap-2" style={{ "--n": kpiServices.length + 1 } as CSSProperties}>
             {kpiServices.map((s) => {
               const Icon = CAT_ICON[s.category] ?? Wallet;
@@ -1082,6 +1132,8 @@ export function FeeCollectionPortal({ online, canInvoice, onDone }: { online: bo
                       )}
                       {c.prepaidCents > 0 && <span className="rounded-full bg-white/25 px-1.5 py-0.5">prepaid {fmt(c.prepaidCents, { compact: true })}</span>}
                       {c.arrearsCents > 0 && <span className="rounded-full bg-black/30 px-1.5 py-0.5">arrears {fmt(c.arrearsCents, { compact: true })}</span>}
+                      {/* wave 93 — standing-order chip: why this optional card is pre-checked without a same-day OPT_IN */}
+                      {c.autoOptIn && c.optedIn?.status !== "APPROVED" && <span className="rounded-full bg-white/25 px-1.5 py-0.5 flex items-center gap-0.5"><Repeat className="size-2.5" /> STANDING</span>}
                       {c.discountLabel && <span className="rounded-full bg-white/25 px-1.5 py-0.5">{c.discountLabel} · −{fmt(c.discountCents, { compact: true })}</span>}
                       {waterDone && <span className="rounded-full bg-emerald-300 text-emerald-950 px-1.5 py-0.5 flex items-center gap-0.5"><CheckCircle2 className="size-2.5" /> PAID THIS WEEK</span>}
                     </div>
@@ -1101,6 +1153,20 @@ export function FeeCollectionPortal({ online, canInvoice, onDone }: { online: bo
                           onChange={(e) => setAmounts((a) => ({ ...a, [c.serviceId]: e.target.value }))}
                           className="mt-1 w-full h-8 bg-white/90 text-slate-900 font-bold text-sm text-right px-2 border-white/40 disabled:opacity-50" aria-label={`${c.name} amount`} />
                       </>
+                    )}
+                    {/* wave 93 — standing order: a persistent subscription so this optional
+                        card auto-prefills every day (set-subscription, live response — not queued) */}
+                    {c.optional && (
+                      <div className="mt-1 flex items-center justify-center gap-1.5 rounded-lg bg-white/15 h-7">
+                        <Switch
+                          checked={c.autoOptIn}
+                          disabled={subBusy === c.serviceId}
+                          onCheckedChange={(on) => setSubscription(c, on)}
+                          className="scale-[0.8] data-[state=unchecked]:bg-black/30"
+                          aria-label={`Standing order for ${c.name}`}
+                        />
+                        <span className="text-[9px] font-bold flex items-center gap-1 select-none"><Repeat className="size-2.5" /> STANDING</span>
+                      </div>
                     )}
                     {paid > 0 && (
                       <div className="mt-1 text-[9px] font-medium opacity-95 truncate">

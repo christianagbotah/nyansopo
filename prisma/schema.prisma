@@ -181,6 +181,7 @@ model School {
   discounts            Discount[]
   discountApplications DiscountApplication[]
   expenses             Expense[]
+  customCategories     CustomCategory[]
   purchaseOrders       PurchaseOrder[]
   opsSettings          OpsSetting[]
   studentWallets       StudentWallet[]
@@ -1456,6 +1457,7 @@ model DailyServiceEnrollment {
   studentId          String
   student            Student      @relation(fields: [studentId], references: [id])
   priceCentsOverride Int? // subsidised rate per learner (e.g. needy-family support)
+  autoOptIn          Boolean @default(false) // standing-order: auto-prefill this optional service at the POS (e.g. breakfast/water subscription)
   active             Boolean      @default(true)
   enrolledAt         DateTime     @default(now())
 
@@ -2179,13 +2181,27 @@ model Expense {
   id             String   @id @default(cuid())
   schoolId       String
   school         School   @relation(fields: [schoolId], references: [id])
-  category       String // UTILITIES | SALARIES | MAINTENANCE | TRANSPORT_FUEL | TEACHING_MATERIALS | EVENTS | ADMIN | OTHER
+  category       String // UTILITIES | SALARIES | MAINTENANCE | TRANSPORT_FUEL | TEACHING_MATERIALS | EVENTS | ADMIN | OTHER (+ CustomCategory kind=EXPENSE)
   description    String
   amountCents    Int
   method         String   @default("CASH") // CASH | MOMO_MTN | MOMO_TELECEL | MOMO_AT | BANK | CHEQUE
   expenseDate    DateTime @default(now())
   recordedByName String?
   createdAt      DateTime @default(now())
+}
+
+// School-defined extra categories (expenditure + inventory item taxonomies on top of the built-in enum lists)
+model CustomCategory {
+  id        String   @id @default(cuid())
+  schoolId  String
+  school    School   @relation(fields: [schoolId], references: [id])
+  kind      String // EXPENSE | INVENTORY
+  name      String
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  @@unique([schoolId, kind, name])
+  @@index([schoolId, kind])
 }
 
 // ─────────────────────────────────────────────────────────────

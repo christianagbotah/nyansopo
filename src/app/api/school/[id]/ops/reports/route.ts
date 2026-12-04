@@ -56,8 +56,9 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     aging: ["finance.view"],
     advanced: ["finance.view"],
     "cashier-summary": ["cashier.reports"],
+    "item-monthly": ["finance.view", "fees.view"],
   };
-  if (!PERMS[tab]) return NextResponse.json({ error: "Unknown or missing ?tab= (approvals | ssnit | aging | cashier-summary)" }, { status: 400 });
+  if (!PERMS[tab]) return NextResponse.json({ error: "Unknown or missing ?tab= (approvals | ssnit | aging | cashier-summary | item-monthly)" }, { status: 400 });
   const auth = await opsAuth(req, schoolId, "GET", { perms: PERMS[tab] });
   if (!auth.ok) return auth.res;
 
@@ -297,6 +298,87 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
       rows,
       totalCents: summary.currentCents + summary.d31Cents + summary.d61Cents + summary.d90Cents,
       totalCount: summary.currentCount + summary.d31Count + summary.d61Count + summary.d90Count,
+    });
+  }
+
+  /* ── wave 93 — monthly payment-by-item report (legacy fee payment matrices):
+     every INVOICE receipt (voided/refunds excluded) in the window is split
+     pro-rata across its invoice's item lines (the same apportionment the
+     terminal-bill discount breakdown uses — last line absorbs rounding) and
+     pivoted month × item, so the bursar sees which fee item the money actually
+     lands on each month. */
+  if (tab === "item-monthly") {
+    const from = url.searchParams.get("from");
+    const to = url.searchParams.get("to");
+    // default window: this school year (Sep → Aug) or the last 12 months
+    const now = new Date();
+    const yearStart = new Date(now);
+    if (now.getUTCMonth() < 8) yearStart.setUTCFullYear(now.getUTCFullYear() - 1);
+    yearStart.setUTCMonth(8, 1); yearStart.setUTCHours(0, 0, 0, 0);
+    const gte = from ? new Date(`${from}T00:00:00.000Z`) : yearStart;
+    const lte = to ? new Date(`${to}T23:59:59.999Z`) : now;
+
+    const payments = await db.payment.findMany({
+      where: { schoolId, category: "INVOICE", voided: false, paymentType: "PAYMENT", invoiceId: { not: null }, paidAt: { gte, lte } },
+      include: { invoice: { include: { items: true } } },
+      orderBy: { paidAt: "asc" },
+    });
+
+    // pivot: month → item name → cents
+    const monthsSet = new Set<string>();
+    const itemsSet = new Set<string>();
+    const cell = new Map<string, number>();
+    const monthTotals = new Map<string, number>();
+    const itemTotals = new Map<string, number>();
+    const paymentCount = new Map<string, number>(); // month → receipts
+    let grandTotalCents = 0;
+
+    for (const p of payments) {
+      const month = p.paidAt.toISOString().slice(0, 7);
+      monthsSet.add(month);
+      paymentCount.set(month, (paymentCount.get(month) ?? 0) + 1);
+      const items = p.invoice?.items ?? [];
+      const totalItems = items.reduce((s, i) => s + i.amountCents, 0);
+      if (!items.length || totalItems <= 0) {
+        // no item lines (e.g. imported arrears bill without lines) → attribute to "(Unallocated)"
+        itemsSet.add("(Unallocated)");
+        cell.set(`${month}|(Unallocated)`, (cell.get(`${month}|(Unallocated)`) ?? 0) + p.amountCents);
+        monthTotals.set(month, (monthTotals.get(month) ?? 0) + p.amountCents);
+        itemTotals.set("(Unallocated)", (itemTotals.get("(Unallocated)") ?? 0) + p.amountCents);
+        grandTotalCents += p.amountCents;
+        continue;
+      }
+      let allocated = 0;
+      items.forEach((it, idx) => {
+        const isLast = idx === items.length - 1;
+        const share = isLast ? p.amountCents - allocated : Math.round((p.amountCents * it.amountCents) / totalItems);
+        allocated += share;
+        if (share === 0) return;
+        itemsSet.add(it.name);
+        cell.set(`${month}|${it.name}`, (cell.get(`${month}|${it.name}`) ?? 0) + share);
+        monthTotals.set(month, (monthTotals.get(month) ?? 0) + share);
+        itemTotals.set(it.name, (itemTotals.get(it.name) ?? 0) + share);
+        grandTotalCents += share;
+      });
+    }
+
+    const months = [...monthsSet].sort();
+    const rows = [...itemsSet]
+      .map((name) => ({
+        name,
+        perMonth: Object.fromEntries(months.map((m) => [m, cell.get(`${m}|${name}`) ?? 0])),
+        totalCents: itemTotals.get(name) ?? 0,
+      }))
+      .sort((a, b) => b.totalCents - a.totalCents || a.name.localeCompare(b.name));
+
+    return NextResponse.json({
+      window: { from: gte.toISOString().slice(0, 10), to: lte.toISOString().slice(0, 10) },
+      months,
+      rows,
+      monthTotals: Object.fromEntries(months.map((m) => [m, monthTotals.get(m) ?? 0])),
+      monthReceipts: Object.fromEntries(months.map((m) => [m, paymentCount.get(m) ?? 0])),
+      receiptCount: payments.length,
+      grandTotalCents,
     });
   }
 
