@@ -4,6 +4,7 @@ import { hashPassword } from "@/lib/password";
 import { mintSessionToken, SESSION_COOKIE, SESSION_TTL_S } from "@/lib/session-token";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
 import { effectivePermissions } from "@/lib/rbac";
+import { normalizeSlug, slugProblem, createSubdomainRecord, fullSubdomain, cloudflareSettings } from "@/lib/cloudflare";
 
 /* ── Wave 91 · Self-service onboarding — no payment required upfront ──────
  * A proprietor signs up from the landing page: picks a package (plan), creates
@@ -65,6 +66,7 @@ export async function POST(req: NextRequest) {
   const town = String(body.town ?? "").trim();
   const region = GH_REGIONS.includes(String(body.region)) ? String(body.region) : "Greater Accra";
   const planId = String(body.planId ?? "");
+  const subdomain = normalizeSlug(String(body.subdomain ?? ""));
 
   const problems: string[] = [];
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) problems.push("A valid email is required");
@@ -72,6 +74,11 @@ export async function POST(req: NextRequest) {
   if (fullName.length < 3) problems.push("Your full name is required");
   if (schoolName.length < 3) problems.push("School name is required");
   if (!planId) problems.push("Choose a package");
+  if (subdomain) {
+    const p = slugProblem(subdomain);
+    if (p) problems.push(`Web address: ${p}`);
+    else if (await db.school.findUnique({ where: { subdomain } })) problems.push("Web address: that name is taken");
+  }
   if (problems.length) return NextResponse.json({ error: problems.join(". ") }, { status: 400 });
 
   const plan = await db.saasPlan.findFirst({ where: { id: planId, active: true } });
@@ -107,6 +114,21 @@ export async function POST(req: NextRequest) {
       nasiaStatus: "PENDING", gnacopsStatus: "PENDING", establishedYear: new Date().getFullYear(),
     },
   });
+  // wave 92 — reserve the tenant web address + create the Cloudflare DNS
+  // record (best-effort: without Cloudflare keys the name stays reserved and
+  // the setup wizard shows "DNS pending" until the operator adds keys).
+  let dns: { ok: boolean; pending?: boolean; fullDomain?: string; error?: string } | null = null;
+  if (subdomain) {
+    await db.school.update({ where: { id: school.id }, data: { subdomain } });
+    dns = await createSubdomainRecord(subdomain);
+    const s = await cloudflareSettings();
+    await db.schoolSetting.create({
+      data: {
+        schoolId: school.id, key: "subdomain.dns",
+        value: JSON.stringify({ slug: subdomain, status: dns.ok ? "active" : dns.pending ? "pending" : "error", fullDomain: dns.fullDomain ?? (s && s.zoneName ? fullSubdomain(subdomain, s) : null), error: dns.error ?? null, lastAttemptAt: new Date().toISOString() }),
+      },
+    }).catch(() => null);
+  }
   const owner = await db.user.create({
     data: {
       email, password: await hashPassword(password), fullName, phone: phone || null,
@@ -143,6 +165,8 @@ export async function POST(req: NextRequest) {
       landingModule: "setup",
     },
     schoolId: school.id,
+    subdomain: subdomain || null,
+    dns,
   });
   res.cookies.set(SESSION_COOKIE, mintSessionToken(owner.id), {
     httpOnly: true, sameSite: "lax", secure: req.nextUrl.protocol === "https:", path: "/",

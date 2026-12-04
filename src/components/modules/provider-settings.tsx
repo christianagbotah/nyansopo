@@ -10,10 +10,10 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "@/hooks/use-toast";
-import { KeyRound, CreditCard, MessageSquareText, CheckCircle2, Save, Trash2, PlugZap } from "lucide-react";
+import { KeyRound, CreditCard, MessageSquareText, CheckCircle2, Save, Trash2, PlugZap, Globe } from "lucide-react";
 
 type SettingRow = {
-  key: string; label: string; group: "Payments" | "SMS & OTP";
+  key: string; label: string; group: "Payments" | "SMS & OTP" | "Domain";
   placeholder: string; kind: "secret" | "id"; hint?: string;
   configured: boolean; masked: string; source: "stored" | "env" | "none";
   updatedAt: string | null; updatedByName: string | null;
@@ -69,8 +69,8 @@ export function ProviderSettings() {
   }
 
   if (!rows) return <LoadingBlock label="Loading provider settings…" />;
-  const groups = ["Payments", "SMS & OTP"] as const;
-  const icon = (g: string) => (g === "Payments" ? <CreditCard className="size-4" /> : <MessageSquareText className="size-4" />);
+  const groups = ["Payments", "SMS & OTP", "Domain"] as const;
+  const icon = (g: string) => (g === "Payments" ? <CreditCard className="size-4" /> : g === "Domain" ? <Globe className="size-4" /> : <MessageSquareText className="size-4" />);
 
   return (
     <div>

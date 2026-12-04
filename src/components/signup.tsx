@@ -33,6 +33,21 @@ export function SignupWizard({ open, onOpenChange }: { open: boolean; onOpenChan
   const [schoolName, setSchoolName] = useState("");
   const [town, setTown] = useState("");
   const [region, setRegion] = useState("Greater Accra");
+  // wave 92 — tenant web address (adomschool → adomschool-nyansapo.lightworldtech.com)
+  const [subdomain, setSubdomain] = useState("");
+  const [avail, setAvail] = useState<{ state: "idle" | "checking" | "ok" | "bad"; reason?: string; fullDomain?: string }>({ state: "idle" });
+
+  useEffect(() => {
+    const slug = subdomain.trim().toLowerCase();
+    if (!slug) { setAvail({ state: "idle" }); return; }
+    setAvail({ state: "checking" });
+    const t = setTimeout(() => {
+      apiGet<any>(`/api/public/subdomain?slug=${encodeURIComponent(slug)}`)
+        .then((r) => setAvail(r.available ? { state: "ok", fullDomain: r.fullDomain } : { state: "bad", reason: r.reason }))
+        .catch(() => setAvail({ state: "idle" }));
+    }, 450);
+    return () => clearTimeout(t);
+  }, [subdomain]);
 
   useEffect(() => {
     if (!open) return;
@@ -44,7 +59,8 @@ export function SignupWizard({ open, onOpenChange }: { open: boolean; onOpenChan
   async function submit() {
     setBusy(true);
     try {
-      const res = await apiPost<{ user: any }>(`/api/onboard`, { fullName, email, phone, password, schoolName, town, region, planId });
+      const res = await apiPost<{ user: any; dns?: any }>(`/api/onboard`, { fullName, email, phone, password, schoolName, town, region, planId, subdomain: subdomain.trim().toLowerCase() || undefined });
+      if (res.dns?.pending) toast({ title: "Web address reserved", description: `${res.dns.fullDomain ?? subdomain} activates once Cloudflare keys are added (Provider Settings).` });
       setSession(res.user);
       const ctx = await apiGet<any>(`/api/context`);
       setSchools(ctx.schools);
@@ -82,6 +98,14 @@ export function SignupWizard({ open, onOpenChange }: { open: boolean; onOpenChan
               <select id="su-region" className="min-h-11 w-full rounded-md border bg-background px-3 text-sm" value={region} onChange={(e) => setRegion(e.target.value)}>
                 {REGIONS.map((r) => <option key={r} value={r}>{r}</option>)}
               </select>
+            </div>
+            <div className="sm:col-span-2">
+              <label htmlFor="su-sub" className="mb-1 block text-xs font-medium">Your school web address <span className="text-muted-foreground">(optional)</span></label>
+              <Input id="su-sub" className="min-h-11" value={subdomain} onChange={(e) => setSubdomain(e.target.value)} placeholder="adomschool" autoComplete="off" />
+              {avail.state === "checking" && <p className="mt-1 text-xs text-muted-foreground">Checking availability…</p>}
+              {avail.state === "ok" && <p className="mt-1 text-xs text-primary">{avail.fullDomain ?? subdomain} — available, will be created for you</p>}
+              {avail.state === "bad" && <p className="mt-1 text-xs text-destructive">{avail.reason}</p>}
+              {avail.state === "idle" && <p className="mt-1 text-xs text-muted-foreground">Gives your school its own address, e.g. adomschool → adomschool-nyansapo.lightworldtech.com</p>}
             </div>
             <div className="flex justify-end">
               <Button className="min-h-11" disabled={!canNext || busy} onClick={() => setStep(1)}>Choose your package <ArrowRight className="ml-1 size-4" /></Button>
