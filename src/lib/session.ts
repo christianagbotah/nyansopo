@@ -1,6 +1,7 @@
 import { db } from "@/lib/db";
 import { NextRequest } from "next/server";
 import { effectivePermissions, isBackofficeRole, parseRolePerms, landingFor, ROLE_LEVELS, LANDING_MODULE } from "@/lib/rbac";
+import { SESSION_COOKIE, verifySessionToken } from "@/lib/session-token";
 
 export type SessionUser = {
   id: string; email: string; fullName: string; phone: string | null;
@@ -25,7 +26,15 @@ export async function loadRoleConfig(schoolId: string | null | undefined, role: 
 }
 
 export async function getUser(req: NextRequest): Promise<(SessionUser & { nodeIds: string[]; schoolIds: string[] }) | null> {
-  const userId = req.headers.get("x-user-id");
+  // wave 82: identity comes from the signed session cookie (HTTP-only,
+  // HMAC-verified). The x-user-id header — previously client-asserted and
+  // therefore forgeable — is trusted only on servers that explicitly opt
+  // in with AUTH_TRUST_HEADER=1 (the sandbox dev script), so existing demo
+  // sessions survive the migration; production never sets the flag.
+  let userId = verifySessionToken(req.cookies?.get(SESSION_COOKIE)?.value);
+  if (!userId && process.env.AUTH_TRUST_HEADER === "1") {
+    userId = req.headers.get("x-user-id");
+  }
   if (!userId) return null;
   const u = await db.user.findUnique({
     where: { id: userId },

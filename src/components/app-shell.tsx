@@ -92,23 +92,24 @@ const StaffCpd = dynamic(() => import("@/components/modules/staff-cpd").then((m:
 const Emis = dynamic(() => import("@/components/modules/emis").then((m: any) => m.Emis), { loading: () => <ModuleSkeleton /> });
 const Office = dynamic(() => import("@/components/modules/office").then((m: any) => m.Office), { loading: () => <ModuleSkeleton /> });
 const Homework = dynamic(() => import("@/components/modules/homework").then((m: any) => m.HomeworkModule), { loading: () => <ModuleSkeleton /> });
+const EarlyWarning = dynamic(() => import("@/components/modules/early-warning").then((m: any) => m.EarlyWarning), { loading: () => <ModuleSkeleton /> });
 import { applyThemeToDOM, type SchoolTheme } from "@/lib/theme";
 import { sortClassrooms } from "@/lib/classes";
 import {
   LayoutDashboard, Users, Banknote, CalendarCheck, ClipboardList, GraduationCap, ArrowLeftRight, Building2,
   BrainCircuit, Settings as SettingsIcon, Landmark, Menu, CloudOff, Cloud, RefreshCcw, LogOut, Moon, Sun, Sparkles,
   Download, ChevronDown, ChevronRight, School, MessageSquareText, UtensilsCrossed, Bus, Smartphone, Calculator, Package, PieChart, LayoutList,
-  BookOpen, ShieldCheck, Receipt, Route, UserRound, Home, Backpack, Laptop, BedDouble, NotebookPen, Search, LayoutGrid, SmartphoneNfc,
+  BookOpen, ShieldCheck, Receipt, Route, UserRound, Home, Laptop, BedDouble, NotebookPen, Search, LayoutGrid, SmartphoneNfc,
   QrCode, UserPlus, Printer, Wallet, BarChart3, CalendarDays, HandCoins, FileWarning, ListChecks, ScanLine, ClipboardPen, Percent,
   PanelLeftClose, PanelLeftOpen, Palette, SlidersHorizontal, Archive, FileText, BookMarked, Target, PiggyBank, Award, IdCard,
   MessagesSquare, Landmark as LedgerIcon, DatabaseBackup, Gavel, HeartPulse, Stethoscope, Ruler, Trophy, Footprints,
   DoorOpen, CalendarClock, FileBadge, History, Truck, AlarmClock, Globe, BadgeCheck, ClipboardCheck,
-  BookPlus, HandHeart, Store,
+  BookPlus, HandHeart, Store, Radar, BadgePercent,
 } from "lucide-react";
 
 type NavLeaf = { id: string; label: string; icon?: any; target?: NavTarget };
 type NavChild = NavLeaf & { children?: NavLeaf[] };
-type NavItem = { id: ModuleId; label: string; icon: any; section?: string; children?: NavChild[] };
+type NavItem = { id: ModuleId; label: string; icon: any; section?: string; target?: NavTarget; children?: NavChild[] };
 
 /* permission-based navigation (RBAC): each module is gated by the session's
    effective permissions — role defaults plus any per-user overrides from the
@@ -143,6 +144,7 @@ const SCHOOL_NAV: NavItem[] = [
   { id: "gradebook", label: "Gradebook", icon: ClipboardList, section: "Academic" },
   { id: "homework", label: "Homework & Assignments", icon: BookPlus, section: "Academic" },
   { id: "results", label: "Results & Report Cards", icon: Award, section: "Academic" },
+  { id: "radar", label: "Early-Warning Radar", icon: Radar, section: "Academic" },
   { id: "certificates", label: "Certificates & Documents", icon: FileBadge, section: "Academic" },
   { id: "curriculum", label: "Curriculum & Notes", icon: NotebookPen, section: "Academic" },
   { id: "reports", label: "Exams & Reports", icon: GraduationCap, section: "Academic" },
@@ -163,9 +165,41 @@ const SCHOOL_NAV: NavItem[] = [
   { id: "sync", label: "Sync Center", icon: RefreshCcw, section: "Support" },
 ];
 
-const PORTAL_NAV: NavItem[] = [
-  { id: "portal", label: "Parent Portal", icon: Home, section: "My Children" },
-  { id: "campus", label: "My Learning", icon: Backpack, section: "My Record" },
+/* wave 85 — the parent portal's grouped navigation lives IN the app sidebar
+   (ONE menu, not two): every entry opens the portal module with a tab target
+   the page renders. Groups mirror the report-folder layout — Home, Family,
+   Academics, Finance, School life — replacing the flat "Parent Portal" link
+   plus the second in-page sidebar/pill-bar. Transport is always offered;
+   non-riding children see a "not enrolled" note on the section. */
+const PARENT_MENU: NavItem[] = [
+  { id: "portal", label: "Overview", icon: Home, section: "Home", target: { tab: "overview" } },
+  { id: "portal", label: "My children", icon: Users, section: "Family", target: { tab: "children" } },
+  { id: "portal", label: "Teachers", icon: School, section: "Family", target: { tab: "teachers" } },
+  { id: "portal", label: "Homework", icon: BookPlus, section: "Academics", target: { tab: "homework" } },
+  { id: "portal", label: "Exams", icon: CalendarDays, section: "Academics", target: { tab: "exams" } },
+  { id: "portal", label: "Assessment reports", icon: BarChart3, section: "Academics", target: { tab: "assessment" } },
+  { id: "portal", label: "Attendance", icon: CalendarCheck, section: "Academics", target: { tab: "attendance" } },
+  { id: "portal", label: "Fees & payments", icon: Wallet, section: "Finance", target: { tab: "fees" } },
+  { id: "portal", label: "Scholarships & discounts", icon: BadgePercent, section: "Finance", target: { tab: "discounts" } },
+  { id: "portal", label: "Library", icon: BookOpen, section: "School life", target: { tab: "library" } },
+  { id: "portal", label: "Meals & dining", icon: UtensilsCrossed, section: "School life", target: { tab: "meals" } },
+  { id: "portal", label: "Transport", icon: Bus, section: "School life", target: { tab: "transport" } },
+  { id: "portal", label: "School shop", icon: Store, section: "School life", target: { tab: "shop" } },
+  { id: "portal", label: "Messages", icon: MessageSquareText, section: "School life", target: { tab: "messages" } },
+];
+
+/* wave 87 — the learner portal gets the same grouped navigation the parent
+   portal has (ONE menu): every entry opens the learner module with a tab
+   target. Groups mirror the portal's own tabs — Home, Academics, School life. */
+const STUDENT_MENU: NavItem[] = [
+  { id: "campus", label: "Overview", icon: Home, section: "Home", target: { tab: "overview" } },
+  { id: "campus", label: "Homework", icon: BookPlus, section: "Academics", target: { tab: "homework" } },
+  { id: "campus", label: "Timetable", icon: CalendarDays, section: "Academics", target: { tab: "timetable" } },
+  { id: "campus", label: "My results", icon: GraduationCap, section: "Academics", target: { tab: "results" } },
+  { id: "campus", label: "Attendance", icon: CalendarCheck, section: "Academics", target: { tab: "attendance" } },
+  { id: "campus", label: "Online exams", icon: Laptop, section: "Academics", target: { tab: "exams" } },
+  { id: "campus", label: "Library", icon: BookOpen, section: "School life", target: { tab: "library" } },
+  { id: "campus", label: "Messages", icon: MessageSquareText, section: "School life", target: { tab: "messages" } },
 ];
 
 /* iEduPro level bands — classroom gradeLevel → the CI3 class groups
@@ -206,14 +240,14 @@ function NavList({ items, current, target, onSelect }: { items: NavItem[]; curre
     else groups.push({ section: item.section, items: [item] });
   }
   return (
-    <nav className="flex-1 space-y-1 px-3 py-4 overflow-y-auto nice-scroll">
+    <nav aria-label="Main navigation" className="flex-1 space-y-1 px-3 py-4 overflow-y-auto nice-scroll">
       {groups.map((g, gi) => (
         <div key={gi}>
           {g.section && (
             <div className="pt-3 pb-1.5 px-3 text-[10px] font-semibold uppercase tracking-widest text-sidebar-foreground/40">{g.section}</div>
           )}
           {g.items.map((item) => (
-            <NavNode key={item.id} item={item} current={current} target={target} onSelect={onSelect} />
+            <NavNode key={`${item.id}-${item.target?.tab ?? ""}`} item={item} current={current} target={target} onSelect={onSelect} />
           ))}
         </div>
       ))}
@@ -235,24 +269,30 @@ function NavNode({ item, current, target, onSelect }: { item: NavItem; current: 
   );
   const expanded = open ?? branchContainsActive;
   const isPlainLink = !item.children?.length;
+  /* wave 85 — flat links carrying a tab target (the parent portal menu) light
+     up only on their own tab; "overview" is the portal's default landing
+     section, so it also matches a cleared target. Branch items keep the old
+     rule (highlight on the module root only). */
+  const tabMatch = !item.target?.tab || (target?.tab ?? "overview") === item.target.tab;
+  const active = current === item.id && (isPlainLink ? tabMatch : !target);
   return (
     <div>
       <button
-        onClick={() => (isPlainLink ? onSelect(item.id) : setOpen(!expanded))}
+        onClick={() => (isPlainLink ? onSelect(item.id, item.target) : setOpen(!expanded))}
         aria-expanded={isPlainLink ? undefined : expanded}
+        aria-current={isPlainLink && active ? "page" : undefined}
         className={cn(
           "group relative w-full flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-all text-left",
-          current === item.id && (!target || !item.children?.some((c) => c.target?.tab || c.target?.classroomId) || branchContainsActive === false && isPlainLink)
+          active
             ? "bg-sidebar-accent text-sidebar-accent-foreground shadow-sm"
             : "text-sidebar-foreground/70 hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground hover:translate-x-0.5",
-          current === item.id && isPlainLink && "bg-sidebar-accent text-sidebar-accent-foreground shadow-sm",
         )}
       >
         <span
           aria-hidden
           className={cn(
             "absolute left-0 top-1/2 -translate-y-1/2 h-0 w-[3px] rounded-full transition-all duration-200",
-            current === item.id && isPlainLink ? "h-5 opacity-100" : "opacity-0 group-hover:h-3 group-hover:opacity-60",
+            active ? "h-5 opacity-100" : "opacity-0 group-hover:h-3 group-hover:opacity-60",
           )}
           style={{ background: "linear-gradient(180deg, var(--theme-primary), var(--theme-accent))" }}
         />
@@ -312,13 +352,28 @@ function NavNode({ item, current, target, onSelect }: { item: NavItem; current: 
   );
 }
 
+/* installable-PWA prompt (Chrome/Edge/Android). iOS Safari never fires
+   beforeinstallprompt — it gets a Share -> Add to Home Screen hint instead. */
+type InstallPromptEvent = Event & {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: "accepted" | "dismissed"; platform: string }>;
+};
+
 export function AppShell() {
   const { session, schools, currentSchoolId, setCurrentSchool, module, navTarget, cashierTab, setModule, online, queue, syncing, packAt, logout, setAiOpen } = useStore();
   const [theme, setTheme] = useState<"light" | "dark">(() => {
     if (typeof window === "undefined") return "light";
     return ((localStorage.getItem("theme") as "light" | "dark") ?? "light");
   });
-  const [installEvent, setInstallEvent] = useState<any>(null);
+  const [installEvent, setInstallEvent] = useState<InstallPromptEvent | null>(null);
+  /* iOS Safari never fires beforeinstallprompt — the manual Share -> Add to
+     Home Screen path is offered instead (hidden once standalone). Fixed at
+     launch, so a lazy initializer is enough (no setState-in-effect). */
+  const [iosSafari] = useState(() => {
+    if (typeof window === "undefined") return false;
+    const nav = navigator as Navigator & { standalone?: boolean };
+    return /iphone|ipad|ipod/i.test(navigator.userAgent) && !nav.standalone;
+  });
   const [navOpen, setNavOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [metroOpen, setMetroOpen] = useState(false);
@@ -369,10 +424,29 @@ export function AppShell() {
   }, [currentSchoolId, session?.id]);
 
   useEffect(() => {
-    const handler = (e: any) => { e.preventDefault(); setInstallEvent(e); };
-    window.addEventListener("beforeinstallprompt", handler);
-    return () => window.removeEventListener("beforeinstallprompt", handler);
+    const onPrompt = (e: Event) => { e.preventDefault(); setInstallEvent(e as InstallPromptEvent); };
+    const onInstalled = () => setInstallEvent(null);
+    window.addEventListener("beforeinstallprompt", onPrompt);
+    window.addEventListener("appinstalled", onInstalled);
+    return () => {
+      window.removeEventListener("beforeinstallprompt", onPrompt);
+      window.removeEventListener("appinstalled", onInstalled);
+    };
   }, []);
+
+  async function promptInstall() {
+    if (!installEvent) return;
+    installEvent.prompt();
+    const choice = await installEvent.userChoice;
+    if (choice?.outcome === "accepted") {
+      toast({ title: "Installed", description: "Find Nyansapo on your home screen or desktop." });
+    }
+    setInstallEvent(null);
+  }
+
+  function hintIOSInstall() {
+    toast({ title: "Add to Home Screen", description: "In Safari, tap Share, then choose Add to Home Screen to install Nyansapo." });
+  }
 
   function toggleTheme() {
     setTheme(theme === "light" ? "dark" : "light");
@@ -623,10 +697,11 @@ export function AppShell() {
       const idx = items.findIndex((i) => i.id === "reports");
       if (idx >= 0) items.splice(idx + 1, 0, { id: "branches", label: "Branch Console", icon: Building2, section: "Academic" });
     }
-    // parent & learner portals
-    for (const item of PORTAL_NAV) {
-      if (canModule(gatingRole, session?.permissions, item.id)) items.push(item);
-    }
+    // parent & learner portals — wave 85: parents get the portal's full
+    // grouped menu inline (single navigation); wave 87 gives learners the same.
+    if (canModule(gatingRole, session?.permissions, "portal")) items.push(...PARENT_MENU);
+    // wave 87 — learners get their grouped portal menu too (deep-linked tabs)
+    if (canModule(gatingRole, session?.permissions, "campus")) items.push(...STUDENT_MENU);
     return items;
   }, [assocScope, isGroupOwner, session?.role, session?.permissions, classrooms]);
 
@@ -695,6 +770,10 @@ export function AppShell() {
           { key: "m-cpd", label: "NTC & CPD", icon: BadgeCheck, module: "staffcpd", color: C.green, when: open("staffcpd") },
           { key: "m-notes", label: "Lesson Notes", icon: NotebookPen, module: "curriculum", target: { tab: "notes" }, color: C.cyan, when: open("curriculum") },
           { key: "m-monthly", label: "Monthly Register", icon: CalendarDays, module: "attendance", target: { tab: "monthly" }, color: C.amber, when: open("attendance") },
+          /* wave 87 — the wall now surfaces every module the sidebar offers */
+          { key: "m-frontoffice", label: "Front Office", icon: DoorOpen, module: "frontoffice", color: C.gray, when: open("frontoffice") },
+          { key: "m-staffduty", label: "Staff Attendance & Duty", icon: Footprints, module: "staffduty", color: C.teal, when: open("staffduty") },
+          { key: "m-clubs", label: "Clubs & Societies", icon: Trophy, module: "clubs", color: C.amber, when: open("clubs") },
         ],
       },
       {
@@ -753,6 +832,10 @@ export function AppShell() {
           { key: "m-library", label: "Library", icon: BookOpen, module: "library", color: C.orange, when: open("library") },
           { key: "m-tt", label: "Timetable", icon: CalendarDays, module: "classes", target: { tab: "timetable" }, color: C.cyan, when: open("classes") },
           { key: "m-syll", label: "Syllabus", icon: BookOpen, module: "curriculum", target: { tab: "syllabus" }, color: C.pink, when: open("curriculum") },
+          /* wave 87 — welfare, documents & the early-warning radar join the wall */
+          { key: "m-counsel", label: "Guidance & Counselling", icon: HandHeart, module: "counsel", color: C.pink, when: open("counsel") },
+          { key: "m-certs", label: "Certificates & Documents", icon: FileBadge, module: "certificates", color: C.gray, when: open("certificates") },
+          { key: "m-radar", label: "Early-Warning Radar", icon: Radar, module: "radar", color: C.red, when: open("radar") },
         ],
       },
       {
@@ -765,6 +848,12 @@ export function AppShell() {
           { key: "m-ai", label: "AI Assistant", icon: BrainCircuit, module: "ai", color: C.purple, when: open("ai") },
           { key: "m-settings", label: "System Settings", icon: SettingsIcon, module: "settings", target: { tab: "system" }, color: C.gray, when: open("settings") },
           { key: "m-cashier-ledger", label: "Student Ledger", icon: ListChecks, module: "cashier", target: { tab: "ledger" }, color: C.teal, when: canCashier },
+          /* wave 87 — the full finance & communication surface */
+          { key: "m-accounts", label: "Accounts & Ledger", icon: LedgerIcon, module: "accounts", color: C.emerald, when: open("accounts") },
+          { key: "m-budget", label: "Budgets & Fiscal Years", icon: PiggyBank, module: "budget", color: C.green, when: open("budget") },
+          { key: "m-shop", label: "School Shop", icon: Store, module: "shop", color: C.orange, when: open("shop") },
+          { key: "m-messages", label: "Messages", icon: MessagesSquare, module: "messages", color: C.cyan, when: open("messages") },
+          { key: "m-audit", label: "Audit Trail", icon: History, module: "audit", color: C.gray, when: open("audit") },
         ],
       },
       {
@@ -776,6 +865,11 @@ export function AppShell() {
           { key: "m-subjects", label: "Subjects", icon: BookOpen, module: "settings", target: { tab: "subjects" }, color: C.amber, when: open("settings") },
           { key: "m-grading", label: "Grading Scale", icon: SlidersHorizontal, module: "settings", target: { tab: "grading" }, color: C.purple, when: open("settings") },
           { key: "m-statutory", label: "Statutory Rates", icon: Landmark, module: "settings", target: { tab: "statutory" }, color: C.gray, when: open("settings") },
+          /* wave 87 — the operations wall: sync, bells, office & the public site */
+          { key: "m-sync", label: "Sync Center", icon: RefreshCcw, module: "sync", color: C.cyan, when: open("sync") },
+          { key: "m-siren", label: "Siren & Bells", icon: AlarmClock, module: "siren", color: C.red, when: open("siren") },
+          { key: "m-office", label: "Office Suite", icon: FileText, module: "office", color: C.blue, when: open("office") },
+          { key: "m-website", label: "Website", icon: Globe, module: "website", color: C.teal, when: open("website") },
         ],
       },
       {
@@ -790,13 +884,90 @@ export function AppShell() {
         ],
       },
     ];
-    return defs
-      .map((d) => ({ title: d.title, tiles: d.tiles.filter((t) => t.when !== false).slice(0, 6) }))
-      .filter((d) => d.tiles.length === 6)
-      .map((d) => ({
-        title: d.title,
-        tiles: d.tiles.map(({ key, label, icon, module: m, target, color }) => ({ id: key, label, icon, module: m, target, color })),
-      }));
+    /* wave 86 — the parent's Start wall mirrors the portal sidebar exactly
+       (Home & Family / Academics / Finance / School life): every portal
+       section is a tile, so the Start screen and the sidebar tell one
+       story. The strict CI3 "exactly 6 tiles per section" rule stays for
+       the staff walls; parent groups are sized by their content, exactly
+       like the sidebar groups are. */
+    const parentDefs: { title: string; tiles: { key: string; label: string; icon: any; module: string; target?: any; color: string }[] }[] =
+      open("portal") ? [
+        {
+          title: "Home & Family",
+          tiles: [
+            { key: "p-overview", label: "Overview", icon: Home, module: "portal", target: { tab: "overview" }, color: C.blue },
+            { key: "p-children", label: "My children", icon: Users, module: "portal", target: { tab: "children" }, color: C.teal },
+            { key: "p-teachers", label: "Teachers", icon: School, module: "portal", target: { tab: "teachers" }, color: C.purple },
+          ],
+        },
+        {
+          title: "Academics",
+          tiles: [
+            { key: "p-homework", label: "Homework", icon: BookPlus, module: "portal", target: { tab: "homework" }, color: C.green },
+            { key: "p-exams", label: "Exams", icon: CalendarDays, module: "portal", target: { tab: "exams" }, color: C.violet },
+            { key: "p-assessment", label: "Assessment reports", icon: BarChart3, module: "portal", target: { tab: "assessment" }, color: C.amber },
+            { key: "p-attendance", label: "Attendance", icon: CalendarCheck, module: "portal", target: { tab: "attendance" }, color: C.orange },
+          ],
+        },
+        {
+          title: "Finance",
+          tiles: [
+            { key: "p-fees", label: "Fees & payments", icon: Wallet, module: "portal", target: { tab: "fees" }, color: C.emerald },
+            { key: "p-discounts", label: "Scholarships & discounts", icon: BadgePercent, module: "portal", target: { tab: "discounts" }, color: C.pink },
+          ],
+        },
+        {
+          title: "School life",
+          tiles: [
+            { key: "p-library", label: "Library", icon: BookOpen, module: "portal", target: { tab: "library" }, color: C.orange },
+            { key: "p-meals", label: "Meals & dining", icon: UtensilsCrossed, module: "portal", target: { tab: "meals" }, color: C.teal },
+            { key: "p-transport", label: "Transport", icon: Bus, module: "portal", target: { tab: "transport" }, color: C.cyan },
+            { key: "p-shop", label: "School shop", icon: Store, module: "portal", target: { tab: "shop" }, color: C.red },
+            { key: "p-messages", label: "Messages", icon: MessageSquareText, module: "portal", target: { tab: "messages" }, color: C.blue },
+          ],
+        },
+      ] : [];
+    /* wave 87 — the learner's Start wall mirrors their new sidebar groups
+       (Academics / School life): every portal tab is a tile, sized by
+       content exactly like the parent wall. */
+    const studentDefs: { title: string; tiles: { key: string; label: string; icon: any; module: string; target?: any; color: string }[] }[] =
+      open("campus") ? [
+        {
+          title: "My Learning",
+          tiles: [
+            { key: "s-overview", label: "Overview", icon: Home, module: "campus", target: { tab: "overview" }, color: C.blue },
+            { key: "s-homework", label: "Homework", icon: BookPlus, module: "campus", target: { tab: "homework" }, color: C.green },
+            { key: "s-timetable", label: "Timetable", icon: CalendarDays, module: "campus", target: { tab: "timetable" }, color: C.cyan },
+            { key: "s-results", label: "My results", icon: GraduationCap, module: "campus", target: { tab: "results" }, color: C.purple },
+            { key: "s-attendance", label: "Attendance", icon: CalendarCheck, module: "campus", target: { tab: "attendance" }, color: C.amber },
+            { key: "s-exams", label: "Online exams", icon: Laptop, module: "campus", target: { tab: "exams" }, color: C.violet },
+          ],
+        },
+        {
+          title: "School life",
+          tiles: [
+            { key: "s-library", label: "Library", icon: BookOpen, module: "campus", target: { tab: "library" }, color: C.orange },
+            { key: "s-messages", label: "Messages", icon: MessageSquareText, module: "campus", target: { tab: "messages" }, color: C.teal },
+          ],
+        },
+      ] : [];
+    const tileOut = ({ key, label, icon, module: m, target, color }: { key: string; label: string; icon: any; module: string; target?: any; color: string }) =>
+      ({ id: key, label, icon, module: m, target, color });
+    /* wave 87 — sections are sized by what the role can actually reach: the
+       old "exactly 6 tiles or the section disappears" rule silently deleted
+       whole groups from narrower roles' Start walls (a cashier lost Quick
+       Access, a teacher lost Finance). Tiles stay permission-filtered and a
+       section only drops when it has nothing to show. */
+    const staffSections = defs
+      .map((d) => ({ title: d.title, tiles: d.tiles.filter((t) => t.when !== false).map(tileOut) }))
+      .filter((d) => d.tiles.length > 0);
+    const parentSections = parentDefs
+      .map((d) => ({ title: d.title, tiles: d.tiles.map(tileOut) }))
+      .filter((d) => d.tiles.length > 0);
+    const studentSections = studentDefs
+      .map((d) => ({ title: d.title, tiles: d.tiles.map(tileOut) }))
+      .filter((d) => d.tiles.length > 0);
+    return [...staffSections, ...parentSections, ...studentSections];
   }, [gatingRole, session?.permissions]);
 
   // plain function — the React compiler memoizes it; a manual useCallback here
@@ -909,7 +1080,7 @@ export function AppShell() {
 
             {/* install PWA */}
             {installEvent && (
-              <Button size="sm" variant="outline" className="gap-1.5 h-8 text-xs" onClick={() => { installEvent.prompt(); setInstallEvent(null); }}>
+              <Button size="sm" variant="outline" className="gap-1.5 h-8 text-xs" onClick={promptInstall}>
                 <Download className="size-3.5" /> <span className="hidden sm:inline">Install app</span>
               </Button>
             )}
@@ -974,6 +1145,18 @@ export function AppShell() {
                   <div className="text-xs text-muted-foreground font-normal">{session?.email}</div>
                 </DropdownMenuLabel>
                 <DropdownMenuSeparator />
+                {/* installable app: native install when the browser offers it,
+                    iOS Safari manual Add to Home Screen hint otherwise */}
+                {installEvent && (
+                  <DropdownMenuItem onClick={promptInstall}>
+                    <Download className="size-4" /> Install Nyansapo app
+                  </DropdownMenuItem>
+                )}
+                {iosSafari && !installEvent && (
+                  <DropdownMenuItem onClick={hintIOSInstall}>
+                    <Smartphone className="size-4" /> Add to Home Screen
+                  </DropdownMenuItem>
+                )}
                 <DropdownMenuItem onClick={() => { packPurge(); logout(); toast({ title: "Signed out", description: "Medaase — see you soon." }); }}>
                   <LogOut className="size-4" /> Sign out
                 </DropdownMenuItem>
@@ -1014,12 +1197,13 @@ export function AppShell() {
             <nav className="flex-1 flex flex-col items-center gap-0.5 py-3 overflow-y-auto nice-scroll">
               {navItems.map((item) => {
                 const Icon = item.icon;
+                const railActive = module === item.id && (!item.target?.tab || (navTarget?.tab ?? "overview") === item.target.tab);
                 return (
-                  <button key={item.id} type="button" title={item.label}
-                    onClick={() => setModule(item.id)}
+                  <button key={`${item.id}-${item.target?.tab ?? ""}`} type="button" title={item.label}
+                    onClick={() => setModule(item.id, item.target)}
                     className={cn(
                       "grid place-items-center size-10 rounded-lg transition-colors",
-                      module === item.id ? "bg-sidebar-accent text-sidebar-accent-foreground shadow-sm" : "text-sidebar-foreground/60 hover:bg-sidebar-accent/60 hover:text-sidebar-foreground",
+                      railActive ? "bg-sidebar-accent text-sidebar-accent-foreground shadow-sm" : "text-sidebar-foreground/60 hover:bg-sidebar-accent/60 hover:text-sidebar-foreground",
                     )}>
                     {Icon && <Icon className="size-6" />}
                   </button>
@@ -1079,6 +1263,7 @@ export function AppShell() {
              module === "gradebook" && show("gradebook") ? <Gradebook /> :
              module === "homework" && show("homework") ? <Homework /> :
              module === "results" && show("results") ? <Results /> :
+             module === "radar" && show("radar") ? <EarlyWarning /> :
              module === "curriculum" && show("curriculum") ? <Curriculum /> :
              module === "reports" && show("reports") ? <Reports /> :
              module === "exams" && show("exams") ? <OnlineExams /> :
@@ -1092,8 +1277,8 @@ export function AppShell() {
              module === "cashier" && show("cashier") ? <CashierConsole /> :
              module === "conductor" && show("conductor") ? <ConductorPortal /> :
              module === "staffhub" && show("staffhub") ? <StaffPortal /> :
-             module === "portal" && show("portal") ? <ParentPortal /> :
-             module === "campus" && show("campus") ? <StudentPortal /> :
+             module === "portal" && show("portal") ? <ParentPortal target={navTarget} /> :
+             module === "campus" && show("campus") ? <StudentPortal target={navTarget} /> :
              module === "branches" && show("branches") ? <BranchConsole /> :
              module === "ai" && show("ai") ? <AiCenter /> :
              module === "settings" && show("settings") ? <Settings /> :
@@ -1101,8 +1286,8 @@ export function AppShell() {
              navItems.length ? (
                (() => {
                  const First = navItems[0];
-                 return First.id === "portal" ? <ParentPortal /> :
-                   First.id === "campus" ? <StudentPortal /> :
+                 return First.id === "portal" ? <ParentPortal target={navTarget} /> :
+                   First.id === "campus" ? <StudentPortal target={navTarget} /> :
                    First.id === "staffhub" ? <StaffPortal /> :
                    First.id === "conductor" ? <ConductorPortal /> :
                    First.id === "cashier" ? <CashierConsole /> :

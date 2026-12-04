@@ -2,8 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getUser } from "@/lib/session";
 import { attStats, leaveBalances } from "@/lib/staff-duty-core";
-import { createPaymentRequest, checkPaymentRequest, publicPayUrl, paymentsProvider } from "@/lib/payment-requests";
+import { createPaymentRequest, checkPaymentRequest, publicPayUrl, paymentsProvider, availablePaymentProviders } from "@/lib/payment-requests";
 import { nextOrderNo } from "@/lib/shop";
+import { rateLimit } from "@/lib/rate-limit";
 
 // ── GET /api/school/[id]/ops/portal?view=parent|student|staff
 //    Self-service portal data — strictly scoped to the signed-in account:
@@ -57,6 +58,58 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
       myStatus: r.status, myNote: r.note, myScore: r.score, myFeedback: r.feedback,
     });
 
+    // wave 84 — the people & events around each child: subject teachers (from
+    // the timetable's staffed slots), the class's exam timetable, and the
+    // family's discounts/scholarships. Classrooms are cached across children.
+    const teacherCache = new Map<string, { subject: string; teachers: { name: string; phone: string | null }[] }[]>();
+    const subjectTeachersFor = async (classroomId: string | null | undefined) => {
+      if (!classroomId) return [];
+      const hit = teacherCache.get(classroomId);
+      if (hit) return hit;
+      const slots = await db.timetableSlot.findMany({
+        where: { classroomId, staffId: { not: null } },
+        include: { subject: { select: { name: true } }, staff: { select: { fullName: true, phone: true } } },
+        orderBy: [{ dayOfWeek: "asc" }, { startMinute: "asc" }],
+      });
+      const bySubject = new Map<string, Map<string, { name: string; phone: string | null }>>();
+      for (const sl of slots) {
+        const subj = sl.subject?.name ?? sl.subjectName;
+        if (!subj || !sl.staff) continue;
+        if (!bySubject.has(subj)) bySubject.set(subj, new Map());
+        bySubject.get(subj)!.set(sl.staff.id, { name: sl.staff.fullName, phone: sl.staff.phone });
+      }
+      const arr = [...bySubject.entries()].map(([subject, ts]) => ({ subject, teachers: [...ts.values()] }));
+      teacherCache.set(classroomId, arr);
+      return arr;
+    };
+    const examCache = new Map<string, { id: string; examName: string; subject: string; date: string; startMinute: number; durationMin: number; venue: string | null }[]>();
+    const examTimetableFor = async (classroomId: string | null | undefined) => {
+      if (!classroomId) return [];
+      const hit = examCache.get(classroomId);
+      if (hit) return hit;
+      const entries = await db.examTimetableEntry.findMany({ where: { classroomId }, orderBy: [{ date: "asc" }, { startMinute: "asc" }] });
+      const arr = entries.map((e) => ({ id: e.id, examName: e.examName, subject: e.subjectName, date: e.date.toISOString(), startMinute: e.startMinute, durationMin: e.durationMin, venue: e.venue }));
+      examCache.set(classroomId, arr);
+      return arr;
+    };
+    // discounts & scholarships across the whole family — one query, filtered per child in the loop
+    const discountRows = await db.discountApplication.findMany({
+      where: { studentId: { in: user.linkedStudentIds } },
+      include: {
+        discount: { select: { name: true, type: true, value: true } },
+        profile: { select: { name: true, method: true, value: true } },
+      },
+      orderBy: { createdAt: "desc" },
+    });
+    const mapDiscount = (d: (typeof discountRows)[number]) => {
+      const src = d.discount ?? d.profile;
+      return {
+        id: d.id, name: src?.name ?? "Discount", method: src?.method ?? src?.type ?? "PERCENT", value: src?.value ?? 0,
+        status: d.status, reason: d.reason, appliedByName: d.appliedByName, approvedByName: d.approvedByName,
+        validFrom: d.validFrom?.toISOString() ?? null, validTo: d.validTo?.toISOString() ?? null, createdAt: d.createdAt.toISOString(),
+      };
+    };
+
     const children: any[] = [];
     for (const sid of user.linkedStudentIds) {
       const s = await db.student.findUnique({
@@ -68,11 +121,13 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
           reportCards: { orderBy: { createdAt: "desc" }, take: 3, include: { term: { include: { academicYear: true } }, results: true } },
           transportAssignments: { where: { active: true }, include: { route: true } },
           wallet: true,
-          libraryLoans: { where: { returnedAt: null }, include: { book: true }, orderBy: { dueAt: "asc" } },
+          libraryLoans: { include: { book: true }, orderBy: { issuedAt: "desc" }, take: 60 },
           bookRequests: { include: { book: true }, orderBy: { createdAt: "desc" }, take: 30 },
         },
       });
       if (!s) continue;
+      const classroomId = s.enrollments[0]?.classroom?.id ?? null;
+      const [subjectTeachers, examTimetable] = await Promise.all([subjectTeachersFor(classroomId), examTimetableFor(classroomId)]);
       const att = s.attendanceRecords;
       const presentish = att.filter((r) => r.status === "PRESENT" || r.status === "LATE").length;
       const activeAssignment = s.transportAssignments[0] ?? null;
@@ -84,6 +139,9 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
         gender: s.gender, status: s.status, guardianPhone: s.guardianPhone,
         classroom: s.enrollments[0]?.classroom?.name ?? null,
         classTeacher: s.enrollments[0]?.classroom?.classTeacher?.fullName ?? null,
+        classTeacherPhone: s.enrollments[0]?.classroom?.classTeacher?.phone ?? null,
+        subjectTeachers,
+        examTimetable,
         invoices: (s.invoices ?? []).map((i) => ({
           id: i.id, invoiceNo: i.invoiceNo, status: i.status, dueDate: i.dueDate, createdAt: i.createdAt,
           total: i.totalCents, discount: i.discountCents, paid: i.paidCents,
@@ -104,7 +162,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
           average: rc.average, position: rc.classPosition, classSize: rc.classSize, conduct: rc.conduct,
           interest: rc.interest, attendance: rc.attendance, teacherRemark: rc.teacherRemark, headRemark: rc.headRemark,
           promotion: rc.promotion, published: rc.published,
-          results: rc.results.map((r) => ({ subject: r.subjectName, isCore: r.isCore, total: r.total, grade: r.grade, remark: r.remark, position: r.position })),
+          results: rc.results.map((r) => ({ subject: r.subjectName, isCore: r.isCore, classScore: r.classScore, examScore: r.examScore, total: r.total, grade: r.grade, remark: r.remark, position: r.position })),
         })),
         transport: activeAssignment ? {
           route: activeAssignment.route.name, vehicleReg: activeAssignment.route.vehicleReg,
@@ -115,7 +173,9 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
           recentBoardings: boardings.map((b) => ({ date: b.date, direction: b.direction, fare: b.fareCents, paid: b.paidCents })),
         } : null,
         wallet: s.wallet ? { prepaid: s.wallet.prepaidCents, transport: s.wallet.transportCents } : null,
-        library: (s.libraryLoans ?? []).map((l) => ({ book: l.book.title, dueAt: l.dueAt, overdue: l.dueAt < now })),
+        discounts: discountRows.filter((d) => d.studentId === s.id).map(mapDiscount),
+        library: (s.libraryLoans ?? []).filter((l) => !l.returnedAt).map((l) => ({ book: l.book.title, dueAt: l.dueAt, overdue: l.dueAt < now })),
+        libraryHistory: (s.libraryLoans ?? []).filter((l) => !!l.returnedAt).slice(0, 15).map((l) => ({ book: l.book.title, author: l.book.author, issuedAt: l.issuedAt, returnedAt: l.returnedAt, fine: l.fineCents })),
         bookRequests: (s.bookRequests ?? []).map(mapBookRequest),
         homework: homeworkRows.filter((r) => r.studentId === s.id).map(mapHw),
       });
@@ -177,6 +237,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
       })),
       // wave 77 — shop & online payments
       paymentsMode: paymentsProvider(),
+      paymentsProviders: availablePaymentProviders(),
       shopItems: shopItems.map((i) => ({
         id: i.id, name: i.name, category: i.category, price: i.priceCents, stock: i.stock,
       })),
@@ -190,7 +251,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
       })),
       paymentRequests: paymentRequests.map((r) => ({
         id: r.id, purpose: r.purpose, amount: r.amountCents, status: r.status, method: r.method,
-        channel: r.channel, clientReference: r.clientReference, checkoutUrl: r.checkoutUrl,
+        channel: r.channel, provider: r.provider, clientReference: r.clientReference, checkoutUrl: r.checkoutUrl,
         appliedNote: r.appliedNote, failureReason: r.failureReason,
         createdAt: r.createdAt, completedAt: r.completedAt,
         shopOrderId: r.shopOrderId, invoiceId: r.invoiceId, walletKind: r.walletKind,
@@ -482,6 +543,121 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     return NextResponse.json({ ok: true, caseNo: created.caseNo, school: school?.name ?? "School" });
   }
 
+  // ── wave 88 — the parent's weekly AI digest: "This week, explained".
+  //    The verified numbers for the child's last 7 days (attendance,
+  //    homework, fees, results, library) are narrated by the AI in a warm
+  //    Ghanaian-parent tone with 2–3 conversation prompts for the home.
+  //    Grounded like every Nyansapo AI surface: the model may only use the
+  //    figures it is handed, and a deterministic fallback composes from the
+  //    same numbers when the AI service is down — the button never dead-ends. ──
+  if (body.action === "digest.get") {
+    if (user.role !== "PARENT") {
+      return NextResponse.json({ error: "Only parent accounts can read the weekly digest" }, { status: 403 });
+    }
+    const { studentId } = body;
+    if (!studentId || !user.linkedStudentIds.includes(studentId)) {
+      return NextResponse.json({ error: "You can only read the digest for your own child" }, { status: 403 });
+    }
+    const rl = rateLimit(`digest:${user.id}`, 6, 60_000);
+    if (!rl.ok) return NextResponse.json({ error: `One moment — try again in ${rl.retryAfterS}s` }, { status: 429 });
+
+    const school = await db.school.findUnique({ where: { id: schoolId }, select: { name: true } });
+    const year = await db.academicYear.findFirst({ where: { schoolId, isCurrent: true }, include: { terms: true } });
+    const term = year?.terms.find((t) => t.isCurrent) ?? null;
+    const weekAgo = new Date(Date.now() - 7 * 864e5);
+    const weekAhead = new Date(Date.now() + 7 * 864e5);
+
+    const student = await db.student.findUnique({
+      where: { id: studentId },
+      include: {
+        enrollments: { where: { status: "ACTIVE" }, take: 1, include: { classroom: { select: { name: true } } } },
+        attendanceRecords: { where: { session: { date: { gte: weekAgo } } }, include: { session: true } },
+        invoices: term ? { where: { schoolId, termId: term.id }, include: { payments: true } } : { where: { schoolId }, include: { payments: true } },
+        reportCards: { where: { published: true }, orderBy: { createdAt: "desc" }, take: 3 },
+        libraryLoans: { where: { returnedAt: null }, include: { book: { select: { title: true } } } },
+      },
+    });
+    if (!student) return NextResponse.json({ error: "Child not found" }, { status: 404 });
+
+    const hwRows = await db.homeworkSubmission.findMany({
+      where: { studentId, homework: { dueDate: { gte: weekAgo } } },
+      include: { homework: { select: { title: true, subjectName: true, dueDate: true, maxScore: true } } },
+      orderBy: { homework: { dueDate: "asc" } },
+    });
+
+    // ── verified numbers for the week (the ONLY facts the AI may use) ──
+    const att = student.attendanceRecords;
+    const countAtt = (s: string) => att.filter((r) => r.status === s).length;
+    const presentish = countAtt("PRESENT") + countAtt("LATE");
+    const attRate = att.length ? Math.round((presentish / att.length) * 100) : null;
+    const hwDueSoon = hwRows.filter((r) => r.homework.dueDate >= new Date() && r.homework.dueDate <= weekAhead && (r.status === "PENDING")).length;
+    const hwDone = hwRows.filter((r) => ["SUBMITTED", "GRADED", "EXCUSED"].includes(r.status)).length;
+    const hwLate = hwRows.filter((r) => r.status === "LATE").length;
+    const gradedThisWeek = hwRows.filter((r) => r.status === "GRADED" && r.score !== null);
+    const hwAvg = gradedThisWeek.length ? Math.round(gradedThisWeek.reduce((s, r) => s + (r.score ?? 0), 0) / gradedThisWeek.length) : null;
+    const hwSubjects = [...new Set(gradedThisWeek.map((r) => r.homework.subjectName))].slice(0, 3);
+    const weekPayments = (student.invoices ?? []).flatMap((i) => i.payments).filter((p) => p.paidAt >= weekAgo);
+    const paidThisWeek = weekPayments.reduce((s, p) => s + p.amountCents, 0);
+    const termBilled = (student.invoices ?? []).reduce((s, i) => s + i.totalCents - i.discountCents, 0);
+    const termPaid = (student.invoices ?? []).reduce((s, i) => s + i.paidCents, 0);
+    const balance = termBilled - termPaid;
+    const freshCard = student.reportCards.find((rc) => rc.createdAt >= weekAgo) ?? null;
+    const overdueBooks = student.libraryLoans.filter((l) => l.dueAt < new Date());
+
+    const payload = {
+      child: `${student.firstName} ${student.lastName}`,
+      classroom: student.enrollments[0]?.classroom?.name ?? null,
+      school: school?.name ?? "the school", term: term?.name ?? "the term",
+      week: {
+        attendance: att.length ? { days: att.length, present: countAtt("PRESENT"), late: countAtt("LATE"), absent: countAtt("ABSENT"), sick: countAtt("SICK") + countAtt("SICK_HOME") + countAtt("SICK_CLINIC"), ratePct: attRate } : "no register this week",
+        homework: { dueThisWeek: hwRows.length, done: hwDone, late: hwLate, dueSoon: hwDueSoon, averageScore: hwAvg === null ? "none graded yet" : hwAvg, gradedSubjects: hwSubjects },
+        fees: { paidThisWeekGHS: +(paidThisWeek / 100).toFixed(2), termBalanceGHS: +(balance / 100).toFixed(2), balanceStatus: balance <= 0 ? "fees settled" : "balance outstanding" },
+        results: freshCard ? { published: true, term: freshCard.termId === term?.id ? term.name : "a term", average: freshCard.average, position: freshCard.classPosition, classSize: freshCard.classSize } : "no new report card this week",
+        library: { overdueBooks: overdueBooks.length, titles: overdueBooks.slice(0, 2).map((l) => l.book.title) },
+      },
+    };
+
+    const fmtGHS = (cents: number) => `GHS ${(cents / 100).toFixed(2)}`;
+    const fallbackDigest = (() => {
+      const first = student.firstName;
+      const bits: string[] = [];
+      bits.push(att.length
+        ? attRate !== null && attRate >= 90
+          ? `${first} attended ${presentish} of ${att.length} school days this week (${attRate}%) — a strong week.`
+          : `${first} attended ${presentish} of ${att.length} school days this week (${attRate !== null ? attRate : 0}%).`
+        : `No attendance register was taken for ${first} this week.`);
+      if (hwRows.length) bits.push(`${hwDone} of ${hwRows.length} homework item${hwRows.length > 1 ? "s" : ""} due were done${hwAvg !== null ? `, averaging ${hwAvg}% on the graded work` : ""}${hwDueSoon ? `; ${hwDueSoon} more due in the coming days` : ""}.`);
+      if (paidThisWeek > 0) bits.push(`Thank you — ${fmtGHS(paidThisWeek)} was received this week${balance > 0 ? `, leaving a term balance of ${fmtGHS(balance)}` : "; fees are fully settled"}.`);
+      else if (balance > 0) bits.push(`The term fee balance stands at ${fmtGHS(balance)} — the office is happy to arrange instalments.`);
+      else if (termBilled > 0) bits.push(`Fees are fully settled — thank you.`);
+      if (overdueBooks.length) bits.push(`${overdueBooks.length} library book${overdueBooks.length > 1 ? "s are" : " is"} overdue ("${overdueBooks[0].book.title}"${overdueBooks.length > 1 ? " and others" : ""}).`);
+      return bits.join(" ");
+    })();
+    const fallbackPrompts = [
+      hwLate > 0 ? `Ask ${student.firstName} what made the late homework hard — often it is one topic.` : `Praise ${student.firstName} for the homework completed this week.`,
+      balance > 0 ? `Plan a small instalment towards the ${fmtGHS(balance)} balance.` : `Celebrate the settled fees with ${student.firstName}.`,
+    ].filter(Boolean);
+
+    try {
+      const { default: ZAI } = await import("z-ai-web-dev-sdk");
+      const client = await ZAI.create();
+      const completion = await client.chat.completions.create({
+        messages: [
+          { role: "system", content: `You are Nyansapo's family digest writer for a Ghanaian basic school (GES context, currency GHS). You are given VERIFIED numbers for one child's last 7 days. Reply with STRICT JSON only — no prose outside JSON: {"digest": "<=90 words, warm encouraging tone for the parent, second person, name the child, celebrate good news first, mention every notable number, never invent or estimate numbers, no advice that contradicts the data", "prompts": ["two or three short conversation starters for the home, <=18 words each, actionable and specific to this child's week"]}. Address the parent as "you". Never mention fees in a shaming way.` },
+          { role: "user", content: JSON.stringify(payload) },
+        ],
+        thinking: { type: "disabled" },
+      });
+      const raw = completion.choices[0]?.message?.content ?? "";
+      const parsed = (() => { try { const m = raw.match(/\{[\s\S]*\}/); return m ? JSON.parse(m[0]) : null; } catch { return null; } })();
+      const digest = typeof parsed?.digest === "string" && parsed.digest.trim().length > 20 ? parsed.digest.trim() : fallbackDigest;
+      const prompts = Array.isArray(parsed?.prompts) ? parsed.prompts.filter((p: unknown) => typeof p === "string" && p.trim()).slice(0, 3) : [];
+      return NextResponse.json({ digest, prompts: prompts.length ? prompts : fallbackPrompts, source: parsed ? "ai" : "fallback" });
+    } catch {
+      return NextResponse.json({ digest: fallbackDigest, prompts: fallbackPrompts, source: "fallback" });
+    }
+  }
+
   if (body.action === "book-request.create") {
     const { bookId, studentId, startAt, endAt } = body;
     // scoping: the requesting user may only request for their own learner record / their child
@@ -710,6 +886,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         method: body.method === "PAYMENT_LINK" ? "PAYMENT_LINK" : "MOMO_PROMPT",
         payerMsisdn: body.payerMsisdn || user.phone || undefined,
         channel: body.channel ?? null,
+        provider: typeof body.provider === "string" ? body.provider : undefined,
         createdByName: `${user.fullName} (parent portal)`,
         description: `School shop order ${order.orderNo}`,
       });
@@ -745,6 +922,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         method: body.method === "PAYMENT_LINK" ? "PAYMENT_LINK" : "MOMO_PROMPT",
         payerMsisdn: body.payerMsisdn || user.phone || undefined,
         channel: body.channel ?? null,
+        provider: typeof body.provider === "string" ? body.provider : undefined,
         createdByName: `${user.fullName} (parent portal)`,
         description: `School fees — invoice ${invoice.invoiceNo}`,
       });
@@ -766,6 +944,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         method: body.method === "MOMO_PROMPT" ? "MOMO_PROMPT" : "PAYMENT_LINK",
         payerMsisdn: body.payerMsisdn || user.phone || undefined,
         channel: body.channel ?? null,
+        provider: typeof body.provider === "string" ? body.provider : undefined,
         createdByName: `${user.fullName} (parent portal)`,
         description: walletKind === "TRANSPORT" ? "Transport wallet top-up" : "Prepaid wallet top-up",
       });

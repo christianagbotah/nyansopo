@@ -16,7 +16,7 @@ import { fmtCedi, fmtDate, PAYMENT_LABELS } from "@/lib/format";
 import { canAny } from "@/lib/rbac";
 import { toast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
-import { Banknote, Receipt, AlertTriangle, CheckCircle2, Plus, X, Flag, Printer, Wallet, Ticket, Percent, UserPlus, XCircle, ListChecks, Copy as CopyIcon, Eye, Link2, ClipboardList, ShieldCheck, Undo2, PencilLine, Trash2, FileWarning, Ban, Download, History, ArrowRightLeft, PiggyBank, HandCoins, CopyPlus, FileUp, Smartphone, Search, UserRound, GraduationCap, Mail, HeartHandshake, Truck, AlarmClock, Loader2, CalendarClock, Send } from "lucide-react";
+import { Banknote, Receipt, AlertTriangle, CheckCircle2, Plus, X, Flag, Printer, Wallet, Ticket, Percent, UserPlus, XCircle, ListChecks, Copy as CopyIcon, Eye, Link2, ClipboardList, ShieldCheck, Undo2, PencilLine, Trash2, FileWarning, Ban, Download, History, ArrowRightLeft, PiggyBank, HandCoins, CopyPlus, FileUp, Smartphone, Search, UserRound, GraduationCap, Mail, HeartHandshake, Truck, AlarmClock, Loader2, CalendarClock, Send, Pause, Play, Sparkles } from "lucide-react";
 import { DateField } from "@/components/date-field";
 import { ReceiptDocument, BulkReceiptsDocument, RECEIPT_STYLES, type ReceiptStyle } from "@/components/receipts";
 import { BillItemsTab, CreateInvoicesTab, type BillItemRow, type RosterRow } from "@/components/modules/fees-billing";
@@ -125,6 +125,8 @@ export function Fees() {
   }, [tab, plans, currentSchoolId]);
   /* wave 38 — receivables aging + reminder letters (CI3 aging_report / print_payment_reminders parity) */
   const [remindersOpen, setRemindersOpen] = useState(false);
+  /* task 88-b — AI fee-collections campaign (draft → review → send) */
+  const [aiOutreachOpen, setAiOutreachOpen] = useState(false);
 
   const loadBenefits = (t?: string | null) => {
     if (!currentSchoolId) return;
@@ -157,7 +159,6 @@ export function Fees() {
   const [discDialog, setDiscDialog] = useState<DiscountRow | "new" | null>(null);
   const [applyDialog, setApplyDialog] = useState<DiscountRow | null>(null);
   const [receipt, setReceipt] = useState<any | null>(null);
-  const [receiptStyle, setReceiptStyle] = useState<"A5" | "THERMAL">("A5");
   const [checkedReceipts, setCheckedReceipts] = useState<Set<string>>(new Set());
   const [bulkReceipts, setBulkReceipts] = useState<any[] | null>(null);
   const [bulkBusy, setBulkBusy] = useState(false);
@@ -259,6 +260,21 @@ export function Fees() {
   useEffect(() => { load(); }, [currentSchoolId]);
 
   const overdue = useMemo(() => (data?.invoices ?? []).filter((i) => i.status === "OVERDUE" || (i.status === "UNPAID" && i.balance > 0)).sort((a, b) => b.balance - a.balance), [data]);
+  /* task 88-b — AI fee-collections campaign: the chase-list rolled up to one
+     row per family (a learner can hold several invoices in a term) */
+  const arrearsFamilies = useMemo(() => {
+    const byStudent = new Map<string, { studentId: string; name: string; classroom: string | null; balance: number; dueDate: string | null; guardianPhone: string }>();
+    for (const inv of overdue) {
+      const cur = byStudent.get(inv.studentId);
+      if (cur) {
+        cur.balance += inv.balance;
+        if (inv.dueDate && (!cur.dueDate || new Date(inv.dueDate).getTime() < new Date(cur.dueDate).getTime())) cur.dueDate = inv.dueDate;
+      } else {
+        byStudent.set(inv.studentId, { studentId: inv.studentId, name: inv.student, classroom: inv.classroom, balance: inv.balance, dueDate: inv.dueDate, guardianPhone: inv.guardianPhone });
+      }
+    }
+    return [...byStudent.values()].sort((a, b) => b.balance - a.balance);
+  }, [overdue]);
   const allPayments = useMemo(() =>
     (data?.invoices ?? []).flatMap((i) => i.payments.map((p) => ({ ...p, student: i.student, classroom: i.classroom, invoiceNo: i.invoiceNo }))).sort((a, b) => new Date(b.paidAt).getTime() - new Date(a.paidAt).getTime()),
   [data]);
@@ -571,13 +587,20 @@ export function Fees() {
 
         <TabsContent value="arrears">
           <Card>
-            <CardHeader className="pb-3">
+            <CardHeader className="pb-3 flex-row items-center justify-between space-y-0 flex-wrap gap-2">
               <CardTitle className="text-base flex items-center gap-2"><Flag className="size-4 text-destructive" /> Arrears chase-list</CardTitle>
-              {canAny(session?.permissions, ["fees.manage"]) && (
-                <Button size="sm" variant="outline" className="gap-1.5" onClick={() => { setArrearsCsv(""); setArrearsResult(null); setArrearsOpen(true); }}>
-                  <FileUp className="size-4" /> Import arrears (CSV)
-                </Button>
-              )}
+              <div className="flex items-center gap-2">
+                {canAny(session?.permissions, ["sms.send", "fees.view"]) && (
+                  <Button size="sm" variant="outline" className="gap-1.5" disabled={!arrearsFamilies.length} onClick={() => setAiOutreachOpen(true)}>
+                    <Sparkles className="size-4" /> AI outreach
+                  </Button>
+                )}
+                {canAny(session?.permissions, ["fees.manage"]) && (
+                  <Button size="sm" variant="outline" className="gap-1.5" onClick={() => { setArrearsCsv(""); setArrearsResult(null); setArrearsOpen(true); }}>
+                    <FileUp className="size-4" /> Import arrears (CSV)
+                  </Button>
+                )}
+              </div>
             </CardHeader>
             <CardContent className="space-y-2 max-h-[520px] overflow-y-auto nice-scroll">
               {overdue.length === 0 && <EmptyState icon={<CheckCircle2 className="size-5" />} title="No arrears — everything collected!" />}
@@ -673,6 +696,17 @@ export function Fees() {
       {bulkReceipts && <BulkReceiptsDocument receipts={bulkReceipts} onDone={() => { setBulkReceipts(null); setCheckedReceipts(new Set()); }} />}
       {/* wave 38 — reminder letter run (CI3 print_payment_reminders parity) */}
       {currentSchoolId && <ReminderLettersDialog open={remindersOpen} onOpenChange={setRemindersOpen} schoolId={currentSchoolId} />}
+      {/* task 88-b — AI fee-collections campaign: pick families → AI drafts → send */}
+      {currentSchoolId && (
+        <AiOutreachDialog
+          open={aiOutreachOpen}
+          onOpenChange={setAiOutreachOpen}
+          schoolId={currentSchoolId}
+          termId={termId}
+          families={arrearsFamilies}
+          onDone={() => load(termId ?? undefined)}
+        />
+      )}
 
       {/* ── clone previous term's fee structures ── */}
       <Dialog open={cloneOpen} onOpenChange={setCloneOpen}>
@@ -1304,9 +1338,15 @@ function FlagDialog({ invoice, onOpenChange, onDone }: { invoice: any; onOpenCha
 
 function ReceiptDialog({ receipt, onOpenChange }: { receipt: any; onOpenChange: (o: boolean) => void }) {
   const isPayload = receipt && receipt.type && receipt.school;
-  const [style, setStyle] = useState<ReceiptStyle>("A5");
+  /* wave 79 — LEGACY CI3 is the default receipt print; an explicit user pick
+     overrides the school's preferred style for this viewing (the old code
+     let the server style win, so the style buttons never switched) */
+  const [styleOverride, setStyleOverride] = useState<ReceiptStyle | null>(null);
   const [copy, setCopy] = useState<"ORIGINAL" | "DUPLICATE">("ORIGINAL");
-  const activeStyle = (receipt?.style as ReceiptStyle) ?? style;
+  const activeStyle = styleOverride ?? ((receipt?.style as ReceiptStyle) ?? "LEGACY");
+  // reset the override when a new receipt is viewed (render-time reset pattern)
+  const [prevReceipt, setPrevReceipt] = useState(receipt);
+  if (prevReceipt !== receipt) { setPrevReceipt(receipt); setStyleOverride(null); }
   return (
     <Dialog open={!!receipt} onOpenChange={onOpenChange}>
       <DialogContent className={isPayload ? "max-w-[560px] max-h-[92vh] overflow-y-auto nice-scroll" : "max-w-sm"}>
@@ -1318,7 +1358,7 @@ function ReceiptDialog({ receipt, onOpenChange }: { receipt: any; onOpenChange: 
             <div className="print-area"><ReceiptDocument data={{ ...receipt, style: activeStyle }} copy={copy} /></div>
             <div className="no-print flex flex-wrap items-center justify-center gap-1.5">
               {RECEIPT_STYLES.map((s) => (
-                <Button key={s.value} size="sm" variant={activeStyle === s.value ? "default" : "outline"} className="h-7 text-xs" title={s.hint} onClick={() => setStyle(s.value)}>{s.label}</Button>
+                <Button key={s.value} size="sm" variant={activeStyle === s.value ? "default" : "outline"} className="h-7 text-xs" title={s.hint} onClick={() => setStyleOverride(s.value)}>{s.label}</Button>
               ))}
               <Button size="sm" variant={copy === "DUPLICATE" ? "default" : "outline"} className="h-7 text-xs gap-1" onClick={() => setCopy(copy === "ORIGINAL" ? "DUPLICATE" : "ORIGINAL")} title="Mark this print as a duplicate copy">
                 <CopyIcon className="size-3.5" /> {copy}
@@ -1352,6 +1392,8 @@ function DiscountsTab({ discounts, invoices, onEdit, onApply, onRefresh }: {
 }) {
   const { currentSchoolId } = useStore();
   const [sub, setSub] = useState("catalog");
+  const [deleteFor, setDeleteFor] = useState<DiscountRow | null>(null);
+  const [deleteBusy, setDeleteBusy] = useState(false);
   const students = useMemo(() => {
     const seen = new Map<string, { id: string; name: string; classroom: string | null }>();
     invoices.forEach((i) => seen.set(i.studentId, { id: i.studentId, name: i.student, classroom: i.classroom }));
@@ -1362,6 +1404,25 @@ function DiscountsTab({ discounts, invoices, onEdit, onApply, onRefresh }: {
     await apiPost(`/api/school/${currentSchoolId}/ops/discounts`, { action: "revoke", applicationId });
     toast({ title: "Discount revoked" });
     onRefresh();
+  }
+
+  async function toggleDiscount(d: DiscountRow) {
+    try {
+      await apiPost(`/api/school/${currentSchoolId}/ops/discounts`, { action: "toggle-discount", id: d.id });
+      toast({ title: d.active ? "Discount paused" : "Discount resumed", description: `"${d.name}" is ${d.active ? "paused — existing applications stay, but it is no longer offered" : "active again"}.` });
+      onRefresh();
+    } catch (e: any) { toast({ title: "Failed", description: e.message, variant: "destructive" }); }
+  }
+
+  async function deleteDiscount() {
+    if (!deleteFor) return;
+    setDeleteBusy(true);
+    try {
+      await apiPost(`/api/school/${currentSchoolId}/ops/discounts`, { action: "delete-discount", id: deleteFor.id });
+      toast({ title: "Discount deleted", description: `"${deleteFor.name}" removed from the catalog.` });
+      setDeleteFor(null);
+      onRefresh();
+    } catch (e: any) { toast({ title: "Failed", description: e.message, variant: "destructive" }); } finally { setDeleteBusy(false); }
   }
 
   return (
@@ -1401,9 +1462,24 @@ function DiscountsTab({ discounts, invoices, onEdit, onApply, onRefresh }: {
                 <Badge variant="secondary" className="text-[10px]">{d.applied} learner{d.applied === 1 ? "" : "s"}</Badge>
               </div>
               {d.notes && <p className="text-xs text-muted-foreground leading-relaxed">{d.notes}</p>}
-              <div className="flex gap-2 pt-1">
+              <div className="flex flex-wrap gap-2 pt-1">
                 <Button size="sm" className="h-7 flex-1 gap-1" onClick={() => onApply(d)}><UserPlus className="size-3.5" /> Apply to learner</Button>
                 <Button size="sm" variant="ghost" className="h-7" onClick={() => onEdit(d)}>Edit</Button>
+                <Button
+                  size="sm" variant="outline" className="h-7 gap-1"
+                  title={d.active ? "Pause — stop offering this discount (existing applications stay)" : "Resume offering this discount"}
+                  onClick={() => toggleDiscount(d)}
+                >
+                  {d.active ? <><Pause className="size-3.5" /> Pause</> : <><Play className="size-3.5" /> Resume</>}
+                </Button>
+                <Button
+                  size="sm" variant="ghost" className="h-7 w-7 p-0 text-destructive"
+                  title={d.applied > 0 ? "Applied to learners — pause it instead of deleting" : "Delete discount"}
+                  disabled={d.applied > 0}
+                  onClick={() => setDeleteFor(d)}
+                >
+                  <Trash2 className="size-3.5" />
+                </Button>
               </div>
             </CardContent>
           </Card>
@@ -1463,6 +1539,21 @@ function DiscountsTab({ discounts, invoices, onEdit, onApply, onRefresh }: {
           <DiscountApprovalsTab data={discounts} onRefresh={onRefresh} defaultFilter="ALL" />
         </TabsContent>
       </Tabs>
+
+      <Dialog open={!!deleteFor} onOpenChange={(o) => !o && !deleteBusy && setDeleteFor(null)}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2"><AlertTriangle className="size-4 text-destructive" /> Delete discount</DialogTitle>
+            <DialogDescription>
+              Remove <b>{deleteFor?.name}</b> from the catalog? This cannot be undone — discounts already applied to learners cannot be deleted, only paused.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setDeleteFor(null)} disabled={deleteBusy}>Cancel</Button>
+            <Button variant="destructive" onClick={deleteDiscount} disabled={deleteBusy}>{deleteBusy ? "Deleting…" : "Delete discount"}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
@@ -2054,6 +2145,7 @@ function CreditsTab({ onHistory }: { onHistory: (studentId: string, name: string
   const [adjustFor, setAdjustFor] = useState<CreditRow | null>(null);
   const [transferFor, setTransferFor] = useState<CreditRow | null>(null);
   const [dailyFor, setDailyFor] = useState<CreditRow | null>(null);
+  const [refundFor, setRefundFor] = useState<CreditRow | null>(null);
   const [search, setSearch] = useState("");
 
   const load = () => {
@@ -2120,6 +2212,7 @@ function CreditsTab({ onHistory }: { onHistory: (studentId: string, name: string
                         <Button size="sm" variant="ghost" className="h-7 gap-1" title="Adjust the balance (±)" onClick={() => setAdjustFor(r)}><PencilLine className="size-3.5" /> Adjust</Button>
                         <Button size="sm" variant="ghost" className="h-7 gap-1" title="Transfer credit to another learner" disabled={r.balanceCents <= 0} onClick={() => setTransferFor(r)}><ArrowRightLeft className="size-3.5" /> Transfer</Button>
                         <Button size="sm" variant="ghost" className="h-7 gap-1" title="Send credit to the daily-services prepaid wallet" disabled={r.balanceCents <= 0} onClick={() => setDailyFor(r)}><HandCoins className="size-3.5" /> Daily wallet</Button>
+                        <Button size="sm" variant="ghost" className="h-7 gap-1" title="Refund the prepaid balance to the guardian (graduation / withdrawal)" disabled={r.balanceCents <= 0} onClick={() => setRefundFor(r)}><Undo2 className="size-3.5" /> Refund</Button>
                       </div>
                     </td>
                   </tr>
@@ -2135,6 +2228,7 @@ function CreditsTab({ onHistory }: { onHistory: (studentId: string, name: string
       <AdjustCreditDialog row={adjustFor} onOpenChange={(o) => !o && setAdjustFor(null)} onDone={() => { setAdjustFor(null); load(); }} />
       <TransferCreditDialog row={transferFor} students={data.students} onOpenChange={(o) => !o && setTransferFor(null)} onDone={() => { setTransferFor(null); load(); }} />
       <ToDailyWalletDialog row={dailyFor} onOpenChange={(o) => !o && setDailyFor(null)} onDone={() => { setDailyFor(null); load(); }} />
+      <RefundCreditDialog row={refundFor} onOpenChange={(o) => !o && setRefundFor(null)} onDone={() => { setRefundFor(null); load(); }} />
     </div>
   );
 }
@@ -2459,6 +2553,63 @@ function ToDailyWalletDialog({ row, onOpenChange, onDone }: { row: CreditRow | n
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
           <Button onClick={submit} disabled={busy || !cents || cents <= 0 || cents > (row?.balanceCents ?? 0)}>{busy ? "Converting…" : "Send to daily wallet"}</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/* refund the prepaid balance back to the guardian (graduation / withdrawal) */
+function RefundCreditDialog({ row, onOpenChange, onDone }: { row: CreditRow | null; onOpenChange: (o: boolean) => void; onDone: () => void }) {
+  const { currentSchoolId } = useStore();
+  const [amount, setAmount] = useState("");
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => { if (row) { setAmount((row.balanceCents / 100).toFixed(2)); setNote(""); } }, [row]);
+  const cents = Math.round(parseFloat(amount || "0") * 100);
+  const tooMuch = cents > (row?.balanceCents ?? 0);
+
+  async function submit() {
+    if (!row) return;
+    if (!cents || cents <= 0) { toast({ title: "Enter a refund amount above zero" }); return; }
+    if (tooMuch) { toast({ title: "Amount exceeds the balance", description: `${row.name} holds ${fmtCedi(row.balanceCents)}.` }); return; }
+    setBusy(true);
+    try {
+      const res = await apiPost<{ payment: { receiptNo: string } }>(`/api/school/${currentSchoolId}/ops/finance`, { action: "credit-refund", studentId: row.studentId, amountCents: cents, note: note || undefined });
+      toast({ title: "Refund paid to guardian", description: `${fmtCedi(cents)} refunded — receipt ${res.payment.receiptNo}.` });
+      onDone();
+    } catch (e: any) { toast({ title: "Failed", description: e.message, variant: "destructive" }); } finally { setBusy(false); }
+  }
+
+  return (
+    <Dialog open={!!row} onOpenChange={onOpenChange}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2"><Undo2 className="size-4 text-primary" /> Refund to guardian — {row?.name}</DialogTitle>
+          <DialogDescription>
+            Pay the prepaid balance back to the guardian — for a graduating or withdrawn learner. A refund receipt is issued and the wallet is debited.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="space-y-3">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label>Amount (₵) *</Label>
+              <Input type="number" step="0.01" min={0.01} max={row ? row.balanceCents / 100 : undefined} value={amount} onChange={(e) => setAmount(e.target.value)} className={tooMuch ? "border-destructive" : undefined} />
+              <p className="text-[11px] text-muted-foreground">Available credit: {row ? fmtCedi(row.balanceCents) : ""}</p>
+            </div>
+            <div className="space-y-1.5">
+              <Label>Note</Label>
+              <Input value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Learner graduated — balance paid to guardian" />
+            </div>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Recorded as an ADJUST ledger row flagged REFUND plus a formal refund receipt ({row ? fmtCedi(Math.min(cents || 0, row.balanceCents)) : ""}) — both audited with your name.
+          </p>
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
+          <Button onClick={submit} disabled={busy || !cents || cents <= 0 || tooMuch}>{busy ? "Refunding…" : "Refund to guardian"}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -3260,6 +3411,179 @@ function CreatePlanDialog({ eligible, busy, onClose, onCreate }: {
           <Button size="sm" disabled={busy || !invoiceId || !balanced || !datesOk} className="gap-1.5" onClick={() => onCreate(invoiceId, parts.map((p) => ({ amountCents: Math.round((Number(p.amount) || 0) * 100), dueDate: p.due, label: p.label || undefined })), note)}>
             {busy ? <Loader2 className="size-4 animate-spin" /> : <CheckCircle2 className="size-4" />} Create plan
           </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/* ── task 88-b — AI fee-collections campaign ──────────────────
+   The bursar picks arrears families (default: top 10 balances), the
+   assistant drafts a warm, grounded single-SMS reminder per family
+   (deterministic template whenever the AI misses one), the bursar
+   edits, then sends through the school's SMS channel (category
+   ARREARS — credits & history handled by sendSms server-side). */
+type OutreachFamily = { studentId: string; name: string; classroom: string | null; balance: number; dueDate: string | null; guardianPhone: string };
+type OutreachDraft = { studentId: string; name: string; classroom: string; guardianPhone: string; balanceCents: number; daysOverdue: number | null; body: string; source: string };
+
+function AiOutreachDialog({ open, onOpenChange, schoolId, termId, families, onDone }: {
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+  schoolId: string;
+  termId: string | null;
+  families: OutreachFamily[];
+  onDone: () => void;
+}) {
+  const [step, setStep] = useState<"pick" | "review">("pick");
+  const [checked, setChecked] = useState<Set<string>>(new Set());
+  const [rows, setRows] = useState<OutreachDraft[]>([]);
+  const [bodies, setBodies] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  /* fresh session each time the dialog opens — top 10 balances pre-selected */
+  useEffect(() => {
+    if (open) {
+      setStep("pick");
+      setRows([]);
+      setBodies({});
+      setError(null);
+      setChecked(new Set(families.slice(0, 10).map((f) => f.studentId)));
+    }
+  }, [open, families]);
+
+  const daysOverdueOf = (due: string | null) => {
+    if (!due) return null;
+    const d = Math.floor((Date.now() - new Date(due).getTime()) / 86400000);
+    return d > 0 ? d : null;
+  };
+  const toggle = (id: string, on: boolean) => setChecked((s) => { const n = new Set(s); if (on) n.add(id); else n.delete(id); return n; });
+  const checkedCount = families.filter((f) => checked.has(f.studentId)).length;
+
+  async function draftMessages() {
+    setBusy(true); setError(null);
+    try {
+      const res = await apiPost<{ drafts: OutreachDraft[] }>(`/api/school/${schoolId}/ops/ai-collections`, {
+        action: "draft",
+        studentIds: families.filter((f) => checked.has(f.studentId)).map((f) => f.studentId),
+        termId: termId ?? undefined,
+      });
+      setRows(res.drafts ?? []);
+      setBodies(Object.fromEntries((res.drafts ?? []).map((d) => [d.studentId, d.body])));
+      setStep("review");
+    } catch (e: any) { setError(e.message ?? "Drafting failed — try again."); }
+    finally { setBusy(false); }
+  }
+
+  async function sendAll() {
+    setBusy(true); setError(null);
+    try {
+      const res = await apiPost<{ sent: number; failed: { studentId: string; reason: string }[] }>(`/api/school/${schoolId}/ops/ai-collections`, {
+        action: "send",
+        messages: rows.map((r) => ({ studentId: r.studentId, body: bodies[r.studentId] ?? r.body })),
+      });
+      const nFailed = res.failed?.length ?? 0;
+      const nameOf = (id: string) => rows.find((r) => r.studentId === id)?.name ?? id;
+      toast({
+        title: `${res.sent} SMS sent${nFailed ? `, ${nFailed} failed` : ""}`,
+        description: nFailed
+          ? res.failed.slice(0, 3).map((f) => `${nameOf(f.studentId)} — ${f.reason}`).join(" · ")
+          : "Logged in Messaging › SMS history under ARREARS.",
+        variant: nFailed && !res.sent ? "destructive" : undefined,
+      });
+      onOpenChange(false);
+      onDone();
+    } catch (e: any) { setError(e.message ?? "Send failed — try again."); }
+    finally { setBusy(false); }
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={(o) => !busy && onOpenChange(o)}>
+      <DialogContent className="max-w-xl max-h-[85vh] overflow-y-auto nice-scroll">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2"><Sparkles className="size-4" /> AI fee-collections outreach</DialogTitle>
+          <DialogDescription>
+            {step === "pick"
+              ? "Pick the families to chase (up to 20). The assistant drafts a warm, single-SMS reminder per family from their verified balances — you review and edit before anything is sent."
+              : "Review each draft — amounts and dates come straight from the fee ledger. Edit freely, then send through the school's SMS channel (1 credit per SMS)."}
+          </DialogDescription>
+        </DialogHeader>
+
+        {error && (
+          <div className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive flex items-start gap-2">
+            <XCircle className="size-4 mt-0.5 shrink-0" /> {error}
+          </div>
+        )}
+
+        {step === "pick" ? (
+          <div className="space-y-2">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <span className="text-xs text-muted-foreground">
+                {checkedCount} of {families.length} selected{checkedCount > 20 && <span className="text-destructive font-medium"> — pick at most 20</span>}
+              </span>
+              <div className="flex gap-1.5">
+                <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={() => setChecked(new Set(families.slice(0, 20).map((f) => f.studentId)))}>Top 20</Button>
+                <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={() => setChecked(new Set())}>Clear</Button>
+              </div>
+            </div>
+            <div className="space-y-1.5 max-h-80 overflow-y-auto nice-scroll">
+              {families.map((f) => {
+                const days = daysOverdueOf(f.dueDate);
+                return (
+                  <label key={f.studentId} className="flex items-center gap-3 rounded-lg border p-2.5 cursor-pointer transition-colors hover:bg-accent/60 has-[button[data-state=checked]]:bg-accent">
+                    <Checkbox checked={checked.has(f.studentId)} onCheckedChange={(v) => toggle(f.studentId, v === true)} aria-label={`Select ${f.name}`} />
+                    <div className="flex-1 min-w-0">
+                      <div className="font-medium text-sm truncate">{f.name} <span className="text-muted-foreground font-normal">· {f.classroom ?? "—"}</span></div>
+                      <div className="text-xs text-muted-foreground truncate">
+                        {f.guardianPhone || <span className="text-destructive">no guardian phone</span>}
+                        {days !== null && <> · {days} day{days !== 1 ? "s" : ""} overdue</>}
+                      </div>
+                    </div>
+                    <span className="font-semibold text-destructive tabular-nums text-sm">{fmtCedi(f.balance)}</span>
+                  </label>
+                );
+              })}
+            </div>
+          </div>
+        ) : (
+          <div className="space-y-3 max-h-[55vh] overflow-y-auto nice-scroll">
+            {rows.map((r) => {
+              const text = bodies[r.studentId] ?? "";
+              return (
+                <div key={r.studentId} className="rounded-lg border p-3 space-y-1.5">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <div className="text-sm font-medium">{r.name} <span className="text-muted-foreground font-normal">· {r.classroom}</span></div>
+                    <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                      <span className="font-semibold text-destructive tabular-nums">{fmtCedi(r.balanceCents)}</span>
+                      {r.daysOverdue ? <span>· {r.daysOverdue}d overdue</span> : null}
+                      {!r.guardianPhone && <Badge variant="destructive">no phone</Badge>}
+                      <Badge variant={r.source === "ai" ? "default" : "secondary"}>{r.source === "ai" ? "AI draft" : "template"}</Badge>
+                    </div>
+                  </div>
+                  <Textarea rows={3} value={text} onChange={(e) => setBodies((b) => ({ ...b, [r.studentId]: e.target.value }))} aria-label={`Message for ${r.name}`} />
+                  <div className={cn("text-[11px] tabular-nums text-right", text.length > 155 ? "text-destructive font-medium" : "text-muted-foreground")}>
+                    {text.length}/155{text.length > 155 ? " — will send as 2 SMS" : ""}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        <DialogFooter>
+          {step === "review" && <Button variant="outline" disabled={busy} onClick={() => setStep("pick")}>Back</Button>}
+          <Button variant="outline" disabled={busy} onClick={() => onOpenChange(false)}>Cancel</Button>
+          {step === "pick" ? (
+            <Button className="gap-1.5" disabled={busy || !checkedCount || checkedCount > 20} onClick={draftMessages}>
+              {busy ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />}
+              {busy ? "Drafting…" : `Draft ${checkedCount} message${checkedCount !== 1 ? "s" : ""}`}
+            </Button>
+          ) : (
+            <Button className="gap-1.5" disabled={busy || !rows.length} onClick={sendAll}>
+              {busy ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />}
+              {busy ? "Sending…" : `Send ${rows.length} SMS`}
+            </Button>
+          )}
         </DialogFooter>
       </DialogContent>
     </Dialog>

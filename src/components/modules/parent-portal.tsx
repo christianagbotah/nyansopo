@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useStore } from "@/lib/store";
+import { useStore, type NavTarget } from "@/lib/store";
 import { apiGet, apiPost } from "@/lib/api";
 import { ModuleHeader, LoadingBlock, EmptyState } from "@/components/ui-helpers";
 import { fmtCedi, fmtDate, PAYMENT_LABELS } from "@/lib/format";
@@ -10,7 +10,6 @@ import { Input } from "@/components/ui/input";
 import { DateField } from "@/components/date-field";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
@@ -19,7 +18,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { toast } from "@/hooks/use-toast";
 import { initials, avatarColor } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { Home, Wallet, CalendarCheck, GraduationCap, Bus, MessageSquareText, Megaphone, Phone, ArrowUpRight, CheckCircle2, AlertTriangle, Receipt, BookOpen, BookPlus, Hourglass, XCircle, Send, UtensilsCrossed, Clock, Loader2, Store, ShoppingCart, Trash2, ExternalLink, Package } from "lucide-react";
+import { Home, Users, School, CalendarDays, BookPlus, BarChart3, CalendarCheck, Wallet, BadgePercent, BookOpen, Bus, UtensilsCrossed, Store, MessageSquareText, Megaphone, Phone, ArrowUpRight, CheckCircle2, AlertTriangle, Receipt, GraduationCap, Hourglass, XCircle, Send, Clock, Loader2, ShoppingCart, Trash2, ExternalLink, Package, UserRound, ChevronRight, Sparkles } from "lucide-react";
 import { PortalMessenger } from "@/components/portal-messenger";
 
 type Invoice = {
@@ -31,11 +30,15 @@ type ReportCard = {
   id: string; term: string; classroom: string; average: number | null; position: number | null; classSize: number | null;
   conduct: string | null; interest: string | null; attendance: string | null; teacherRemark: string | null; headRemark: string | null;
   promotion: string | null; published: boolean;
-  results: { subject: string; isCore: boolean; total: number | null; grade: string | null; remark: string | null; position: number | null }[];
+  results: { subject: string; isCore: boolean; classScore: number | null; examScore: number | null; total: number | null; grade: string | null; remark: string | null; position: number | null }[];
 };
 type Child = {
   id: string; name: string; otherNames: string | null; nyansapoIndex: string; gender: string; status: string; guardianPhone: string;
-  classroom: string | null; classTeacher: string | null;
+  classroom: string | null; classTeacher: string | null; classTeacherPhone: string | null;
+  // wave 84 — the people & events around the child (from timetable / exam docket / bursar)
+  subjectTeachers: { subject: string; teachers: { name: string; phone: string | null }[] }[];
+  examTimetable: { id: string; examName: string; subject: string; date: string; startMinute: number; durationMin: number; venue: string | null }[];
+  discounts: DiscountRow[];
   invoices: Invoice[];
   payments: { receiptNo: string; amount: number; method: string; paidAt: string; invoiceNo: string }[];
   attendance: { total: number; present: number; late: number; absent: number; rate: number | null; recent: { date: string; status: string }[] };
@@ -48,8 +51,15 @@ type Child = {
   wallet: null | { prepaid: number; transport: number };
   // iEduPro parity: library loans + book requests per child
   library: { book: string; dueAt: string; overdue: boolean }[];
+  libraryHistory: { book: string; author: string | null; issuedAt: string; returnedAt: string; fine: number }[];
   bookRequests: BookRequestLite[];
   homework: HwLite[];
+};
+// wave 84 — a discount / scholarship granted to a child (bursar-approved)
+type DiscountRow = {
+  id: string; name: string; method: string; value: number; status: string;
+  reason: string | null; appliedByName: string; approvedByName: string | null;
+  validFrom: string | null; validTo: string | null; createdAt: string;
 };
 // iEduPro parity: parents request books on behalf of their children
 type BookRequestLite = {
@@ -92,7 +102,7 @@ type CheckedRequest = {
   appliedNote: string | null; failureReason: string | null;
 };
 type PaymentRequestRow = {
-  id: string; purpose: string; amount: number; status: string; method: string | null; channel: string | null;
+  id: string; purpose: string; amount: number; status: string; method: string | null; channel: string | null; provider: string;
   clientReference: string; checkoutUrl: string | null; appliedNote: string | null; failureReason: string | null;
   createdAt: string; completedAt: string | null; shopOrderId: string | null; invoiceId: string | null; walletKind: string | null;
 };
@@ -113,6 +123,7 @@ type ParentData = {
   mealRequests?: MealRequestLite[];
   // wave 77 — school shop catalog, the family's orders and recent online payment attempts
   paymentsMode?: "HUBTEL" | "SIMULATED";
+  paymentsProviders?: string[]; // wave 78 — gateways with live keys on this deployment
   shopItems?: ShopItem[];
   shopOrders?: ShopOrder[];
   paymentRequests?: PaymentRequestRow[];
@@ -137,15 +148,102 @@ const ORDER_STATUS: Record<string, { label: string; className: string }> = {
 };
 const ORDER_PAYMENT: Record<string, string> = { ONLINE: "paid online", COUNTER: "counter receipt" };
 const PURPOSE_LABEL: Record<string, string> = { INVOICE: "School fees", WALLET: "Wallet top-up", SHOP_ORDER: "Shop order", DAILY_ITEMS: "Daily fee items", ITEM_BALANCE: "Fee-item advance" };
+// wave 78 — Ghana payment gateways the school can collect through
+const PROVIDER_NAMES: Record<string, string> = { HUBTEL: "Hubtel", PAYSTACK: "Paystack", FLUTTERWAVE: "Flutterwave" };
 
-export function ParentPortal() {
-  const { currentSchoolId, session } = useStore();
+/* ── wave 84 — the parent portal's full navigation menu ──────────────
+ * Grouped like a Ghanaian school report folder: Family, Academics,
+ * Finance, School life. Rendered as a sticky sidebar on desktop and a
+ * horizontally-scrolling pill bar on mobile. ─────────────────────── */
+const NAV: { group: string; items: { id: string; label: string; icon: React.ReactNode }[] }[] = [
+  { group: "Home", items: [{ id: "overview", label: "Overview", icon: <Home className="size-4" /> }] },
+  { group: "Family", items: [
+    { id: "children", label: "My children", icon: <Users className="size-4" /> },
+    { id: "teachers", label: "Teachers", icon: <School className="size-4" /> },
+  ] },
+  { group: "Academics", items: [
+    { id: "homework", label: "Homework", icon: <BookPlus className="size-4" /> },
+    { id: "exams", label: "Exams", icon: <CalendarDays className="size-4" /> },
+    { id: "assessment", label: "Assessment reports", icon: <BarChart3 className="size-4" /> },
+    { id: "attendance", label: "Attendance", icon: <CalendarCheck className="size-4" /> },
+  ] },
+  { group: "Finance", items: [
+    { id: "fees", label: "Fees & payments", icon: <Wallet className="size-4" /> },
+    { id: "discounts", label: "Scholarships & discounts", icon: <BadgePercent className="size-4" /> },
+  ] },
+  { group: "School life", items: [
+    { id: "library", label: "Library", icon: <BookOpen className="size-4" /> },
+    { id: "meals", label: "Meals & dining", icon: <UtensilsCrossed className="size-4" /> },
+    { id: "transport", label: "Transport", icon: <Bus className="size-4" /> },
+    { id: "shop", label: "School shop", icon: <Store className="size-4" /> },
+    { id: "messages", label: "Messages", icon: <MessageSquareText className="size-4" /> },
+  ] },
+];
+// wave 85 — every section id the portal renders (transport always offered;
+// non-riding children see a "not enrolled" note there)
+const VALID_SECTIONS = new Set(NAV.flatMap((g) => g.items.map((i) => i.id)));
+// wave 84 — discount / scholarship application statuses (parent-facing)
+const DISCOUNT_STATUS: Record<string, { label: string; className: string }> = {
+  ACTIVE: { label: "Active", className: "bg-emerald-600" },
+  PENDING: { label: "Awaiting approval", className: "bg-amber-600" },
+  REJECTED: { label: "Declined", className: "bg-destructive" },
+  REVOKED: { label: "Revoked", className: "bg-zinc-500" },
+  EXPIRED: { label: "Expired", className: "bg-zinc-500" },
+};
+
+/** wave 78 — gateway chips: pick which gateway collects this payment.
+ *  "live" = credentials on the deployment; "sandbox" = no keys at all, every
+ *  gateway runs the rehearse flow (pay page simulate button). */
+function GatewayPicker({ providers, value, onChange }: { providers: string[]; value: string; onChange: (v: string) => void }) {
+  const sandbox = providers.length === 0;
+  return (
+    <div className="space-y-1.5">
+      <Label>Gateway</Label>
+      <div className="grid grid-cols-3 gap-2">
+        {(["HUBTEL", "PAYSTACK", "FLUTTERWAVE"] as const).map((p) => {
+          const live = providers.includes(p);
+          const on = value === p;
+          return (
+            <button key={p} type="button" onClick={() => onChange(p)} aria-pressed={on}
+              className={`rounded-lg border px-2 py-2 text-center transition-colors ${on ? "border-primary bg-primary/5" : "hover:bg-muted/50"}`}>
+              <div className="text-sm font-medium leading-tight">{PROVIDER_NAMES[p]}</div>
+              <div className={`text-[10px] leading-tight ${live ? "text-emerald-600" : sandbox ? "text-amber-600" : "text-muted-foreground"}`}>
+                {live ? "live" : sandbox ? "sandbox" : "not set up"}
+              </div>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+export function ParentPortal({ target }: { target?: NavTarget | null }) {
+  const { currentSchoolId, session, setModule } = useStore();
   const [data, setData] = useState<ParentData | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [childIdx, setChildIdx] = useState(0);
   const [requestOpen, setRequestOpen] = useState(false);
   // wave 77 — the shared online-payment dialog target (fee invoice / wallet top-up)
   const [payTarget, setPayTarget] = useState<PayTarget | null>(null);
+  // wave 86 — the bill being inspected from the dashboard's "Bills this year" rows
+  const [billView, setBillView] = useState<Invoice | null>(null);
+  // wave 88 — the AI weekly digest per child (keyed by student id so switching
+  // children shows the right digest without a reset effect)
+  const [digests, setDigests] = useState<Record<string, { digest: string; prompts: string[]; source: string }>>({});
+  const [digestBusyId, setDigestBusyId] = useState<string | null>(null);
+  const loadDigest = useCallback(async (studentId: string) => {
+    if (!currentSchoolId || digestBusyId) return;
+    setDigestBusyId(studentId);
+    try {
+      const r = await apiPost<{ digest: string; prompts: string[]; source: string }>(`/api/school/${currentSchoolId}/ops/portal`, { action: "digest.get", studentId });
+      setDigests((m) => ({ ...m, [studentId]: r }));
+    } catch (e: any) {
+      toast({ title: "Could not load the digest", description: e?.message ?? "Please try again shortly.", variant: "destructive" });
+    } finally {
+      setDigestBusyId(null);
+    }
+  }, [currentSchoolId, digestBusyId]);
   // meal opt-in / opt-out form
   const [mealDate, setMealDate] = useState(new Date().toISOString().slice(0, 10));
   const [mealService, setMealService] = useState("");
@@ -165,6 +263,12 @@ export function ParentPortal() {
   if (!data.children.length) return <EmptyState icon={<Home className="size-8" />} title="No children linked" hint="Ask the school office to link your children to this account." />;
 
   const child = data.children[Math.min(childIdx, data.children.length - 1)];
+  /* wave 85 — the active section now comes from the app sidebar's tab target
+     (ONE navigation instead of two): unknown/stale tabs fall back to the
+     overview, and in-page links jump by setting the same target. */
+  const requested = target?.tab ?? "overview";
+  const section = VALID_SECTIONS.has(requested) ? requested : "overview";
+  const go = (tab: string) => setModule("portal", { tab });
   const balance = child.invoices.reduce((s, i) => s + i.balance, 0);
   /* wave 21 — only published terminal reports reach parents */
   const pubCards = child.reportCards.filter((rc) => rc.published);
@@ -199,20 +303,47 @@ export function ParentPortal() {
         <StatTile icon={<Bus className="size-4" />} label={child.transport ? "Transport" : "Transport"} value={child.transport ? child.transport.route : "Not enrolled"} sub={child.transport ? `${child.transport.pickupStop ?? "—"} → school` : "no route assigned"} />
       </div>
 
-      <Tabs defaultValue="overview">
-        <TabsList className="flex-wrap h-auto">
-          <TabsTrigger value="overview">Overview</TabsTrigger>
-          <TabsTrigger value="homework" className="gap-1.5"><BookPlus className="size-4" /> Homework</TabsTrigger>
-          <TabsTrigger value="fees">Fees & Payments</TabsTrigger>
-          <TabsTrigger value="shop" className="gap-1.5"><Store className="size-4" /> Shop</TabsTrigger>
-          <TabsTrigger value="attendance">Attendance</TabsTrigger>
-          <TabsTrigger value="reports">Reports</TabsTrigger>
-          <TabsTrigger value="library">Library</TabsTrigger>
-          {child.transport && <TabsTrigger value="transport">Transport</TabsTrigger>}
-          <TabsTrigger value="messages">Messages</TabsTrigger>
-        </TabsList>
-
-        <TabsContent value="overview" className="mt-3 space-y-4">
+      {/* wave 85 — the grouped navigation moved into the app sidebar (single
+          menu); the page renders the active section full-width */}
+        {section === "overview" && (
+        <div className="space-y-4">
+          {/* wave 88 — "This week, explained": the AI narrates the child's last
+              7 days from verified numbers, with conversation prompts for the home. */}
+          {(() => {
+            const dg = digests[child.id];
+            const busy = digestBusyId === child.id;
+            return (
+              <Card className="border-primary/30 bg-primary/5">
+                <CardContent className="p-4">
+                  <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+                    <span className="flex size-10 items-center justify-center rounded-full bg-primary/10 shrink-0"><Sparkles className="size-5 text-primary" /></span>
+                    <div className="min-w-0 flex-1">
+                      <div className="text-sm font-semibold">This week, explained</div>
+                      <div className="text-xs text-muted-foreground">A plain-language reading of {child.name.split(" ")[0]}'s last 7 days — attendance, homework, fees and more, with ideas to talk about at home.</div>
+                    </div>
+                    <Button size="sm" variant="outline" className="gap-1.5 shrink-0 bg-background" disabled={busy} onClick={() => loadDigest(child.id)}>
+                      {busy ? <Loader2 className="size-3.5 animate-spin" /> : <Sparkles className="size-3.5" />} {dg ? "Refresh" : "Explain the week"}
+                    </Button>
+                  </div>
+                  {dg && (
+                    <div className="mt-3 space-y-2.5">
+                      <p className="text-sm leading-relaxed">{dg.digest}</p>
+                      {dg.prompts.length > 0 && (
+                        <div>
+                          <div className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground mb-1.5">Talk about it at home</div>
+                          <ul className="space-y-1">
+                            {dg.prompts.map((p, i) => (
+                              <li key={i} className="flex gap-2 text-xs text-muted-foreground"><MessageSquareText className="size-3.5 shrink-0 mt-0.5 text-primary" /><span className="text-foreground/90">{p}</span></li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            );
+          })()}
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
             <Card className="lg:col-span-2">
               <CardHeader className="pb-2"><CardTitle className="text-base flex items-center gap-2"><Receipt className="size-4" /> Bills this year</CardTitle></CardHeader>
@@ -220,17 +351,26 @@ export function ParentPortal() {
                 {child.invoices.length ? (
                   <div className="space-y-2">
                     {child.invoices.slice(0, 4).map((inv) => (
-                      <div key={inv.id} className="flex items-center justify-between rounded-lg border px-3 py-2">
+                      <button key={inv.id} onClick={() => setBillView(inv)}
+                        aria-label={`View details of bill ${inv.invoiceNo}`}
+                        className="w-full flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-left transition-colors hover:bg-secondary/50">
                         <div className="min-w-0">
                           <div className="text-sm font-medium truncate">{inv.invoiceNo} {inv.term && <span className="text-xs text-muted-foreground">· {inv.term}</span>}</div>
                           <div className="text-xs text-muted-foreground">{inv.items.length} item{inv.items.length > 1 ? "s" : ""}{inv.dueDate ? ` · due ${fmtDate(inv.dueDate)}` : ""}</div>
                         </div>
-                        <div className="text-right shrink-0">
-                          <div className="text-sm font-semibold tabular-nums">{fmtCedi(inv.balance)}</div>
-                          <Badge className={inv.status === "PAID" ? "bg-emerald-600" : inv.status === "PARTIAL" ? "bg-amber-600" : "bg-destructive"}>{inv.status}</Badge>
+                        <div className="text-right shrink-0 flex items-center gap-2.5">
+                          <div>
+                            <div className="text-sm font-semibold tabular-nums">{fmtCedi(inv.balance)}</div>
+                            <Badge className={inv.status === "PAID" ? "bg-emerald-600" : inv.status === "PARTIAL" ? "bg-amber-600" : "bg-destructive"}>{inv.status}</Badge>
+                          </div>
+                          <span className="flex items-center gap-0.5 text-[11px] font-medium text-primary">View <ChevronRight className="size-3" /></span>
                         </div>
-                      </div>
+                      </button>
                     ))}
+                    <button onClick={() => go("fees")}
+                      className="flex w-full items-center justify-center gap-1 rounded-lg border border-dashed px-3 py-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-secondary/50 hover:text-foreground">
+                      All bills, receipts & online payments <ArrowUpRight className="size-3" />
+                    </button>
                   </div>
                 ) : <EmptyState title="No bills yet" hint="Invoices will appear here when the school issues them." />}
               </CardContent>
@@ -279,8 +419,111 @@ export function ParentPortal() {
             </Card>
           )}
 
-          {/* meal opt-in / opt-out — skip lunch on a day or join optional breakfast */}
-          {!!data.mealServices?.length && (
+        </div>
+        )}
+
+        {/* ── MY CHILDREN (wave 84 — profiles for every linked learner) ── */}
+        {section === "children" && (
+          <div className="space-y-4">
+            {data.children.map((c) => {
+              const cBal = c.invoices.reduce((s2, i2) => s2 + i2.balance, 0);
+              const cAvg = c.reportCards.filter((r2) => r2.published)[0]?.average ?? null;
+              const on = c.id === child.id;
+              return (
+                <Card key={c.id} className={cn(on && "border-primary")}>
+                  <CardContent className="p-4">
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <span className="flex size-11 shrink-0 items-center justify-center rounded-full text-sm font-bold text-white" style={{ background: avatarColor(c.id) }}>{initials(c.name)}</span>
+                        <div className="min-w-0">
+                          <div className="font-semibold leading-tight">{c.name}{c.otherNames ? ` ${c.otherNames}` : ""}</div>
+                          <div className="text-xs text-muted-foreground mt-0.5">
+                            {c.classroom ?? "—"} · {/^m|male|boy$/i.test(c.gender) ? "Boy" : "Girl"} · <span className="font-mono">{c.nyansapoIndex}</span>
+                          </div>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <Badge variant={c.status === "ACTIVE" ? "secondary" : "outline"}>{c.status}</Badge>
+                        {!on && <Button size="sm" variant="outline" className="h-8" onClick={() => setChildIdx(data.children.findIndex((x) => x.id === c.id))}>Select</Button>}
+                        {on && <Badge className="bg-primary">viewing</Badge>}
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-3">
+                      <MiniStat label="Fee balance" value={fmtCedi(cBal, { compact: true })} tone={cBal > 0 ? "bad" : "good"} />
+                      <MiniStat label="Attendance" value={c.attendance.rate != null ? `${c.attendance.rate}%` : "—"} />
+                      <MiniStat label="Latest avg" value={cAvg != null ? `${cAvg}%` : "—"} />
+                      <MiniStat label="Class teacher" value={c.classTeacher ?? "—"} />
+                    </div>
+                  </CardContent>
+                </Card>
+              );
+            })}
+          </div>
+        )}
+
+        {/* ── TEACHERS (wave 84 — class teacher + subject teachers from the timetable) ── */}
+        {section === "teachers" && (
+          <div className="space-y-4">
+            <Card>
+              <CardHeader className="pb-2">
+                <CardTitle className="text-base flex items-center gap-2"><UserRound className="size-4" /> Class teacher — {child.classroom ?? "—"}</CardTitle>
+              </CardHeader>
+              <CardContent>
+                {child.classTeacher ? (
+                  <div className="flex flex-wrap items-center gap-3">
+                    <span className="flex size-10 items-center justify-center rounded-full text-xs font-bold text-white" style={{ background: avatarColor(child.classTeacher) }}>{initials(child.classTeacher)}</span>
+                    <div>
+                      <div className="text-sm font-semibold">{child.classTeacher}</div>
+                      <div className="text-xs text-muted-foreground">Form teacher of {child.classroom} · first point of contact for {child.name.split(" ")[0]}</div>
+                    </div>
+                    {child.classTeacherPhone && <Badge variant="outline" className="gap-1.5"><Phone className="size-3" /> {child.classTeacherPhone}</Badge>}
+                  </div>
+                ) : <EmptyState title="No class teacher assigned yet" hint="The school will assign one when the class register is finalised." />}
+              </CardContent>
+            </Card>
+            <Card>
+              <CardHeader className="pb-2">
+                <CardTitle className="text-base flex items-center gap-2"><School className="size-4" /> Subject teachers — {child.name}</CardTitle>
+                <p className="text-xs text-muted-foreground mt-1">Read from the class timetable — who actually stands in front of {child.name.split(" ")[0]}, subject by subject.</p>
+              </CardHeader>
+              <CardContent>
+                {child.subjectTeachers.length ? (
+                  <Table>
+                    <TableHeader>
+                      <TableRow><TableHead>Subject</TableHead><TableHead>Teacher</TableHead><TableHead className="hidden sm:table-cell">Contact</TableHead></TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {child.subjectTeachers.map((st) => (
+                        <TableRow key={st.subject}>
+                          <TableCell className="font-medium">{st.subject}</TableCell>
+                          <TableCell>
+                            <div className="flex flex-col">
+                              {st.teachers.map((t) => (
+                                <span key={t.name} className="text-sm leading-5">{t.name}</span>
+                              ))}
+                            </div>
+                          </TableCell>
+                          <TableCell className="hidden sm:table-cell">
+                            <div className="flex flex-col">
+                              {st.teachers.map((t) => (
+                                <span key={t.name} className="text-xs text-muted-foreground leading-5 font-mono">{t.phone ?? "—"}</span>
+                              ))}
+                            </div>
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                ) : <EmptyState icon={<School className="size-8" />} title="Timetable not published yet" hint="Subject teachers appear here once the school fills the class timetable." />}
+              </CardContent>
+            </Card>
+          </div>
+        )}
+
+        {/* ── MEALS & DINING (wave 84 — promoted out of the overview) ── */}
+        {section === "meals" && (
+          <div className="space-y-4">
+            {!!data.mealServices?.length ? (
             <Card>
               <CardHeader className="pb-2">
                 <CardTitle className="text-base flex items-center gap-2"><UtensilsCrossed className="size-4" /> Meals &amp; dining — {child.name}</CardTitle>
@@ -362,16 +605,76 @@ export function ParentPortal() {
                 </div>
               </CardContent>
             </Card>
-          )}
-        </TabsContent>
+            ) : <EmptyState icon={<UtensilsCrossed className="size-8" />} title="No meal services this term" hint="The school hasn't set up dining services yet — the canteen still runs as usual." />}
+          </div>
+        )}
 
         {/* wave 65 — Homework: what the teachers posted for this child, with a
             one-tap "submit" the parent can do on the learner's behalf */}
-        <TabsContent value="homework" className="mt-3">
+        {section === "homework" && (
+        <div className="mt-3">
           <ParentHomework child={child} onChanged={load} />
-        </TabsContent>
+        </div>
+        )}
 
-        <TabsContent value="fees" className="mt-3 space-y-4">
+        {/* ── EXAMS (wave 84 — the class's exam docket, up next + written) ── */}
+        {section === "exams" && (
+          <div className="space-y-4">
+            {(() => {
+              const today = new Date().toISOString().slice(0, 10);
+              const upcoming = child.examTimetable.filter((e) => e.date >= today);
+              const written = child.examTimetable.filter((e) => e.date < today).sort((a, b) => b.date.localeCompare(a.date));
+              const fmtTime = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+              return (
+                <>
+                  <Card>
+                    <CardHeader className="pb-2">
+                      <CardTitle className="text-base flex items-center gap-2"><CalendarDays className="size-4" /> Exam timetable — {child.classroom ?? "—"}</CardTitle>
+                      <p className="text-xs text-muted-foreground mt-1">Papers, venues and invigilation times for {child.name.split(" ")[0]}'s class, straight from the exam docket.</p>
+                    </CardHeader>
+                    <CardContent>
+                      {upcoming.length ? (
+                        <div className="space-y-2">
+                          {upcoming.map((e, i) => (
+                            <div key={e.id} className={`flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2.5 ${i === 0 ? "border-primary bg-primary/5" : ""}`}>
+                              <div className="min-w-0">
+                                <div className="text-sm font-medium">{e.subject}{i === 0 && <Badge className="bg-primary ml-2 text-[9px]">next paper</Badge>}</div>
+                                <div className="text-xs text-muted-foreground">{e.examName} · {fmtDate(e.date)} · {fmtTime(e.startMinute)} · {e.durationMin} min{e.venue ? ` · ${e.venue}` : ""}</div>
+                              </div>
+                              <Badge variant="outline" className="shrink-0">{fmtDate(e.date)}</Badge>
+                            </div>
+                          ))}
+                        </div>
+                      ) : <EmptyState icon={<CalendarDays className="size-8" />} title="No papers scheduled" hint="When the school publishes the exam timetable for this class, every paper shows here." />}
+                    </CardContent>
+                  </Card>
+                  <Card>
+                    <CardHeader className="pb-2"><CardTitle className="text-base">Written papers</CardTitle></CardHeader>
+                    <CardContent>
+                      {written.length ? (
+                        <div className="space-y-1.5">
+                          {written.slice(0, 12).map((e) => (
+                            <div key={e.id} className="flex items-center justify-between rounded-lg border px-3 py-2">
+                              <div className="text-sm">{e.subject} <span className="text-xs text-muted-foreground">· {e.examName}</span></div>
+                              <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                                <span>{fmtDate(e.date)}</span>
+                                <Badge variant="secondary" className="gap-1"><CheckCircle2 className="size-3" /> written</Badge>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      ) : <EmptyState title="Nothing written yet" hint="Past papers appear here once exam season starts." />}
+                      <p className="mt-3 text-xs text-muted-foreground">Marked scripts become term results — see <button className="underline font-medium text-foreground" onClick={() => go("assessment")}>Assessment reports</button>.</p>
+                    </CardContent>
+                  </Card>
+                </>
+              );
+            })()}
+          </div>
+        )}
+
+        {section === "fees" && (
+        <div className="mt-3 space-y-4">
           <Card>
             <CardHeader className="pb-2">
               <CardTitle className="text-base">Bills & balances — {child.name}</CardTitle>
@@ -466,7 +769,7 @@ export function ParentPortal() {
                     return (
                       <div key={r.id} className="flex items-center justify-between gap-2 rounded-lg border px-3 py-2">
                         <div className="min-w-0">
-                          <div className="text-sm font-medium">{fmtCedi(r.amount)} <span className="font-normal text-muted-foreground">· {label}</span></div>
+                          <div className="text-sm font-medium">{fmtCedi(r.amount)} <span className="font-normal text-muted-foreground">· {label}</span> <span className="text-[10px] font-normal text-muted-foreground">via {PROVIDER_NAMES[r.provider] ?? r.provider}</span></div>
                           <div className="text-[11px] text-muted-foreground truncate">
                             {fmtDate(r.createdAt)}{r.appliedNote ? ` · ${r.appliedNote}` : ""}{r.failureReason ? ` · ${r.failureReason}` : ""}
                           </div>
@@ -479,14 +782,57 @@ export function ParentPortal() {
               </CardContent>
             </Card>
           )}
-        </TabsContent>
+        </div>
+        )}
 
-        {/* wave 77 — school shop: catalog + basket + checkout (online or at the counter) */}
-        <TabsContent value="shop" className="mt-3">
-          <ParentShop data={data} schoolId={currentSchoolId!} defaultStudentId={child.id} onChanged={load} />
-        </TabsContent>
+        {/* ── SCHOLARSHIPS & DISCOUNTS (wave 84 — what the bursar granted, in plain language) ── */}
+        {section === "discounts" && (
+          <div className="space-y-4">
+            <Card className="bg-secondary/30">
+              <CardHeader className="pb-2"><CardTitle className="text-base flex items-center gap-2"><BadgePercent className="size-4" /> How discounts work</CardTitle></CardHeader>
+              <CardContent className="text-sm text-muted-foreground space-y-2">
+                <p>Scholarships and fee discounts are granted by the school office — they apply <b className="text-foreground">automatically to the bills</b>, so the amounts below are already reflected on every invoice and receipt.</p>
+                <p>Ask the bursar about sibling discounts, staff-ward concessions and need-based scholarships; applications decided here are visible to you the moment they are approved.</p>
+              </CardContent>
+            </Card>
+            {child.discounts.length ? (
+              <div className="space-y-2">
+                {child.discounts.map((d) => {
+                  const st = DISCOUNT_STATUS[d.status] ?? { label: d.status, className: "bg-secondary" };
+                  return (
+                    <Card key={d.id}>
+                      <CardContent className="p-4 flex flex-wrap items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="font-semibold text-sm">{d.name}</span>
+                            <Badge className={st.className}>{st.label}</Badge>
+                          </div>
+                          {d.reason && <p className="text-xs text-muted-foreground mt-1">{d.reason}</p>}
+                          <p className="text-[11px] text-muted-foreground mt-1">
+                            Applied by {d.appliedByName}{d.approvedByName ? ` · approved by ${d.approvedByName}` : ""}
+                            {d.validFrom ? ` · valid ${fmtDate(d.validFrom)}${d.validTo ? " → " + fmtDate(d.validTo) : " onwards"}` : ""}
+                          </p>
+                        </div>
+                        <div className="text-right shrink-0">
+                          <div className="text-lg font-bold tabular-nums text-emerald-600 dark:text-emerald-400">
+                            {d.method === "PERCENT" ? `${d.value}%` : fmtCedi(d.value)}
+                          </div>
+                          <div className="text-[10px] text-muted-foreground">{d.method === "PERCENT" ? "off the bill" : "off, each term"}</div>
+                        </div>
+                      </CardContent>
+                    </Card>
+                  );
+                })}
+              </div>
+            ) : (
+              <EmptyState icon={<BadgePercent className="size-8" />} title="No discounts on record" hint="If the school grants a scholarship or fee discount for your child, it will appear here with its value and validity."
+              />
+            )}
+          </div>
+        )}
 
-        <TabsContent value="attendance" className="mt-3 space-y-4">
+        {section === "attendance" && (
+        <div className="mt-3 space-y-4">
           <Card>
             <CardHeader className="pb-3"><CardTitle className="text-base">Attendance — {child.name}</CardTitle></CardHeader>
             <CardContent>
@@ -518,9 +864,12 @@ export function ParentPortal() {
               ) : <EmptyState title="No attendance recorded yet" />}
             </CardContent>
           </Card>
-        </TabsContent>
+        </div>
+        )}
 
-        <TabsContent value="reports" className="mt-3 space-y-4">
+        {/* ── ASSESSMENT REPORTS (wave 84 — terminal sheets with the CA + exam breakdown) ── */}
+        {section === "assessment" && (
+        <div className="mt-3 space-y-4">
           {/* wave 21 — parents see only PUBLISHED results; the school
               publishes (and can recall) from Results & Report Cards */}
           {pubCards.length ? pubCards.map((rc) => (
@@ -542,13 +891,15 @@ export function ParentPortal() {
                 </div>
                 <Table>
                   <TableHeader>
-                    <TableRow><TableHead>Subject</TableHead><TableHead>Score</TableHead><TableHead>Grade</TableHead><TableHead className="hidden sm:table-cell">Remark</TableHead></TableRow>
+                    <TableRow><TableHead>Subject</TableHead><TableHead>CA (30)</TableHead><TableHead>Exam (70)</TableHead><TableHead>Total</TableHead><TableHead>Grade</TableHead><TableHead className="hidden sm:table-cell">Remark</TableHead></TableRow>
                   </TableHeader>
                   <TableBody>
                     {rc.results.map((r, i) => (
                       <TableRow key={i}>
                         <TableCell className="font-medium">{r.subject}{r.isCore && <Badge variant="outline" className="ml-1.5 text-[9px]">core</Badge>}</TableCell>
-                        <TableCell className="tabular-nums">{r.total != null ? `${r.total}%` : "—"}</TableCell>
+                        <TableCell className="tabular-nums">{r.classScore != null ? r.classScore : "—"}</TableCell>
+                        <TableCell className="tabular-nums">{r.examScore != null ? r.examScore : "—"}</TableCell>
+                        <TableCell className="tabular-nums font-semibold">{r.total != null ? `${r.total}%` : "—"}</TableCell>
                         <TableCell>{r.grade ? <Badge variant="secondary">{r.grade}</Badge> : "—"}</TableCell>
                         <TableCell className="hidden sm:table-cell text-xs text-muted-foreground">{r.remark ?? "—"}</TableCell>
                       </TableRow>
@@ -560,10 +911,12 @@ export function ParentPortal() {
               </CardContent>
             </Card>
           )) : <EmptyState icon={<GraduationCap className="size-8" />} title={child.reportCards.length ? "Results not published yet" : "No reports yet"} hint={child.reportCards.length ? "The school has compiled results for this term but hasn't published them — check back after the head teacher releases them." : "Terminal reports appear here once the school publishes them."} />}
-        </TabsContent>
+        </div>
+        )}
 
         {/* ── LIBRARY (iEduPro parity): books out + request on behalf of the child ── */}
-        <TabsContent value="library" className="mt-3 space-y-4">
+        {section === "library" && (
+        <div className="mt-3 space-y-4">
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             <Card>
               <CardHeader className="pb-2 flex-row items-center justify-between space-y-0">
@@ -627,10 +980,41 @@ export function ParentPortal() {
               </CardContent>
             </Card>
           </div>
-        </TabsContent>
 
-        {child.transport && (
-          <TabsContent value="transport" className="mt-3 space-y-4">
+          {/* wave 84 — borrowing history: every book the child has taken and returned */}
+          <Card>
+            <CardHeader className="pb-2">
+              <CardTitle className="text-base flex items-center gap-2"><BookOpen className="size-4" /> Borrowing history — {child.name}</CardTitle>
+              <p className="text-xs text-muted-foreground mt-1">Every book {child.name.split(" ")[0]} has taken from the library and returned{child.libraryHistory.some((h) => h.fine > 0) ? " — late returns carry the fine shown" : ""}.</p>
+            </CardHeader>
+            <CardContent>
+              {child.libraryHistory.length ? (
+                <Table>
+                  <TableHeader>
+                    <TableRow><TableHead>Book</TableHead><TableHead className="hidden sm:table-cell">Taken</TableHead><TableHead>Returned</TableHead><TableHead>Fine</TableHead></TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {child.libraryHistory.map((h, i) => (
+                      <TableRow key={i}>
+                        <TableCell>
+                          <div className="font-medium text-sm">{h.book}</div>
+                          {h.author && <div className="text-xs text-muted-foreground">{h.author}</div>}
+                        </TableCell>
+                        <TableCell className="hidden sm:table-cell text-xs text-muted-foreground">{fmtDate(h.issuedAt)}</TableCell>
+                        <TableCell className="text-sm">{fmtDate(h.returnedAt)}</TableCell>
+                        <TableCell>{h.fine > 0 ? <Badge className="bg-amber-600">{fmtCedi(h.fine)}</Badge> : <Badge variant="secondary" className="gap-1"><CheckCircle2 className="size-3" /> none</Badge>}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              ) : <EmptyState title="No borrowing history yet" hint="Completed loans will be listed here — currently all books taken are still out." />}
+            </CardContent>
+          </Card>
+        </div>
+        )}
+
+        {section === "transport" && (child.transport ? (
+          <div className="mt-3 space-y-4">
             <Card>
               <CardHeader className="pb-2"><CardTitle className="text-base flex items-center gap-2"><Bus className="size-4" /> {child.transport.route}</CardTitle></CardHeader>
               <CardContent>
@@ -658,10 +1042,23 @@ export function ParentPortal() {
                 {child.transport.driverPhone && <p className="mt-3 text-xs text-muted-foreground">Driver contact: <b>{child.transport.driverPhone}</b></p>}
               </CardContent>
             </Card>
-          </TabsContent>
+          </div>
+        ) : (
+          <div className="mt-3">
+            <EmptyState icon={<Bus className="size-8" />} title="No route assigned" hint="Your child is not enrolled in school transport — contact the school office to add a route." />
+          </div>
+        ))}
+
+        {/* wave 86 — the school shop was never mounted (the tab existed in the
+            menu but no section rendered it) — the portal page went blank. */}
+        {section === "shop" && (
+          <div className="mt-3">
+            <ParentShop data={data} schoolId={currentSchoolId!} defaultStudentId={child.id} onChanged={load} />
+          </div>
         )}
 
-        <TabsContent value="messages" className="mt-3 space-y-4">
+        {section === "messages" && (
+        <div className="mt-3 space-y-4">
           {/* wave 40 — two-way conversations with the school office (the staff
               Messages module replies from its own two-pane inbox) */}
           <PortalMessenger />
@@ -683,8 +1080,8 @@ export function ParentPortal() {
               ) : <EmptyState title="No messages yet" hint="SMS alerts about attendance, fees and results will appear here." />}
             </CardContent>
           </Card>
-        </TabsContent>
-      </Tabs>
+        </div>
+        )}
 
       {/* iEduPro parity: request a book on behalf of the selected child */}
       <BookRequestDialog
@@ -703,10 +1100,109 @@ export function ParentPortal() {
         onOpenChange={(o) => { if (!o) setPayTarget(null); }}
         target={payTarget}
         schoolId={currentSchoolId!}
-        paymentsMode={data.paymentsMode}
+        providers={data.paymentsProviders ?? []}
         onDone={load}
       />
+
+      {/* wave 86 — bill detail from the dashboard's "Bills this year" rows */}
+      <BillDetailDialog
+        invoice={billView}
+        child={child}
+        open={!!billView}
+        onOpenChange={(o) => { if (!o) setBillView(null); }}
+        onPay={(inv) => {
+          setBillView(null);
+          setPayTarget({ kind: "fees", invoiceId: inv.id, invoiceNo: inv.invoiceNo, balance: inv.balance, studentId: child.id, studentName: child.name, phone: child.guardianPhone });
+        }}
+      />
     </div>
+  );
+}
+
+/* ── wave 86 — bill detail: one bill, everything about it — its line items,
+   the scholarship/discount applied, every payment receipted against it,
+   status & dates, plus pay-online and full-statement actions. Opened by
+   clicking a bill row on the dashboard's "Bills this year" card. ── */
+function BillDetailDialog({ invoice, child, open, onOpenChange, onPay }: {
+  invoice: Invoice | null; child: Child; open: boolean; onOpenChange: (o: boolean) => void;
+  onPay: (inv: Invoice) => void;
+}) {
+  const payments = invoice ? child.payments.filter((p) => p.invoiceNo === invoice.invoiceNo) : [];
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-lg max-h-[85vh] overflow-y-auto nice-scroll">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2"><Receipt className="size-4.5" /> Bill {invoice?.invoiceNo ?? ""}</DialogTitle>
+          <DialogDescription>
+            {invoice ? `${child.name}${invoice.term ? ` · ${invoice.term}` : ""} — issued ${fmtDate(invoice.createdAt)}${invoice.dueDate ? ` · due ${fmtDate(invoice.dueDate)}` : ""}` : ""}
+          </DialogDescription>
+        </DialogHeader>
+        {invoice && (
+          <div className="space-y-4">
+            {/* line items */}
+            <div className="rounded-lg border overflow-hidden">
+              <div className="bg-muted/50 px-3 py-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Bill items</div>
+              <div className="divide-y">
+                {invoice.items.map((it, i) => (
+                  <div key={i} className="flex items-center justify-between gap-2 px-3 py-2 text-sm">
+                    <span className="min-w-0 truncate">{it.name}</span>
+                    <span className="tabular-nums shrink-0">{fmtCedi(it.amount)}</span>
+                  </div>
+                ))}
+                {!invoice.items.length && <div className="px-3 py-2 text-sm text-muted-foreground">No line items on this bill.</div>}
+              </div>
+            </div>
+
+            {/* totals & status */}
+            <div className="rounded-lg border p-3 space-y-1.5 text-sm">
+              <div className="flex justify-between"><span className="text-muted-foreground">Total</span><span className="tabular-nums">{fmtCedi(invoice.total)}</span></div>
+              {invoice.discount > 0 && (
+                <div className="flex justify-between text-emerald-600 dark:text-emerald-400"><span>Scholarship / discount applied</span><span className="tabular-nums">−{fmtCedi(invoice.discount)}</span></div>
+              )}
+              <div className="flex justify-between font-medium border-t pt-1.5"><span>Payable</span><span className="tabular-nums">{fmtCedi(invoice.total - invoice.discount)}</span></div>
+              <div className="flex justify-between text-emerald-600 dark:text-emerald-400"><span>Paid so far</span><span className="tabular-nums">{fmtCedi(invoice.paid)}</span></div>
+              <div className="flex justify-between font-semibold border-t pt-1.5">
+                <span>{invoice.balance > 0 ? "Balance owing" : "Fully settled"}</span>
+                <span className={cn("tabular-nums", invoice.balance > 0 ? "text-destructive" : "text-emerald-600 dark:text-emerald-400")}>{fmtCedi(invoice.balance)}</span>
+              </div>
+              <div className="pt-1"><Badge className={invoice.status === "PAID" ? "bg-emerald-600" : invoice.status === "PARTIAL" ? "bg-amber-600" : "bg-destructive"}>{invoice.status}</Badge></div>
+            </div>
+
+            {/* payment history receipted against this bill */}
+            <div>
+              <div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-2">Payments on this bill</div>
+              {payments.length ? (
+                <div className="space-y-1.5">
+                  {payments.map((p, i) => (
+                    <div key={i} className="flex items-center justify-between rounded-lg border px-3 py-2">
+                      <div>
+                        <div className="text-sm font-medium">{fmtCedi(p.amount)} · {PAYMENT_LABELS[p.method] ?? p.method}</div>
+                        <div className="text-xs text-muted-foreground">{fmtDate(p.paidAt)}</div>
+                      </div>
+                      <span className="text-[10px] font-mono text-muted-foreground">{p.receiptNo}</span>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-sm text-muted-foreground">No payments recorded on this bill yet. When paying by Mobile Money, use your child&apos;s index <b className="text-foreground">{child.nyansapoIndex}</b> as the reference.</p>
+              )}
+            </div>
+
+            {/* actions */}
+            <div className="flex flex-wrap gap-2">
+              {invoice.balance > 0 && (
+                <Button className="flex-1 gap-1.5" onClick={() => onPay(invoice)}>
+                  <Wallet className="size-4" /> Pay {fmtCedi(invoice.balance)} online
+                </Button>
+              )}
+              <Button variant="outline" className="gap-1.5" onClick={() => window.open(`/invoice/${invoice.id}`, "_blank")}>
+                Full statement <ArrowUpRight className="size-3.5" />
+              </Button>
+            </div>
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -974,10 +1470,9 @@ type PolledRequest = { id: string; data: CheckedRequest };
    created: reference, amount, status badge, then mode-specific instructions
    (sandbox pay page / MoMo prompt / hosted checkout) and the terminal
    success / failure states. */
-function PaymentTrackingPanel({ request, payUrl, method, phone, paymentsMode }: {
+function PaymentTrackingPanel({ request, payUrl, method, phone, sandbox }: {
   request: PayLiveRequest; payUrl: string | null;
-  method: "MOMO_PROMPT" | "PAYMENT_LINK"; phone: string;
-  paymentsMode: "HUBTEL" | "SIMULATED" | undefined;
+  method: "MOMO_PROMPT" | "PAYMENT_LINK"; phone: string; sandbox: boolean;
 }) {
   const st = PAY_STATUS[request.status] ?? PAY_STATUS.PENDING;
   const payPage = payUrl || `/pay/${request.clientReference}`;
@@ -995,23 +1490,23 @@ function PaymentTrackingPanel({ request, payUrl, method, phone, paymentsMode }: 
       </div>
       {request.status === "PENDING" && (
         <>
-          {paymentsMode === "SIMULATED" && (
+          {sandbox && (
             <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 flex items-start gap-2">
               <AlertTriangle className="size-4 text-amber-600 shrink-0 mt-0.5" />
               <div className="flex-1 space-y-2">
-                <p className="text-sm">Sandbox: no Hubtel keys configured — complete the payment on the payment page.</p>
+                <p className="text-sm">Sandbox: no {PROVIDER_NAMES[request.provider] ?? "gateway"} keys configured — complete the payment on the payment page.</p>
                 <a href={payPage} target="_blank" rel="noreferrer">
                   <Button size="sm" variant="outline" className="gap-1.5"><ExternalLink className="size-3.5" /> Open payment page</Button>
                 </a>
               </div>
             </div>
           )}
-          {paymentsMode === "HUBTEL" && method === "MOMO_PROMPT" && (
+          {!sandbox && method === "MOMO_PROMPT" && (
             <p className="text-sm text-muted-foreground">Approve the MoMo prompt on <b className="text-foreground">{phone || "your phone"}</b> — this page updates automatically.</p>
           )}
-          {paymentsMode === "HUBTEL" && method === "PAYMENT_LINK" && (
+          {!sandbox && method === "PAYMENT_LINK" && (
             <div className="flex items-center justify-between gap-2 rounded-lg border p-3">
-              <span className="text-sm text-muted-foreground">A secure checkout page is ready.</span>
+              <span className="text-sm text-muted-foreground">A secure {PROVIDER_NAMES[request.provider] ?? ""} checkout page is ready.</span>
               {request.checkoutUrl
                 ? <a href={request.checkoutUrl} target="_blank" rel="noreferrer"><Button size="sm" className="gap-1.5 shrink-0"><ExternalLink className="size-3.5" /> Open secure checkout</Button></a>
                 : <a href={payPage} target="_blank" rel="noreferrer"><Button size="sm" variant="outline" className="gap-1.5 shrink-0"><ExternalLink className="size-3.5" /> Open payment page</Button></a>}
@@ -1045,11 +1540,13 @@ function PaymentTrackingPanel({ request, payUrl, method, phone, paymentsMode }: 
 /* Shared online-payment dialog (fees invoice / wallet top-up / shop order).
    Form → create the payment request → tracking panel with the 3-second poll.
    Money enters as GHS text and leaves as integer cents (Math.round). */
-function PayDialog({ open, onOpenChange, target, schoolId, paymentsMode, onDone }: {
+function PayDialog({ open, onOpenChange, target, schoolId, providers, onDone }: {
   open: boolean; onOpenChange: (o: boolean) => void;
   target: PayTarget | null; schoolId: string;
-  paymentsMode: "HUBTEL" | "SIMULATED" | undefined; onDone: () => void;
+  providers: string[]; onDone: () => void;
 }) {
+  const sandbox = providers.length === 0;
+  const [provider, setProvider] = useState("HUBTEL");
   const [method, setMethod] = useState<"MOMO_PROMPT" | "PAYMENT_LINK">("MOMO_PROMPT");
   const [phone, setPhone] = useState("");
   const [amountGhs, setAmountGhs] = useState("");
@@ -1064,6 +1561,7 @@ function PayDialog({ open, onOpenChange, target, schoolId, paymentsMode, onDone 
   useEffect(() => {
     if (open && target) {
       settledRef.current = false;
+      setProvider(providers[0] ?? "HUBTEL");
       setMethod("MOMO_PROMPT");
       setPhone(target.phone ?? "");
       setAmountGhs(target.kind === "fees" ? (target.balance / 100).toFixed(2) : "");
@@ -1102,11 +1600,13 @@ function PayDialog({ open, onOpenChange, target, schoolId, paymentsMode, onDone 
     }
     setBusy(true);
     try {
+      // Paystack & Flutterwave collect on their hosted checkouts (links)
+      const effMethod = provider === "HUBTEL" ? method : "PAYMENT_LINK";
       const body = target.kind === "fees"
-        ? { action: "fees.pay-online", studentId: target.studentId, invoiceId: target.invoiceId, amountCents, method, payerMsisdn: phone || undefined }
+        ? { action: "fees.pay-online", studentId: target.studentId, invoiceId: target.invoiceId, amountCents, method: effMethod, provider, payerMsisdn: phone || undefined }
         : target.kind === "wallet"
-          ? { action: "wallet.topup", studentId: target.studentId, walletKind: target.walletKind, amountCents, method, payerMsisdn: phone || undefined }
-          : { action: "shop.order-pay", orderId: target.orderId, method, payerMsisdn: phone || undefined };
+          ? { action: "wallet.topup", studentId: target.studentId, walletKind: target.walletKind, amountCents, method: effMethod, provider, payerMsisdn: phone || undefined }
+          : { action: "shop.order-pay", orderId: target.orderId, method: effMethod, provider, payerMsisdn: phone || undefined };
       const res = await apiPost<{ ok: boolean; request: PayRequest; payUrl: string | null }>(`/api/school/${schoolId}/ops/portal`, body);
       settledRef.current = false;
       setResult(null);
@@ -1133,7 +1633,7 @@ function PayDialog({ open, onOpenChange, target, schoolId, paymentsMode, onDone 
         </DialogHeader>
         {active ? (
           <>
-            <PaymentTrackingPanel request={result ?? active.request} payUrl={active.payUrl} method={method} phone={phone} paymentsMode={paymentsMode} />
+            <PaymentTrackingPanel request={result ?? active.request} payUrl={active.payUrl} method={provider === "HUBTEL" ? method : "PAYMENT_LINK"} phone={phone} sandbox={sandbox} />
             <DialogFooter>
               {(result?.status === "FAILED" || result?.status === "CANCELLED") && (
                 <Button variant="outline" onClick={() => { setActive(null); setResult(null); settledRef.current = false; }}>Try again</Button>
@@ -1144,6 +1644,7 @@ function PayDialog({ open, onOpenChange, target, schoolId, paymentsMode, onDone 
         ) : (
           <>
             <div className="grid gap-3">
+              <GatewayPicker providers={providers} value={provider} onChange={(v) => { setProvider(v); if (v !== "HUBTEL") setMethod("PAYMENT_LINK"); }} />
               {target.kind === "shop" ? (
                 <div className="flex items-center justify-between gap-2 rounded-lg border px-3 py-2.5">
                   <div className="min-w-0">
@@ -1163,13 +1664,17 @@ function PayDialog({ open, onOpenChange, target, schoolId, paymentsMode, onDone 
               )}
               <div className="space-y-1.5">
                 <Label>Pay with</Label>
-                <Select value={method} onValueChange={(v) => setMethod(v === "PAYMENT_LINK" ? "PAYMENT_LINK" : "MOMO_PROMPT")}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="MOMO_PROMPT">MoMo prompt — approve on your phone</SelectItem>
-                    <SelectItem value="PAYMENT_LINK">Payment link — open a checkout page</SelectItem>
-                  </SelectContent>
-                </Select>
+                {provider === "HUBTEL" ? (
+                  <Select value={method} onValueChange={(v) => setMethod(v === "PAYMENT_LINK" ? "PAYMENT_LINK" : "MOMO_PROMPT")}>
+                    <SelectTrigger><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="MOMO_PROMPT">MoMo prompt — approve on your phone</SelectItem>
+                      <SelectItem value="PAYMENT_LINK">Payment link — open a checkout page</SelectItem>
+                    </SelectContent>
+                  </Select>
+                ) : (
+                  <p className="text-xs text-muted-foreground rounded-lg border px-3 py-2">Secure {PROVIDER_NAMES[provider]} checkout — card, bank transfer &amp; mobile money on one page.</p>
+                )}
               </div>
               <div className="space-y-1.5">
                 <Label>Mobile-money number</Label>
@@ -1378,7 +1883,7 @@ function ParentShop({ data, schoolId, defaultStudentId, onChanged }: {
         kids={data.children}
         defaultStudentId={defaultStudentId}
         schoolId={schoolId}
-        paymentsMode={data.paymentsMode}
+        providers={data.paymentsProviders ?? []}
         onPlaced={() => { setCart([]); onChanged(); }}
       />
 
@@ -1388,7 +1893,7 @@ function ParentShop({ data, schoolId, defaultStudentId, onChanged }: {
         onOpenChange={(o) => { if (!o) setPayTarget(null); }}
         target={payTarget}
         schoolId={schoolId}
-        paymentsMode={data.paymentsMode}
+        providers={data.paymentsProviders ?? []}
         onDone={onChanged}
       />
     </div>
@@ -1398,16 +1903,18 @@ function ParentShop({ data, schoolId, defaultStudentId, onChanged }: {
 /* Checkout dialog for the basket: choose the ward, add a delivery note, then
    either pay online now (order → payment request → tracking) or place the
    order and pay at the school counter. */
-function ShopCheckoutDialog({ open, onOpenChange, lines, total, kids, defaultStudentId, schoolId, paymentsMode, onPlaced }: {
+function ShopCheckoutDialog({ open, onOpenChange, lines, total, kids, defaultStudentId, schoolId, providers, onPlaced }: {
   open: boolean; onOpenChange: (o: boolean) => void;
   lines: { item: ShopItem; qty: number }[]; total: number;
   kids: Child[]; defaultStudentId: string; schoolId: string;
-  paymentsMode: "HUBTEL" | "SIMULATED" | undefined;
+  providers: string[];
   onPlaced: () => void;
 }) {
+  const sandbox = providers.length === 0;
   const [studentId, setStudentId] = useState(defaultStudentId);
   const [deliveryNote, setDeliveryNote] = useState("");
   const [payHow, setPayHow] = useState<"ONLINE" | "COUNTER">("ONLINE");
+  const [provider, setProvider] = useState("HUBTEL");
   const [method, setMethod] = useState<"MOMO_PROMPT" | "PAYMENT_LINK">("MOMO_PROMPT");
   const [phone, setPhone] = useState("");
   const [busy, setBusy] = useState(false);
@@ -1425,6 +1932,7 @@ function ShopCheckoutDialog({ open, onOpenChange, lines, total, kids, defaultStu
       setStudentId(defaultStudentId);
       setDeliveryNote("");
       setPayHow("ONLINE");
+      setProvider(providers[0] ?? "HUBTEL");
       setMethod("MOMO_PROMPT");
       setPhone(kids.find((c) => c.id === defaultStudentId)?.guardianPhone ?? kids[0]?.guardianPhone ?? "");
       setBusy(false);
@@ -1474,7 +1982,7 @@ function ShopCheckoutDialog({ open, onOpenChange, lines, total, kids, defaultStu
         try {
           const pr = await apiPost<{ ok: boolean; request: PayRequest; payUrl: string | null }>(
             `/api/school/${schoolId}/ops/portal`,
-            { action: "shop.order-pay", orderId: res.order.id, method, payerMsisdn: phone || undefined },
+            { action: "shop.order-pay", orderId: res.order.id, method: provider === "HUBTEL" ? method : "PAYMENT_LINK", provider, payerMsisdn: phone || undefined },
           );
           settledRef.current = false;
           setActive({ request: pr.request, payUrl: pr.payUrl ?? null });
@@ -1513,7 +2021,7 @@ function ShopCheckoutDialog({ open, onOpenChange, lines, total, kids, defaultStu
           </>
         ) : active ? (
           <>
-            <PaymentTrackingPanel request={result ?? active.request} payUrl={active.payUrl} method={method} phone={phone} paymentsMode={paymentsMode} />
+            <PaymentTrackingPanel request={result ?? active.request} payUrl={active.payUrl} method={provider === "HUBTEL" ? method : "PAYMENT_LINK"} phone={phone} sandbox={sandbox} />
             <DialogFooter>
               {(result?.status === "FAILED" || result?.status === "CANCELLED") && (
                 <Button variant="outline" onClick={() => { setActive(null); setResult(null); settledRef.current = false; }}>Try again</Button>
@@ -1549,15 +2057,20 @@ function ShopCheckoutDialog({ open, onOpenChange, lines, total, kids, defaultStu
               </div>
               {payHow === "ONLINE" && (
                 <>
+                  <GatewayPicker providers={providers} value={provider} onChange={(v) => { setProvider(v); if (v !== "HUBTEL") setMethod("PAYMENT_LINK"); }} />
                   <div className="space-y-1.5">
                     <Label>Pay with</Label>
-                    <Select value={method} onValueChange={(v) => setMethod(v === "PAYMENT_LINK" ? "PAYMENT_LINK" : "MOMO_PROMPT")}>
-                      <SelectTrigger><SelectValue /></SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="MOMO_PROMPT">MoMo prompt — approve on your phone</SelectItem>
-                        <SelectItem value="PAYMENT_LINK">Payment link — open a checkout page</SelectItem>
-                      </SelectContent>
-                    </Select>
+                    {provider === "HUBTEL" ? (
+                      <Select value={method} onValueChange={(v) => setMethod(v === "PAYMENT_LINK" ? "PAYMENT_LINK" : "MOMO_PROMPT")}>
+                        <SelectTrigger><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="MOMO_PROMPT">MoMo prompt — approve on your phone</SelectItem>
+                          <SelectItem value="PAYMENT_LINK">Payment link — open a checkout page</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    ) : (
+                      <p className="text-xs text-muted-foreground rounded-lg border px-3 py-2">Secure {PROVIDER_NAMES[provider]} checkout — card, bank transfer &amp; mobile money on one page.</p>
+                    )}
                   </div>
                   <div className="space-y-1.5">
                     <Label>Mobile-money number</Label>

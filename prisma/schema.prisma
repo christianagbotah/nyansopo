@@ -52,6 +52,7 @@ model User {
   status            String           @default("ACTIVE") // ACTIVE | SUSPENDED
   permissionsJson   String? // JSON { extra: string[], denied: string[] } — overrides on top of role defaults
   lastLoginAt       DateTime?
+  notificationsLastReadAt DateTime? // notification-bell read baseline — synced across devices (localStorage is the offline fallback)
   staffId           String? // link to Staff record — staff self-service portal (payslips, profile)
   staff             Staff?           @relation("UserStaff", fields: [staffId], references: [id])
   sentThreads       MessageThread[]  @relation("MsgSender")
@@ -765,7 +766,7 @@ model PaymentRequest {
   payerName        String
   payerMsisdn      String
   status           String         @default("PENDING") // PENDING | COMPLETED | FAILED | CANCELLED
-  provider         String         @default("HUBTEL") // HUBTEL | SIMULATED
+  provider         String         @default("HUBTEL") // HUBTEL | PAYSTACK | FLUTTERWAVE | SIMULATED (wave 78 multi-gateway)
   clientReference  String         @unique
   providerTxnId    String?
   checkoutToken    String?
@@ -2157,7 +2158,7 @@ model DiscountApplication {
   school         School           @relation(fields: [schoolId], references: [id])
   serviceId      String? // for DAILY_SERVICE scope: which service gets the subsidised rate
   valueOverride  Int? // per-application override of the discount value
-  status         String           @default("PENDING") // PENDING | APPROVED | REJECTED | REVOKED | EXPIRED
+  status         String           @default("PENDING") // PENDING | ACTIVE | REJECTED | REVOKED | EXPIRED (approve → ACTIVE; windows checked at read time)
   validFrom      DateTime?
   validTo        DateTime?
   reason         String?

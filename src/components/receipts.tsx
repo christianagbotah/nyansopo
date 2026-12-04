@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { LogoMark, KenteStrip } from "@/components/brand";
 import { fmtCedi, fmtDateTime, PAYMENT_LABELS } from "@/lib/format";
 import { Printer, Copy, ReceiptText } from "lucide-react";
+import { LegacyReceiptDocument } from "@/components/legacy-prints";
 
 // ── amount in words (Ghana style) ─────────────────────────────
 const ONES = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen"];
@@ -61,7 +62,7 @@ export type ReceiptData = {
   amount: number;
   school: ReceiptSchool;
   // print styling
-  style?: "A5" | "FORMAL" | "MODERN" | "THERMAL"; // THERMAL = 80mm roll
+  style?: "LEGACY" | "A5" | "FORMAL" | "MODERN" | "THERMAL"; // LEGACY = strict CI3 receipt.php; THERMAL = 80mm roll
   multiInvoice?: boolean; // watermark: payment spans several invoices
   arrears?: boolean; // watermark: paying a previous term's bill
   creditCreated?: number; // overpayment converted to credit
@@ -77,6 +78,9 @@ const TYPE_TITLES: Record<ReceiptData["type"], string> = {
 };
 
 export const RECEIPT_STYLES = [
+  /* wave 79 — LEGACY first: the old CI3 receipt.php is the default print,
+     Courier New counter receipt exactly as the legacy system printed it */
+  { value: "LEGACY", label: "Legacy CI3", hint: "Old-system Courier receipt — 80mm counter style" },
   { value: "A5", label: "Standard A5", hint: "Kente-accented sheet, itemised table" },
   { value: "FORMAL", label: "Formal Bursar A5", hint: "Serif, dotted fields, amount in words" },
   { value: "MODERN", label: "Modern Gradient", hint: "Gradient header, total-bills section" },
@@ -395,6 +399,7 @@ export function ModernReceipt({ data }: { data: ReceiptData }) {
 
 // ── the document ──────────────────────────────────────────────
 export function ReceiptDocument({ data, copy = "ORIGINAL" }: { data: ReceiptData; copy?: string }) {
+  if (data.style === "LEGACY") return <LegacyReceiptDocument data={data} />;
   if (data.style === "THERMAL") return <ThermalReceipt data={data} />;
   if (data.style === "FORMAL") return <FormalReceipt data={data} />;
   if (data.style === "MODERN") return <ModernReceipt data={data} />;

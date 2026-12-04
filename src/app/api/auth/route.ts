@@ -1,29 +1,90 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { effectivePermissions, parseRolePerms, landingFor, ROLE_LEVELS } from "@/lib/rbac";
+import { audit } from "@/lib/audit";
+import { hashPassword, isHashed, verifyPassword } from "@/lib/password";
+import { mintSessionToken, SESSION_COOKIE, SESSION_TTL_S } from "@/lib/session-token";
+import { clientIp, rateLimit } from "@/lib/rate-limit";
+
+/* ── Wave 82 · Login hardening ──────────────────────────────────────────
+ * POST: IP rate-limited (10 attempts / 5 min), password verified via scrypt
+ * (legacy plaintext rows upgrade transparently on the first good login),
+ * session minted as an HTTP-only signed cookie, and the event — success or
+ * failure — lands in the audit trail. Generic error copy either way so the
+ * endpoint never confirms which emails exist.
+ * DELETE: clears the cookie (the logout endpoint the client's sign-out calls).
+ * ──────────────────────────────────────────────────────────────────── */
+
+const LOGIN_LIMIT = 10;
+const LOGIN_WINDOW_MS = 5 * 60 * 1000;
+
+function secureCookies(req: NextRequest): boolean {
+  return req.headers.get("x-forwarded-proto") === "https";
+}
 
 export async function POST(req: NextRequest) {
+  const ip = clientIp(req);
+  const rl = rateLimit(`login:${ip}`, LOGIN_LIMIT, LOGIN_WINDOW_MS);
+  if (!rl.ok) {
+    return NextResponse.json(
+      { error: `Too many sign-in attempts. Try again in about ${Math.ceil(rl.retryAfterS / 60)} minute${Math.ceil(rl.retryAfterS / 60) === 1 ? "" : "s"}.` },
+      { status: 429, headers: { "Retry-After": String(rl.retryAfterS) } }
+    );
+  }
+
   try {
     const { email, password } = await req.json();
-    const user = await db.user.findUnique({ where: { email: (email || "").trim().toLowerCase() }, include: { associationNode: true, school: true, schoolGroup: { include: { schools: true } } } });
-    if (!user || user.password !== password) {
+    const cleanEmail = (email || "").trim().toLowerCase();
+    const user = await db.user.findUnique({
+      where: { email: cleanEmail },
+      include: { associationNode: true, school: true, schoolGroup: { include: { schools: true } } },
+    });
+    const ok = !!user && (await verifyPassword(user.password, String(password ?? "")));
+    if (!user || !ok) {
+      await audit({
+        schoolId: user?.schoolId ?? "",
+        actor: { id: user?.id ?? null, fullName: cleanEmail || "(blank email)", role: null },
+        action: "LOGIN",
+        entityType: "auth",
+        entityId: user?.id ?? null,
+        entityLabel: cleanEmail || null,
+        summary: `Failed sign-in attempt from ${ip}`,
+        req,
+      });
       return NextResponse.json({ error: "Invalid email or password" }, { status: 401 });
     }
     if (user.status === "SUSPENDED") {
       return NextResponse.json({ error: "This account is suspended. Contact your administrator." }, { status: 403 });
     }
-    await db.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
+
+    // transparent migration: pre-wave-82 plaintext rows hash on first good login
+    const data: { lastLoginAt: Date; password?: string } = { lastLoginAt: new Date() };
+    if (!isHashed(user.password)) data.password = await hashPassword(String(password));
+
+    await db.user.update({ where: { id: user.id }, data });
+
+    await audit({
+      schoolId: user.schoolId ?? "",
+      actor: { id: user.id, fullName: user.fullName, role: user.role },
+      action: "LOGIN",
+      entityType: "auth",
+      entityId: user.id,
+      entityLabel: user.email,
+      summary: `Signed in from ${ip}`,
+      req,
+    });
 
     // role configuration for this school (wave 10): tuned system roles + custom roles
     const cfg = user.schoolId ? await db.roleConfig.findFirst({ where: { schoolId: user.schoolId, role: user.role, active: true } }) : null;
     const configPerms = cfg ? parseRolePerms(cfg.permissions) : null;
 
-    return NextResponse.json({
+    const res = NextResponse.json({
       user: {
         id: user.id, email: user.email, fullName: user.fullName, phone: user.phone,
         role: user.role, title: user.title,
         associationNodeId: user.associationNodeId,
-        schoolGroupId: user.schoolGroupId, schoolId: user.schoolId,
+        schoolGroupId: user.schoolGroupId,
+        schoolId: user.schoolId,
         associationNodeName: user.associationNode?.name ?? null,
         schoolName: user.school?.name ?? null,
         groupName: user.schoolGroup?.name ?? null,
@@ -36,7 +97,28 @@ export async function POST(req: NextRequest) {
         studentId: user.studentId ?? null,
       },
     });
+    res.cookies.set(SESSION_COOKIE, mintSessionToken(user.id), {
+      httpOnly: true,
+      sameSite: "lax",
+      secure: secureCookies(req),
+      path: "/",
+      maxAge: SESSION_TTL_S,
+    });
+    return res;
   } catch {
     return NextResponse.json({ error: "Bad request" }, { status: 400 });
   }
+}
+
+/** Logout — clears the session cookie. Best-effort from the client store. */
+export async function DELETE(req: NextRequest) {
+  const res = NextResponse.json({ ok: true });
+  res.cookies.set(SESSION_COOKIE, "", {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: secureCookies(req),
+    path: "/",
+    maxAge: 0,
+  });
+  return res;
 }

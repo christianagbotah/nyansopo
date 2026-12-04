@@ -253,6 +253,24 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     return NextResponse.json({ route: updated });
   }
 
+  /* delete is guarded: a route still carrying active rider assignments cannot
+     be removed — the learners must be reassigned/unassigned first */
+  if (action === "delete-route") {
+    const r = await db.transportRoute.findUnique({ where: { id: body.id } });
+    if (!r || r.schoolId !== schoolId) return NextResponse.json({ error: "Route not found" }, { status: 404 });
+    const riders = await db.transportAssignment.count({ where: { routeId: r.id, active: true } });
+    if (riders > 0) {
+      return NextResponse.json({ error: `Cannot delete this route — ${riders} learner${riders > 1 ? "s are" : " is"} still assigned. Unassign ${riders > 1 ? "them" : "the learner"} first (or pause the route instead).` }, { status: 400 });
+    }
+    // clear dependent history rows so the delete cannot hit a foreign key
+    await db.transportBoarding.deleteMany({ where: { routeId: r.id } });
+    await db.transportTrip.deleteMany({ where: { routeId: r.id } });
+    await db.transportAssignment.deleteMany({ where: { routeId: r.id } });
+    await db.transportStop.deleteMany({ where: { routeId: r.id } });
+    await db.transportRoute.delete({ where: { id: r.id } });
+    return NextResponse.json({ ok: true });
+  }
+
   if (action === "assign") {
     const { routeId, studentId, pickupStop, dropStop, fareOverrideCents } = body;
     if (!routeId || !studentId) return NextResponse.json({ error: "routeId and studentId required" }, { status: 400 });

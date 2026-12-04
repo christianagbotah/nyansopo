@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Nyansapo</string>
+    <string name="title_activity_main">Nyansapo</string>
+    <string name="package_name">com.nyansapo.school</string>
+    <string name="custom_url_scheme">com.nyansapo.school</string>
+</resources>

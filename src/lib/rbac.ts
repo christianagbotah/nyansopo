@@ -390,6 +390,7 @@ export const MODULE_PERMS: Record<string, string[]> = {
   budget: ["budget.view"],
   messages: ["messages.use"],
   ai: ["ai.use"],
+  radar: ["ai.use"],
   settings: ["settings.manage"],
   website: ["website.manage"],
   siren: ["siren.manage"],

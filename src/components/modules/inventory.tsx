@@ -14,7 +14,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { StatCard, ModuleHeader, LoadingBlock, EmptyState, StatusBadge } from "@/components/ui-helpers";
 import { fmtCedi, fmtDate, PAYMENT_LABELS } from "@/lib/format";
 import { toast } from "@/hooks/use-toast";
-import { Package, Plus, TrendingDown, TrendingUp, Warehouse, Truck, ArrowDownRight, ArrowUpRight, RotateCcw, Search, Pencil, PackageOpen, Banknote, ShoppingBasket, ReceiptText, Minus, CheckCircle2, Printer } from "lucide-react";
+import { Package, Plus, TrendingDown, TrendingUp, Warehouse, Truck, ArrowDownRight, ArrowUpRight, RotateCcw, Search, Pencil, PackageOpen, Banknote, ShoppingBasket, ReceiptText, Minus, CheckCircle2, Printer, Trash2 } from "lucide-react";
 import { ReceiptDocument } from "@/components/receipts";
 
 type Item = { id: string; name: string; sku: string | null; category: string; unit: string; unitCost: number; sellPrice: number | null; stockQty: number; reorderLevel: number; location: string | null };
@@ -337,6 +337,17 @@ export function Inventory() {
                               <Button size="sm" variant="outline" className="h-7 gap-1" onClick={() => setMvFor({ item: i, type: "PURCHASE" })}><TrendingUp className="size-3.5" /> In</Button>
                               <Button size="sm" variant="outline" className="h-7 gap-1" onClick={() => setMvFor({ item: i, type: "ISSUE" })}><TrendingDown className="size-3.5" /> Issue</Button>
                               <Button size="sm" variant="ghost" className="h-7" onClick={() => setItemDialog(i)}><Pencil className="size-3.5" /></Button>
+                              {/* wave 87 — mis-created items can be deleted (API blocks stock/movement history) */}
+                              <Button size="sm" variant="ghost" className="h-7 text-destructive" aria-label={`Delete ${i.name}`} onClick={async () => {
+                                if (!window.confirm(`Delete "${i.name}" from the catalog? Items with stock or movement history cannot be deleted.`)) return;
+                                try {
+                                  await apiPost(`/api/school/${currentSchoolId}/ops/inventory`, { action: "delete-item", id: i.id });
+                                  toast({ title: "Item deleted", description: `"${i.name}" was removed from the catalog.` });
+                                  load();
+                                } catch (e: any) {
+                                  toast({ title: "Cannot delete item", description: e?.message ?? "The item has stock or movement history.", variant: "destructive" });
+                                }
+                              }}><Trash2 className="size-3.5" /></Button>
                             </div>
                           </td>
                         </tr>

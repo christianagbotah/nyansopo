@@ -1,13 +1,14 @@
 "use client";
 // ── Notification bell — role-scoped, server-derived, click-to-deep-link ──
 // Polls /api/notifications for the current school; unread state is a per-user
-// "last read" timestamp in localStorage (server stays stateless). Every item
-// is permission-gated server-side, so the bell only ever offers actions the
-// signed-in role can actually perform.
+// "last read" timestamp persisted on the server (User.notificationsLastReadAt)
+// so every device shows the same count — localStorage remains the offline
+// fallback. Every item is permission-gated server-side, so the bell only ever
+// offers actions the signed-in role can actually perform.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Bell, Package, Percent, Banknote, NotebookPen, ShieldCheck, Inbox, MessageSquare, DoorOpen, CalendarClock } from "lucide-react";
 import { useStore } from "@/lib/store";
-import { apiGet } from "@/lib/api";
+import { apiGet, apiPost } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
@@ -45,12 +46,21 @@ export function NotificationBell() {
     if (typeof window === "undefined" || !session?.id) return 0;
     return Number(localStorage.getItem(`nyansapo-notif-read-${session.id}`) ?? 0);
   });
+  // server-persisted baseline (User.notificationsLastReadAt) — synced across
+  // devices; null until the first GET lands (offline keeps localStorage)
+  const [serverRead, setServerRead] = useState<number | null>(null);
   const seenSchool = useRef<string | null>(null);
 
   const load = useCallback(() => {
     if (!currentSchoolId || !session) return;
-    apiGet<{ items: NotifItem[] }>(`/api/notifications?schoolId=${currentSchoolId}`)
-      .then((r) => setItems(r.items ?? []))
+    apiGet<{ items: NotifItem[]; lastReadAt?: string | null }>(`/api/notifications?schoolId=${currentSchoolId}`)
+      .then((r) => {
+        setItems(r.items ?? []);
+        if (r.lastReadAt) {
+          const t = new Date(r.lastReadAt).getTime();
+          if (Number.isFinite(t)) setServerRead(t);
+        }
+      })
       .catch(() => {/* offline / boot races — the bell stays quiet */});
   }, [currentSchoolId, session?.id]);
 
@@ -71,13 +81,21 @@ export function NotificationBell() {
     }
   }, [currentSchoolId, session?.id]);
 
-  const unread = items.filter((i) => (i.at ? new Date(i.at).getTime() : Date.now()) > lastRead).length;
+  // effective read baseline: the server value participates whenever present
+  // (cross-device sync); the local value only wins when it is newer, i.e. this
+  // device marked items read while offline and the sync has not landed yet
+  const readBaseline = Math.max(serverRead ?? 0, lastRead);
+  const unread = items.filter((i) => (i.at ? new Date(i.at).getTime() : Date.now()) > readBaseline).length;
 
   const markAll = () => {
     if (!session?.id) return;
     const now = Date.now();
-    localStorage.setItem(`nyansapo-notif-read-${session.id}`, String(now));
+    try { localStorage.setItem(`nyansapo-notif-read-${session.id}`, String(now)); } catch { /* private mode */ }
     setLastRead(now);
+    setServerRead(now);
+    // persist to the server so other devices start from the same baseline;
+    // failure (offline) is fine — localStorage keeps this device correct
+    apiPost("/api/notifications", { lastReadAt: new Date(now).toISOString() }).catch(() => {/* offline */});
   };
 
   const openItem = (i: NotifItem) => {
@@ -90,7 +108,12 @@ export function NotificationBell() {
   if (!session || !currentSchoolId) return null;
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover open={open} onOpenChange={(o) => {
+      setOpen(o);
+      // opening the bell counts as seeing the items — mark them read and push
+      // the timestamp to the server (keeps every device's badge in sync)
+      if (o && unread > 0) markAll();
+    }}>
       <PopoverTrigger asChild>
         <Button size="sm" variant="ghost" className="relative size-8 p-0" title="Notifications" aria-label={`Notifications${unread ? ` — ${unread} unread` : ""}`}>
           <Bell className="size-4.5" />
@@ -122,7 +145,7 @@ export function NotificationBell() {
           ) : (
             items.map((i) => {
               const Icon = KIND_ICON[i.kind] ?? Bell;
-              const isUnread = (i.at ? new Date(i.at).getTime() : Date.now()) > lastRead;
+              const isUnread = (i.at ? new Date(i.at).getTime() : Date.now()) > readBaseline;
               return (
                 <button
                   key={i.id}

@@ -12,7 +12,7 @@ import { useStore, type ModuleId, type NavTarget } from "@/lib/store";
 import { flushQueue } from "@/lib/api";
 import { toast } from "@/hooks/use-toast";
 
-type PaletteNavItem = { id: string; label: string; icon: any; children?: { id: string; label: string; target?: NavTarget; children?: { label: string; target?: NavTarget }[] }[] };
+type PaletteNavItem = { id: string; label: string; icon: any; target?: NavTarget; children?: { id: string; label: string; target?: NavTarget; children?: { label: string; target?: NavTarget }[] }[] };
 
 export function CommandPalette({
   items, open, setOpen, onToggleTheme, theme,
@@ -61,7 +61,7 @@ export function CommandPalette({
 
         <CommandGroup heading="Modules">
           {items.map((item) => (
-            <CommandItem key={item.id} value={`${item.label} ${item.id}`} onSelect={() => go(item.id)}>
+            <CommandItem key={`${item.id}-${item.target?.tab ?? ""}`} value={`${item.label} ${item.id}`} onSelect={() => go(item.id, item.target)}>
               <item.icon className="size-4 text-muted-foreground" />
               <span>{item.label}</span>
             </CommandItem>
