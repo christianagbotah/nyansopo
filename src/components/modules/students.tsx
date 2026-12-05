@@ -20,13 +20,15 @@ import { toast } from "@/hooks/use-toast";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { initials, avatarColor } from "@/lib/format";
 import { LegacyIdCardsSheet } from "@/components/legacy-prints";
-import { Search, UserPlus, Download, Flag, LogOut, Phone, Mail, MapPin, IdCard, GraduationCap, Banknote, ClipboardList, ArrowLeftRight, ShieldAlert, ArrowUpRight, Utensils, UserX, Undo2, ChevronRight, CheckSquare, Printer } from "lucide-react";
+import { Search, UserPlus, Download, Flag, LogOut, Phone, Mail, MapPin, IdCard, GraduationCap, Banknote, ClipboardList, ArrowLeftRight, ShieldAlert, ArrowUpRight, Utensils, UserX, Undo2, ChevronRight, CheckSquare, Printer, Pencil, Users } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 type StudentRow = {
   id: string; nyansapoIndex: string; name: string; otherNames: string | null; gender: string; dob: string | null;
   photoUrl?: string | null; // wave 81 — legacy CI3 ID card portrait
   classroom: string; classroomId: string; rollNo: number | null; guardianName: string; guardianPhone: string;
+  // wave 93 — parents-directory columns (guardian block CRUD)
+  guardianAltPhone: string | null; guardianEmail: string | null; guardianOccupation: string | null; guardianAddress: string | null;
   relationship: string; admissionDate: string; status: string;
   dietNote: string | null; promotedFrom: string | null; promotedAt: string | null;
   invoice: { billed: number; paid: number; status: string; invoiceNo: string } | null;
@@ -46,7 +48,7 @@ export function Students() {
   const [profile, setProfile] = useState<any | null>(null);
   const [addOpen, setAddOpen] = useState(false);
   const [withdrawFor, setWithdrawFor] = useState<StudentRow | null>(null);
-  const [statusView, setStatusView] = useState<"ACTIVE" | "WITHDRAWN" | "GRADUATED">("ACTIVE");
+  const [statusView, setStatusView] = useState<"ACTIVE" | "WITHDRAWN" | "GRADUATED" | "DIET">("ACTIVE");
   const [promoOpen, setPromoOpen] = useState(false);
   const [tab, setTab] = useState("roster");
 
@@ -62,7 +64,10 @@ export function Students() {
 
   const load = () => {
     if (!currentSchoolId) return;
-    apiGetCacheable<any>(`/api/school/${currentSchoolId}/students?status=${statusView}`)
+    // wave 93 — "Special diet" is not a server status: fetch the ACTIVE roster
+    // and filter by diet note client-side (same mechanism as the Muted toggle)
+    const statusParam = statusView === "DIET" ? "ACTIVE" : statusView;
+    apiGetCacheable<any>(`/api/school/${currentSchoolId}/students?status=${statusParam}`)
       .then((d) => { setRows(d.students); })
       .catch((e) => toast({ title: "Could not load students", description: e.message, variant: "destructive" }));
     apiGetCacheable<any>(`/api/school/${currentSchoolId}/settings`).then((d) => setClassrooms(d.classrooms)).catch(() => {});
@@ -89,6 +94,11 @@ export function Students() {
     }
     return out;
   }, [rows, classId, gender, feeState, search]);
+  /* wave 93 — special-diet roster: ACTIVE learners with a non-empty diet note,
+     still respecting the roster's class/gender/fee/search filters */
+  const dietRows = useMemo(() => filtered.filter((r) => r.status === "ACTIVE" && !!r.dietNote?.trim()), [filtered]);
+  /* toggle badge count — only truthful while the ACTIVE roster is what's loaded */
+  const dietCount = useMemo(() => (statusView === "ACTIVE" || statusView === "DIET" ? (rows ?? []).filter((r) => !!r.dietNote?.trim()).length : 0), [rows, statusView]);
   const filtersActive = classId !== "all" || gender !== "all" || feeState !== "all" || !!search.trim();
   const clearFilters = () => { setClassId("all"); setGender("all"); setFeeState("all"); setSearch(""); };
 
@@ -96,6 +106,18 @@ export function Students() {
     setSelected(s);
     setProfile(null);
     try { setProfile(await apiGet<any>(`/api/student/${s.id}`)); } catch (e: any) { toast({ title: "Profile load failed", description: e.message, variant: "destructive" }); }
+  }
+
+  /* iEduPro sidebar-search parity: a student picked from the ⌘K palette
+     (or any studentId deep link) opens their profile directly. Same
+     render-phase adjustment pattern as the class deep link above — the
+     pick is consumed once the roster rows exist (they load async). */
+  const [appliedStudentId, setAppliedStudentId] = useState<string | null>(null);
+  const wantStudentId = navTarget?.studentId ?? null;
+  if (wantStudentId && wantStudentId !== appliedStudentId && rows) {
+    setAppliedStudentId(wantStudentId);
+    const row = rows.find((r) => r.id === wantStudentId);
+    if (row) openProfile(row);
   }
 
   /* iEduPro mute/unmute (temporarily off roll) — placement status flips and
@@ -124,6 +146,16 @@ export function Students() {
     const a = document.createElement("a"); a.href = url; a.download = "nyansapo-students.csv"; a.click(); URL.revokeObjectURL(url);
   };
 
+  /* wave 93 — special-diet roster CSV (same pattern as the roster export) */
+  const exportDietCsv = () => {
+    if (!dietRows.length) return;
+    const header = ["Index", "Name", "Class", "Diet note", "Guardian", "Phone"];
+    const lines = dietRows.map((r) => [r.nyansapoIndex, r.name, r.classroom, r.dietNote, r.guardianName, r.guardianPhone]);
+    const csv = [header, ...lines].map((l) => l.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(",")).join("\n");
+    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
+    const a = document.createElement("a"); a.href = url; a.download = "nyansapo-special-diet.csv"; a.click(); URL.revokeObjectURL(url);
+  };
+
   if (!rows) return <LoadingBlock label="Loading learners…" />;
 
   return (
@@ -132,6 +164,8 @@ export function Students() {
         <TabsList>
           <TabsTrigger value="roster">Roster</TabsTrigger>
           <TabsTrigger value="idcards" className="gap-1.5"><IdCard className="size-4" /> ID cards</TabsTrigger>
+          {/* wave 93 — parents directory */}
+          <TabsTrigger value="parents" className="gap-1.5"><Users className="size-4" /> Parents</TabsTrigger>
         </TabsList>
 
         {/* ── roster (the classic students module) ── */}
@@ -162,6 +196,7 @@ export function Students() {
             ["ACTIVE", "On roll"],
             ["WITHDRAWN", "Muted"],
             ["GRADUATED", "Alumni"],
+            ["DIET", "Special diet"],
           ] as const).map(([k, label]) => (
             <button
               key={k}
@@ -171,11 +206,49 @@ export function Students() {
                 "rounded-md px-3 py-1.5 text-xs font-semibold transition-all",
                 statusView === k ? "bg-primary text-primary-foreground shadow-sm" : "text-muted-foreground hover:bg-background hover:text-foreground",
               )}
-            >{label}</button>
+            >{label}{k === "DIET" && dietCount > 0 && <span className={cn("ml-1.5 rounded-full px-1.5 text-[10px] font-bold tabular-nums", statusView === k ? "bg-white/25" : "bg-primary/10 text-primary")}>{dietCount}</span>}</button>
           ))}
         </div>
       </FilterBar>
 
+      {/* wave 93 — special-diet roster (iEduPro feeding rota parity): swaps the
+          regular table for a print-friendly diet list when the toggle is on */}
+      {statusView === "DIET" ? (
+      <Card className="print-area">
+        <CardContent className="p-0">
+          <div className="flex flex-wrap items-center gap-2 px-3 py-2.5 border-b no-print">
+            <span className="text-sm font-semibold flex items-center gap-1.5"><Utensils className="size-4 text-sky-600" /> Special diet — feeding rota</span>
+            <Badge variant="secondary" className="text-[10px] tabular-nums">{dietRows.length}</Badge>
+            <div className="ml-auto flex items-center gap-2">
+              <Button size="sm" variant="outline" className="gap-1.5" onClick={exportDietCsv} disabled={!dietRows.length}><Download className="size-4" /> Export CSV</Button>
+              <Button size="sm" variant="outline" className="gap-1.5" onClick={() => window.print()} disabled={!dietRows.length}><Printer className="size-4" /> Print roster</Button>
+            </div>
+          </div>
+          <div className="divide-y">
+            {dietRows.map((r) => (
+              <div key={r.id} className="flex flex-col md:flex-row md:items-center gap-1.5 md:gap-3 px-3 py-2.5">
+                <div className="flex items-center gap-2.5 min-w-0 md:w-60 shrink-0">
+                  <Avatar className="size-8"><AvatarFallback style={{ background: avatarColor(r.name) }} className="text-white text-[11px]">{initials(r.name)}</AvatarFallback></Avatar>
+                  <div className="min-w-0">
+                    <div className="font-medium truncate">{r.name}</div>
+                    <div className="text-[11px] text-muted-foreground font-mono">{r.nyansapoIndex}</div>
+                  </div>
+                </div>
+                <div className="text-xs text-muted-foreground md:w-24 shrink-0">{r.classroom}</div>
+                <div className="flex-1 min-w-0 rounded-md border border-sky-200 dark:border-sky-900 bg-sky-50 dark:bg-sky-950/40 px-2.5 py-1.5 text-sm font-medium text-sky-900 dark:text-sky-100 break-words">{r.dietNote}</div>
+                <div className="md:w-52 shrink-0 text-xs">
+                  <div className="font-medium truncate">{r.guardianName}</div>
+                  {r.guardianPhone ? (
+                    <a href={`tel:${r.guardianPhone}`} className="flex items-center gap-1 text-primary hover:underline"><Phone className="size-3 shrink-0" /> {r.guardianPhone}</a>
+                  ) : <span className="text-muted-foreground">—</span>}
+                </div>
+              </div>
+            ))}
+            {!dietRows.length && <EmptyState icon={<Utensils className="size-5" />} title="No learners on a special diet" hint="Add one from the learner's sheet tools → Diet editor." />}
+          </div>
+        </CardContent>
+      </Card>
+      ) : (
       <Card>
         <CardContent className="p-0">
           <div className="overflow-x-auto nice-scroll">
@@ -238,6 +311,7 @@ export function Students() {
           </div>
         </CardContent>
       </Card>
+      )}
         </TabsContent>
 
         {/* ── bulk ID cards (iEduPro admin/print_bulk_id) ── */}
@@ -253,6 +327,11 @@ export function Students() {
           ) : (
             <EmptyState title="No school selected" />
           )}
+        </TabsContent>
+
+        {/* wave 93 — parents directory: guardians grouped from the loaded roster */}
+        <TabsContent value="parents" className="mt-4">
+          <ParentsDirectory rows={rows} onChanged={load} />
         </TabsContent>
       </Tabs>
 
@@ -774,6 +853,192 @@ function PromotionWizard({ open, onOpenChange, rows, classrooms, onDone }: { ope
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/* ── wave 93 — parents directory: one entry per guardian (grouping key
+   guardianName|guardianPhone) with ward chips. The edit dialog writes ONE
+   learner's guardian block (update-guardian), so a grouped entry offers a
+   ward picker. Offline: the flush queue's student kind only carries
+   enrolment ops, so guardian edits are online-only (plain apiPost). ── */
+type ParentWard = {
+  id: string; name: string; nyansapoIndex: string; classroom: string; relationship: string;
+  guardianAltPhone: string | null; guardianEmail: string | null; guardianOccupation: string | null; guardianAddress: string | null;
+};
+type ParentEntry = { key: string; guardianName: string; guardianPhone: string; wards: ParentWard[] };
+
+function ParentsDirectory({ rows, onChanged }: { rows: StudentRow[]; onChanged: () => void }) {
+  const { currentSchoolId, online } = useStore();
+  const [search, setSearch] = useState("");
+  const [editFor, setEditFor] = useState<ParentEntry | null>(null);
+  const [wardId, setWardId] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [form, setForm] = useState({ guardianName: "", relationship: "Parent", guardianPhone: "", guardianAltPhone: "", guardianEmail: "", guardianOccupation: "", guardianAddress: "" });
+
+  const parents = useMemo<ParentEntry[]>(() => {
+    const map = new Map<string, ParentEntry>();
+    for (const r of rows) {
+      const key = `${r.guardianName}|${r.guardianPhone}`;
+      let e = map.get(key);
+      if (!e) { e = { key, guardianName: r.guardianName, guardianPhone: r.guardianPhone, wards: [] }; map.set(key, e); }
+      e.wards.push({ id: r.id, name: r.name, nyansapoIndex: r.nyansapoIndex, classroom: r.classroom, relationship: r.relationship, guardianAltPhone: r.guardianAltPhone, guardianEmail: r.guardianEmail, guardianOccupation: r.guardianOccupation, guardianAddress: r.guardianAddress });
+    }
+    return [...map.values()].sort((a, b) => (a.guardianName || "—").localeCompare(b.guardianName || "—"));
+  }, [rows]);
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return parents;
+    return parents.filter((p) => `${p.guardianName} ${p.guardianPhone} ${p.wards.map((w) => `${w.name} ${w.nyansapoIndex} ${w.classroom}`).join(" ")}`.toLowerCase().includes(q));
+  }, [parents, search]);
+
+  const exportCsv = () => {
+    if (!filtered.length) return;
+    const header = ["Guardian", "Relationship", "Phone", "Alt phone", "Email", "Occupation", "Address", "Wards"];
+    const lines = filtered.map((p) => [
+      p.guardianName, p.wards[0]?.relationship ?? "", p.guardianPhone, p.wards[0]?.guardianAltPhone ?? "",
+      p.wards[0]?.guardianEmail ?? "", p.wards[0]?.guardianOccupation ?? "", p.wards[0]?.guardianAddress ?? "",
+      p.wards.map((w) => `${w.name} (${w.nyansapoIndex})`).join("; "),
+    ]);
+    const csv = [header, ...lines].map((l) => l.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(",")).join("\n");
+    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
+    const a = document.createElement("a"); a.href = url; a.download = "nyansapo-parents.csv"; a.click(); URL.revokeObjectURL(url);
+  };
+
+  const openEdit = (p: ParentEntry) => {
+    const w = p.wards[0];
+    setEditFor(p);
+    setWardId(w?.id ?? "");
+    setForm({ guardianName: p.guardianName, relationship: w?.relationship || "Parent", guardianPhone: p.guardianPhone, guardianAltPhone: w?.guardianAltPhone ?? "", guardianEmail: w?.guardianEmail ?? "", guardianOccupation: w?.guardianOccupation ?? "", guardianAddress: w?.guardianAddress ?? "" });
+  };
+
+  /* switching the ward re-seeds the fields — the dialog edits that learner's
+     own guardian block, and siblings may carry different alt/email/address */
+  const pickWard = (id: string) => {
+    setWardId(id);
+    const w = editFor?.wards.find((x) => x.id === id);
+    if (w && editFor) setForm({ guardianName: editFor.guardianName, relationship: w.relationship || "Parent", guardianPhone: editFor.guardianPhone, guardianAltPhone: w.guardianAltPhone ?? "", guardianEmail: w.guardianEmail ?? "", guardianOccupation: w.guardianOccupation ?? "", guardianAddress: w.guardianAddress ?? "" });
+  };
+
+  async function save() {
+    if (!editFor || !currentSchoolId) return;
+    if (!online) { toast({ title: "Needs a connection", description: "Guardian edits sync immediately — reconnect and save again.", variant: "destructive" }); return; }
+    if (!form.guardianPhone.trim()) { toast({ title: "Phone required", description: "The guardian phone cannot be blank.", variant: "destructive" }); return; }
+    if (form.guardianEmail.trim() && !form.guardianEmail.includes("@")) { toast({ title: "Invalid email", description: "The email must contain @ — leave it blank if there is none.", variant: "destructive" }); return; }
+    setBusy(true);
+    try {
+      await apiPost(`/api/school/${currentSchoolId}/students`, {
+        action: "update-guardian", studentId: wardId,
+        guardianName: form.guardianName, guardianPhone: form.guardianPhone.trim(),
+        guardianAltPhone: form.guardianAltPhone, guardianEmail: form.guardianEmail,
+        guardianOccupation: form.guardianOccupation, guardianAddress: form.guardianAddress,
+        relationship: form.relationship,
+      });
+      const ward = editFor.wards.find((w) => w.id === wardId);
+      toast({ title: "Guardian details saved", description: `${ward?.name ?? "Learner"}'s guardian block updated — these details are stored per learner.` });
+      setEditFor(null);
+      onChanged();
+    } catch (e: any) { toast({ title: "Could not save guardian details", description: e.message, variant: "destructive" }); } finally { setBusy(false); }
+  }
+
+  /* the stored relationship may fall outside the common list — keep it visible
+     and editable by appending it to the options */
+  const REL_OPTIONS = ["Parent", "Guardian", "Mother", "Father", "Uncle", "Aunt", "Grandparent", "Sibling", "Other"];
+  const relOptions = form.relationship && !REL_OPTIONS.includes(form.relationship) ? [...REL_OPTIONS, form.relationship] : REL_OPTIONS;
+
+  return (
+    <div>
+      <ModuleHeader
+        title="Parents"
+        description="Guardians of the learners on this roster — call, email or update their details. Multiple wards under one guardian are grouped; edits write one learner's guardian block."
+        actions={<Button size="sm" variant="outline" className="gap-1.5" onClick={exportCsv} disabled={!filtered.length}><Download className="size-4" /> Export CSV</Button>}
+      />
+
+      <FilterBar active={!!search.trim()} onClear={() => setSearch("")} count={filtered.length} total={parents.length} label="Parent filters">
+        <FilterSearch value={search} onChange={setSearch} placeholder="Guardian, phone, ward name or index…" className="min-w-52" />
+      </FilterBar>
+
+      <Card>
+        <CardContent className="p-0">
+          <div className="divide-y">
+            {filtered.map((p) => {
+              const head = p.wards[0];
+              return (
+                <div key={p.key} className="flex flex-col sm:flex-row sm:items-center gap-2.5 px-3 py-3">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="font-medium">{p.guardianName || "—"}</span>
+                      <Badge variant="outline" className="text-[10px]">{head?.relationship || "Guardian"}</Badge>
+                    </div>
+                    <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+                      {p.guardianPhone ? (
+                        <a href={`tel:${p.guardianPhone}`} className="flex items-center gap-1 font-medium text-primary hover:underline"><Phone className="size-3" /> {p.guardianPhone}</a>
+                      ) : <span className="text-muted-foreground">No phone</span>}
+                      {head?.guardianAltPhone && <a href={`tel:${head.guardianAltPhone}`} className="flex items-center gap-1 text-muted-foreground hover:text-primary hover:underline"><Phone className="size-3" /> {head.guardianAltPhone}</a>}
+                      {head?.guardianEmail && <a href={`mailto:${head.guardianEmail}`} className="flex items-center gap-1 text-muted-foreground hover:text-primary hover:underline"><Mail className="size-3" /> {head.guardianEmail}</a>}
+                      {head?.guardianOccupation && <span className="text-muted-foreground">{head.guardianOccupation}</span>}
+                      {head?.guardianAddress && <span className="text-muted-foreground line-clamp-1 max-w-xs" title={head.guardianAddress}><MapPin className="size-3 inline align-[-1px]" /> {head.guardianAddress}</span>}
+                    </div>
+                    <div className="mt-1.5 flex flex-wrap gap-1.5">
+                      {p.wards.map((w) => (
+                        <span key={w.id} className="rounded-md border bg-secondary/50 px-2 py-0.5 text-xs">
+                          {w.name} <span className="ml-0.5 font-mono text-[10px] text-muted-foreground">{w.nyansapoIndex}</span>
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                  <Button size="sm" variant="outline" className="h-8 gap-1.5 shrink-0 self-start sm:self-center" onClick={() => openEdit(p)}><Pencil className="size-3.5" /> Edit</Button>
+                </div>
+              );
+            })}
+            {!filtered.length && <div className="py-2"><EmptyState icon={<Search className="size-5" />} title="No guardians match" hint="Search by guardian name, phone, ward name or index." /></div>}
+          </div>
+        </CardContent>
+      </Card>
+
+      <Dialog open={!!editFor} onOpenChange={(o) => !o && setEditFor(null)}>
+        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto nice-scroll">
+          <DialogHeader>
+            <DialogTitle>Edit guardian — {editFor?.guardianName || "—"}</DialogTitle>
+            <DialogDescription>
+              {editFor && editFor.wards.length > 1
+                ? `${editFor.wards.length} wards share this guardian. Pick the learner whose record you are updating — these details are stored per learner.`
+                : "These details are stored per learner."}
+            </DialogDescription>
+          </DialogHeader>
+          {editFor && editFor.wards.length > 1 && (
+            <div className="space-y-1.5">
+              <Label>Ward — whose guardian block to update</Label>
+              <Select value={wardId} onValueChange={pickWard}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  {editFor.wards.map((w) => <SelectItem key={w.id} value={w.id}>{w.name} · {w.classroom} ({w.nyansapoIndex})</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="space-y-1.5"><Label>Guardian name *</Label><Input value={form.guardianName} onChange={(e) => setForm({ ...form, guardianName: e.target.value })} /></div>
+            <div className="space-y-1.5">
+              <Label>Relationship</Label>
+              <Select value={form.relationship} onValueChange={(v) => setForm({ ...form, relationship: v })}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>{relOptions.map((r) => <SelectItem key={r} value={r}>{r}</SelectItem>)}</SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1.5"><Label>Phone *</Label><Input placeholder="+233 24 000 0000" value={form.guardianPhone} onChange={(e) => setForm({ ...form, guardianPhone: e.target.value })} /></div>
+            <div className="space-y-1.5"><Label>Alt phone</Label><Input placeholder="+233 20 000 0000" value={form.guardianAltPhone} onChange={(e) => setForm({ ...form, guardianAltPhone: e.target.value })} /></div>
+            <div className="space-y-1.5 sm:col-span-2"><Label>Email</Label><Input type="email" value={form.guardianEmail} onChange={(e) => setForm({ ...form, guardianEmail: e.target.value })} /></div>
+            <div className="space-y-1.5"><Label>Occupation</Label><Input value={form.guardianOccupation} onChange={(e) => setForm({ ...form, guardianOccupation: e.target.value })} /></div>
+            <div className="space-y-1.5 sm:col-span-2"><Label>Address</Label><Input value={form.guardianAddress} onChange={(e) => setForm({ ...form, guardianAddress: e.target.value })} /></div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setEditFor(null)}>Cancel</Button>
+            <Button onClick={save} disabled={busy || !online}>{busy ? "Saving…" : "Save guardian"}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
   );
 }
 

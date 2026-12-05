@@ -11,7 +11,9 @@
     "db:generate": "DATABASE_URL='postgresql://nyansapo@127.0.0.1:5433/nyansapo?schema=public' prisma generate",
     "db:migrate": "DATABASE_URL='postgresql://nyansapo@127.0.0.1:5433/nyansapo?schema=public' prisma migrate dev",
     "db:reset": "DATABASE_URL='postgresql://nyansapo@127.0.0.1:5433/nyansapo?schema=public' prisma migrate reset",
-    "seed:rbac": "DATABASE_URL='postgresql://nyansapo@127.0.0.1:5433/nyansapo?schema=public' bun prisma/seed-rbac.ts"
+    "seed:rbac": "DATABASE_URL='postgresql://nyansapo@127.0.0.1:5433/nyansapo?schema=public' bun prisma/seed-rbac.ts",
+    "seed:saas": "DATABASE_URL='postgresql://nyansapo@127.0.0.1:5433/nyansapo?schema=public' bun prisma/seed-saas.ts",
+    "check:prod": "bun scripts/check-prod.mjs"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",

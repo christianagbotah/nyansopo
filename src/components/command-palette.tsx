@@ -3,16 +3,21 @@
 // Fuzzy-jumps across every module, child tab and class deep-link the current
 // session may open (the same permission-gated nav tree from the sidebar),
 // plus quick actions: sync queue, toggle theme, AI assistant, sign out.
+// iEduPro parity: the legacy sidebar's student quick-search box — typing a
+// learner's name or index number finds them here too (staff with
+// students.view only) and opens their profile directly.
 import { useEffect, useMemo, useState } from "react";
 import {
   CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandSeparator,
 } from "@/components/ui/command";
 import { RefreshCcw, Moon, Sun, LogOut, Search } from "lucide-react";
 import { useStore, type ModuleId, type NavTarget } from "@/lib/store";
-import { flushQueue } from "@/lib/api";
+import { flushQueue, apiGet } from "@/lib/api";
 import { toast } from "@/hooks/use-toast";
 
 type PaletteNavItem = { id: string; label: string; icon: any; target?: NavTarget; children?: { id: string; label: string; target?: NavTarget; children?: { label: string; target?: NavTarget }[] }[] };
+
+type StudentHit = { id: string; name: string; nyansapoIndex: string; classroom: string; classroomId: string | null };
 
 export function CommandPalette({
   items, open, setOpen, onToggleTheme, theme,
@@ -23,7 +28,10 @@ export function CommandPalette({
   onToggleTheme: () => void;
   theme: string;
 }) {
-  const { setModule, logout, queue, session } = useStore();
+  const { setModule, logout, queue, session, currentSchoolId } = useStore();
+  const [query, setQuery] = useState("");
+  const [studentHits, setStudentHits] = useState<StudentHit[]>([]);
+  const canSearchStudents = !!session?.permissions?.includes("students.view") && !!currentSchoolId;
 
   // global shortcut
   useEffect(() => {
@@ -36,6 +44,27 @@ export function CommandPalette({
     document.addEventListener("keydown", down);
     return () => document.removeEventListener("keydown", down);
   }, [setOpen]);
+
+  // reset the search when the palette closes (event handler, not an effect)
+  const handleOpenChange = (o: boolean) => {
+    setOpen(o);
+    if (!o) { setQuery(""); setStudentHits([]); }
+  };
+
+  // debounced server-side student search (name / index / guardian) — the
+  // legacy sidebar box jumped straight to the student's details page.
+  // Stale hits are hidden at render time (no setState-in-effect).
+  useEffect(() => {
+    const q = query.trim();
+    if (!canSearchStudents || q.length < 2) return;
+    const t = setTimeout(() => {
+      apiGet<{ students: StudentHit[] }>(`/api/school/${currentSchoolId}/students?search=${encodeURIComponent(q)}`)
+        .then((d) => setStudentHits((d.students ?? []).slice(0, 6)))
+        .catch(() => setStudentHits([]));
+    }, 250);
+    return () => clearTimeout(t);
+  }, [query, canSearchStudents, currentSchoolId]);
+  const visibleStudentHits = query.trim().length >= 2 ? studentHits : [];
 
   const run = (fn: () => void) => { setOpen(false); fn(); };
   const go = (m: string, t?: NavTarget) => run(() => setModule(m as ModuleId, t));
@@ -54,10 +83,29 @@ export function CommandPalette({
   }, [items]);
 
   return (
-    <CommandDialog open={open} onOpenChange={setOpen} className="max-w-xl">
-      <CommandInput placeholder="Search modules, classes, actions…" />
+    <CommandDialog open={open} onOpenChange={handleOpenChange} className="max-w-xl">
+      <CommandInput value={query} onValueChange={setQuery} placeholder="Search modules, classes, students…" />
       <CommandList>
         <CommandEmpty>No matches — try another word.</CommandEmpty>
+
+        {visibleStudentHits.length > 0 && (
+          <>
+            <CommandGroup heading="Students">
+              {visibleStudentHits.map((s) => (
+                <CommandItem
+                  key={s.id}
+                  value={`student ${s.name} ${s.nyansapoIndex} ${s.classroom}`}
+                  onSelect={() => go("students", { studentId: s.id, ...(s.classroomId ? { classroomId: s.classroomId } : {}) })}
+                >
+                  <Search className="size-4 text-muted-foreground" />
+                  <span className="truncate">{s.name}</span>
+                  <span className="ml-auto text-[11px] text-muted-foreground shrink-0">{s.classroom} · {s.nyansapoIndex}</span>
+                </CommandItem>
+              ))}
+            </CommandGroup>
+            <CommandSeparator />
+          </>
+        )}
 
         <CommandGroup heading="Modules">
           {items.map((item) => (

@@ -11,6 +11,16 @@ import { PAYMENT_LABELS } from "@/lib/format";
 
 const fmtMoney = (cents: number) => `₵${(cents / 100).toFixed(2)}`;
 
+// ── future-date guard (CI3 controller L831–834 parity): payments and presence
+//    may be backdated, never fast-forwarded — refuse any date beyond today's
+//    calendar day (compared the same UTC way the app's todayStr() does) ──
+const isFutureDate = (v: unknown) => {
+  if (v == null || v === "") return false;
+  const d = new Date(v as string | number | Date);
+  if (isNaN(d.getTime())) return false;
+  return d.toISOString().slice(0, 10) > new Date().toISOString().slice(0, 10);
+};
+
 // ── GET /api/school/[id]/ops/daily — services, ledger, POS, wallets, settings ──
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id: schoolId } = await params;
@@ -53,6 +63,64 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
           : c.status === "OWED" ? "Owing" : "Prepaid wallet",
       }));
     return NextResponse.json({ date: dateStr, service: { id: svc.id, name: svc.name, category: svc.category }, rows });
+  }
+
+  /* ── WEEKLY EXPECTED / UNPAID REPORT (CI3 water_weekly_report, L2454–2501):
+     for a WEEKLY-charged service (e.g. sachet water) — the ISO week's register:
+     expected enrollees (with each one's effective rate), who has already paid
+     this week, who hasn't, the expected take (Σ enrollee × rate) and the
+     unpaid roster with per-service arrears. ── */
+  if (q("tab") === "weekly-report") {
+    const serviceId = q("serviceId") ?? q("service");
+    if (!serviceId) return NextResponse.json({ error: "serviceId is required" }, { status: 400 });
+    const svc = await db.dailyService.findFirst({ where: { id: serviceId, schoolId }, include: { classRates: true } });
+    if (!svc) return NextResponse.json({ error: "Service not found" }, { status: 404 });
+    if (svc.chargeMode !== "WEEKLY")
+      return NextResponse.json({ error: "The weekly report is only for WEEKLY-charged services" }, { status: 400 });
+    const wkStart = new Date(dayStart); wkStart.setDate(wkStart.getDate() - ((wkStart.getDay() + 6) % 7));
+    const wkEnd = new Date(wkStart); wkEnd.setDate(wkStart.getDate() + 7);
+    const [enrollRows, weekCharges, owedAgg] = await Promise.all([
+      db.dailyServiceEnrollment.findMany({
+        where: { serviceId, active: true, service: { schoolId } },
+        include: { student: { include: { enrollments: { where: { status: "ACTIVE", schoolId }, take: 1, include: { classroom: { select: { id: true, name: true } } } } } } },
+      }),
+      db.dailyCharge.findMany({ where: { schoolId, serviceId, date: { gte: wkStart, lt: wkEnd } }, select: { studentId: true, status: true, amountCents: true } }),
+      db.dailyCharge.groupBy({ by: ["studentId"], where: { schoolId, serviceId, status: "OWED" }, _sum: { amountCents: true } }),
+    ]);
+    const paidStudents = new Set(weekCharges.filter((c) => c.status === "PAID").map((c) => c.studentId));
+    const waivedStudents = new Set(weekCharges.filter((c) => c.status === "WAIVED").map((c) => c.studentId));
+    const collectedTotal = weekCharges.filter((c) => c.status === "PAID").reduce((s, c) => s + c.amountCents, 0);
+    const arrearsByStudent = new Map(owedAgg.map((g) => [g.studentId, g._sum.amountCents ?? 0]));
+    const roster = enrollRows
+      .map((se) => {
+        const classroomId = se.student.enrollments[0]?.classroomId ?? null;
+        const classRate = classroomId ? svc.classRates.find((r) => r.classroomId === classroomId)?.priceCents ?? null : null;
+        return {
+          studentId: se.studentId,
+          student: `${se.student.firstName} ${se.student.lastName}`,
+          classroom: se.student.enrollments[0]?.classroom?.name ?? null,
+          rateCents: effectivePrice(svc, se, classRate),
+          paid: paidStudents.has(se.studentId),
+          excused: waivedStudents.has(se.studentId),
+          arrearsCents: arrearsByStudent.get(se.studentId) ?? 0,
+        };
+      })
+      .sort((a, b) => a.student.localeCompare(b.student));
+    const unpaid = roster.filter((r) => !r.paid && !r.excused);
+    return NextResponse.json({
+      date: dateStr,
+      weekStart: wkStart.toISOString(),
+      weekEnd: new Date(wkEnd.getTime() - 1).toISOString(),
+      service: { id: svc.id, name: svc.name, category: svc.category },
+      expectedLearners: roster.length,
+      paidCount: roster.filter((r) => r.paid).length,
+      unpaidCount: unpaid.length,
+      waivedCount: roster.filter((r) => r.excused && !r.paid).length,
+      // expected total = enrollee count × rate (per-learner effective rate: override → class rate → standard)
+      expectedTotal: roster.reduce((s, r) => s + r.rateCents, 0),
+      collectedTotal,
+      unpaid: unpaid.map((r) => ({ studentId: r.studentId, student: r.student, classroom: r.classroom, rateCents: r.rateCents, arrearsCents: r.arrearsCents })),
+    });
   }
 
   /* ── DAILY PAYMENT REPORT (CI3 teacher/daily_payment_report.php parity):
@@ -162,9 +230,20 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
   const clsName = Object.fromEntries(classrooms.map((c) => [c.id, c.name]));
   Object.values(ledger).forEach((l) => (l.classroom = clsName[classByStudent[l.studentId]] ?? null));
 
-  // POS workspace: today's charges + recent POS payments
+  // POS workspace: today's charges + today's DAILY collections (CI3 school-wide
+  // takings feed, L1119–1127): up to 200 of the day's receipts with classroom and
+  // the applied per-item breakdown (derived from the settled DailyCharge rows —
+  // Payment has no appliedJson field); voided receipts never count as takings
   const todayCharges = await db.dailyCharge.findMany({ where: { schoolId, date: { gte: dayStart, lte: dayEnd } }, include: { student: true, service: true } });
-  const posPayments = await db.payment.findMany({ where: { schoolId, category: "DAILY" }, orderBy: { paidAt: "desc" }, take: 10, include: { student: true } });
+  const posPayments = await db.payment.findMany({
+    where: { schoolId, category: "DAILY", voided: false, paidAt: { gte: dayStart, lte: dayEnd } },
+    orderBy: { paidAt: "desc" },
+    take: 200,
+    include: {
+      student: { include: { enrollments: { where: { status: "ACTIVE" }, take: 1, include: { classroom: { select: { name: true } } } } } },
+      dailyCharges: { include: { service: { select: { name: true } } } },
+    },
+  });
 
   // meal opt-in / opt-out register for the day (dining parity): the counter and
   // the meals tab both read this — approved opt-outs must not be charged
@@ -367,7 +446,12 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     trend,
     ledger: Object.values(ledger).sort((a, b) => b.owed - a.owed),
     posStudents,
-    posPayments: posPayments.map((p) => ({ id: p.id, receiptNo: p.receiptNo, amount: p.amountCents, method: paymentMethodLabel(p), paidAt: p.paidAt, student: p.student ? `${p.student.firstName} ${p.student.lastName}` : "—" })),
+    posPayments: posPayments.map((p) => ({
+      id: p.id, receiptNo: p.receiptNo, amount: p.amountCents, method: paymentMethodLabel(p), paidAt: p.paidAt,
+      student: p.student ? `${p.student.firstName} ${p.student.lastName}` : "—",
+      studentId: p.studentId, classroom: p.student?.enrollments[0]?.classroom?.name ?? null, category: p.category,
+      items: p.dailyCharges.map((c) => ({ name: c.service.name, amountCents: c.amountCents })),
+    })),
     wallets: posStudents
       .filter((s) => s.wallet.prepaidCents > 0 || s.wallet.transportCents > 0 || s.balance > 0 || s.items.some((i: any) => i.balance > 0))
       .map((s) => ({
@@ -443,6 +527,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
      record_transport_intention + mark_student_boarded), no cash moves. ── */
   if (action === "record-presence") {
     const { studentId, transportUsage, markPresent, date: on } = body;
+    // CI3 L831–834: no presence may be recorded for a future date
+    if (isFutureDate(on)) return NextResponse.json({ error: "Payment date cannot be in the future" }, { status: 400 });
     const student = await db.student.findUnique({ where: { id: studentId } });
     if (!student) return NextResponse.json({ error: "Learner not found" }, { status: 404 });
     const day = new Date(on ?? new Date().toISOString().slice(0, 10));
@@ -493,18 +579,41 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   }
 
   if (action === "enroll") {
-    const { serviceId, studentIds, priceCentsOverride } = body;
+    const { serviceId, studentIds, priceCentsOverride, autoOptIn } = body;
     if (!serviceId || !Array.isArray(studentIds) || !studentIds.length) return NextResponse.json({ error: "serviceId and studentIds[] required" }, { status: 400 });
     let n = 0;
     for (const studentId of studentIds) {
       await db.dailyServiceEnrollment.upsert({
         where: { serviceId_studentId: { serviceId, studentId } },
-        update: { active: true, priceCentsOverride: priceCentsOverride ? Number(priceCentsOverride) : null },
-        create: { serviceId, studentId, priceCentsOverride: priceCentsOverride ? Number(priceCentsOverride) : null },
+        update: { active: true, priceCentsOverride: priceCentsOverride ? Number(priceCentsOverride) : null, ...(typeof autoOptIn === "boolean" ? { autoOptIn } : {}) },
+        create: { serviceId, studentId, priceCentsOverride: priceCentsOverride ? Number(priceCentsOverride) : null, autoOptIn: autoOptIn === true },
       });
       n++;
     }
     return NextResponse.json({ enrolled: n });
+  }
+
+  // wave 93 — persistent breakfast/water subscription (standing order): the
+  // counter can flip a learner's autoOptIn for one optional service without
+  // opening the admin enrolment dialog. Collect-level permission (cashiers and
+  // teachers do this at the till every morning).
+  if (action === "set-subscription") {
+    const { studentId, serviceId, autoOptIn } = body;
+    if (!studentId || !serviceId) return NextResponse.json({ error: "studentId and serviceId are required" }, { status: 400 });
+    const svc = await db.dailyService.findFirst({ where: { id: serviceId, schoolId } });
+    if (!svc) return NextResponse.json({ error: "Service not found" }, { status: 404 });
+    if (!svc.optInDaily) return NextResponse.json({ error: "Only opt-in services (e.g. breakfast, sachet water) take a standing order" }, { status: 400 });
+    const enrollment = await db.dailyServiceEnrollment.upsert({
+      where: { serviceId_studentId: { serviceId, studentId } },
+      update: { autoOptIn: autoOptIn === true, active: true },
+      create: { serviceId, studentId, autoOptIn: autoOptIn === true },
+    });
+    await logDailyFeeAudit(db, {
+      schoolId, studentId, actionType: "SUBSCRIPTION_SET", serviceCode: svc.name, amountCents: 0,
+      performedByName: user.fullName, performedByRole: user.role,
+      reference: enrollment.id, notes: autoOptIn ? "standing order ON — auto-prefill at the counter" : "standing order OFF",
+    });
+    return NextResponse.json({ enrollment: { id: enrollment.id, serviceId: enrollment.serviceId, autoOptIn: enrollment.autoOptIn, active: enrollment.active } });
   }
 
   if (action === "unenroll") {
@@ -701,6 +810,10 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
   if (action === "pos-collect") {
     const { studentId, amountCents, items, method, reference, payFrom, paidAt, transportUsage, markPresent } = body;
+    // CI3 L831–834: backdating is allowed, foresight is not — refuse any payment
+    // dated beyond today (paidAt drives the receipt, body.date the register mark)
+    if (isFutureDate(paidAt) || isFutureDate(body.date))
+      return NextResponse.json({ error: "Payment date cannot be in the future" }, { status: 400 });
     const student = await db.student.findUnique({ where: { id: studentId } });
     if (!student) return NextResponse.json({ error: "Learner not found" }, { status: 404 });
 

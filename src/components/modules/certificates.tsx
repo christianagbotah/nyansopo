@@ -43,7 +43,15 @@ const TYPE_STYLES: Record<string, string> = {
   TESTIMONIAL: "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300",
   ADMISSION_LETTER: "bg-teal-100 text-teal-800 dark:bg-teal-950 dark:text-teal-300",
   INTRO_LETTER: "bg-stone-100 text-stone-700 dark:bg-stone-800 dark:text-stone-300",
+  GRADUATION_CERT: "bg-violet-100 text-violet-800 dark:bg-violet-950 dark:text-violet-300", // wave 92 — minted by the graduation engine, not the issue desk
+  STAGE_CERT: "bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300", // wave 93 — Door 1 stage ceremonies (KG → Primary…), minted by the graduation engine
 };
+/* register display for auto-minted docs — deliberately NOT in the issue desk */
+const EXTRA_TYPE_META: Record<string, { label: string; prefix: string }> = {
+  GRADUATION_CERT: { label: "Graduation Certificate", prefix: "GRD" },
+  STAGE_CERT: { label: "Stage Completion Certificate", prefix: "KGC" },
+};
+const typeLabel = (t: string) => TYPE_META[t as DocType]?.label ?? EXTRA_TYPE_META[t]?.label ?? t;
 
 type DocRow = {
   id: string; type: string; serialNo: string; issueDate: string | null;
@@ -263,7 +271,7 @@ export function Certificates() {
                       {docs.map((d) => (
                         <tr key={d.id} className={cn("border-b last:border-0 hover:bg-muted/40", d.status === "REVOKED" && "opacity-60")}>
                           <td className="py-2.5 pr-3 font-mono text-xs font-semibold">{d.serialNo}</td>
-                          <td className="py-2.5 pr-3"><Badge className={cn("border-transparent", TYPE_STYLES[d.type])}>{TYPE_META[d.type as DocType]?.label ?? d.type}</Badge></td>
+                          <td className="py-2.5 pr-3"><Badge className={cn("border-transparent", TYPE_STYLES[d.type])}>{typeLabel(d.type)}</Badge></td>
                           <td className="py-2.5 pr-3">
                             <div className="font-medium leading-tight">{d.studentName}</div>
                             <div className="text-[11px] text-muted-foreground font-mono">{d.studentIndex}</div>
@@ -484,7 +492,15 @@ function SheetProse({ children }: { children: React.ReactNode }) {
 /* ── the A4 print sheet — Ghana-format official document ── */
 function DocumentSheet({ doc, school, sample }: { doc: DocRow; school: SchoolLite | null; sample?: boolean }) {
   const hue = school?.logoColor ?? "#0F6B47";
-  const type = (doc.type in TYPE_META ? doc.type : "LEAVING_CERT") as DocType;
+  const type = (doc.type in TYPE_META ? doc.type : doc.type) as DocType | "GRADUATION_CERT" | "STAGE_CERT";
+  if (doc.type === "GRADUATION_CERT") {
+    // wave 92 — the graduation engine mints these; render the alumna/alumnus sheet
+    return <GraduationCertSheet doc={doc} school={school} />;
+  }
+  if (doc.type === "STAGE_CERT") {
+    // wave 93 — Door 1: the stage ceremony sheet (KG → Primary…); the learner continues at the school
+    return <StageCertSheet doc={doc} school={school} />;
+  }
   const title =
     type === "LEAVING_CERT" ? "SCHOOL LEAVING CERTIFICATE" :
     type === "TESTIMONIAL" ? "TESTIMONIAL" :
@@ -638,6 +654,151 @@ function DocumentSheet({ doc, school, sample }: { doc: DocRow; school: SchoolLit
           {doc.serialNo} · issued {doc.issueDate} · this document is valid only with the official embossed seal{doc.status === "REVOKED" ? " · REVOKED — VOID" : ""}
         </div>
       </footer>
+    </div>
+  );
+}
+
+/* ── wave 92 — GRADUATION_CERT sheet (minted by the graduation engine;
+   rendered here so register reprints match the alumni module exactly) ── */
+function GraduationCertSheet({ doc, school }: { doc: DocRow; school: SchoolLite | null }) {
+  const hue = school?.logoColor ?? "#0F6B47";
+  const issued = doc.issueDate
+    ? new Date(`${doc.issueDate}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" })
+    : "—";
+  const addressLine = school ? `${school.town}${school.district ? `, ${school.district}` : ""} · ${school.region} Region${school.phone ? ` · Tel. ${school.phone}` : ""}` : "";
+
+  return (
+    <div className="rounded-lg border bg-white text-[11px] leading-snug text-stone-800 p-6 md:p-8 select-text">
+      <div className="flex items-start justify-between gap-4 border-b-2 pb-3" style={{ borderColor: hue }}>
+        <div className="flex items-center gap-3">
+          <div className="size-12 rounded-full flex items-center justify-center text-white font-bold text-lg shrink-0" style={{ background: hue }}>
+            {(school?.name ?? "NS").split(" ").map((w) => w[0]).slice(0, 2).join("")}
+          </div>
+          <div>
+            <div className="text-base font-bold tracking-wide" style={{ color: hue }}>{school?.name ?? "School"}</div>
+            {school?.motto && <div className="italic text-[10px] text-stone-500">&ldquo;{school.motto}&rdquo;</div>}
+            <div className="text-[9px] text-stone-500">{addressLine}</div>
+          </div>
+        </div>
+        <div className="text-right text-[9px] text-stone-500">
+          <div className="font-mono text-[10px] font-semibold text-stone-700">{doc.serialNo}</div>
+          <div>Issued {issued}</div>
+        </div>
+      </div>
+
+      <div className="text-center mt-5 mb-4">
+        <div className="text-sm font-bold tracking-[0.25em]" style={{ color: hue }}>GRADUATION CERTIFICATE</div>
+        <div className="text-[9px] text-stone-500 mt-1">This certifies successful completion of the course of study of this school</div>
+      </div>
+
+      <div className="text-[11.5px] leading-relaxed text-stone-800 space-y-3 text-justify">
+        <p>
+          This is to certify that <b>{doc.studentName}</b> (index number <b>{doc.studentIndex}</b>) has successfully completed the course of study of <b>{school?.name ?? "the school"}</b>, having graduated from <b>{doc.className}</b> in the year batch <b>{doc.sessionYear}</b> and is hereby admitted to the rank of <b>ALUMNUS / ALUMNA</b> of this school.
+        </p>
+        {doc.remarks && <p>The graduate completed the course <b>with {doc.remarks.replace(/^Graduated with /i, "").toLowerCase()}</b>.</p>}
+        {doc.reason && <p>{doc.reason}.</p>}
+        <p>Given under the seal of the school. Any alteration renders this certificate invalid.</p>
+      </div>
+
+      <table className="w-full my-4 text-[11px]" cellPadding={0}>
+        <tbody>
+          {([
+            ["Full name of graduate", doc.studentName],
+            ["Index number", doc.studentIndex],
+            ["Date of birth", doc.dateOfBirth ? new Date(`${doc.dateOfBirth}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }) : "—"],
+            ["Class graduated from", doc.className],
+            ["Year batch", doc.sessionYear],
+            ["Certificate serial", doc.serialNo],
+          ] as [string, string][]).map(([k, v], i) => (
+            <tr key={k} className={i % 2 ? "bg-stone-50" : ""}>
+              <td className="py-1.5 pr-3 font-semibold uppercase tracking-wide text-stone-500 w-[38%] align-top">{k}</td>
+              <td className="py-1.5 font-medium text-stone-900">{v}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+
+      <div className="grid grid-cols-2 gap-6 mt-8">
+        <div className="text-center">
+          <div className="border-t border-dotted border-stone-400 pt-1 text-[10px] font-semibold">Headteacher&apos;s Signature &amp; Date</div>
+        </div>
+        <div className="text-center">
+          <div className="border-t border-dotted border-stone-400 pt-1 text-[10px] font-semibold">Proprietor / School Seal</div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ── wave 93 — STAGE_CERT sheet (Door 1: the stage ceremony certificate —
+   KG2 → Basic 1, Primary 6 → JHS 1… the learner CELEBRATES but STAYS at
+   the school; the sheet says so explicitly so no parent mistakes it for
+   a school-leaving certificate) ── */
+function StageCertSheet({ doc, school }: { doc: DocRow; school: SchoolLite | null }) {
+  const hue = school?.logoColor ?? "#0F6B47";
+  const issued = doc.issueDate
+    ? new Date(`${doc.issueDate}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" })
+    : "—";
+  const addressLine = school ? `${school.town}${school.district ? `, ${school.district}` : ""} · ${school.region} Region${school.phone ? ` · Tel. ${school.phone}` : ""}` : "";
+
+  return (
+    <div className="rounded-lg border bg-white text-[11px] leading-snug text-stone-800 p-6 md:p-8 select-text">
+      <div className="flex items-start justify-between gap-4 border-b-2 pb-3" style={{ borderColor: hue }}>
+        <div className="flex items-center gap-3">
+          <div className="size-12 rounded-full flex items-center justify-center text-white font-bold text-lg shrink-0" style={{ background: hue }}>
+            {(school?.name ?? "NS").split(" ").map((w) => w[0]).slice(0, 2).join("")}
+          </div>
+          <div>
+            <div className="text-base font-bold tracking-wide" style={{ color: hue }}>{school?.name ?? "School"}</div>
+            {school?.motto && <div className="italic text-[10px] text-stone-500">&ldquo;{school.motto}&rdquo;</div>}
+            <div className="text-[9px] text-stone-500">{addressLine}</div>
+          </div>
+        </div>
+        <div className="text-right text-[9px] text-stone-500">
+          <div className="font-mono text-[10px] font-semibold text-stone-700">{doc.serialNo}</div>
+          <div>Issued {issued}</div>
+        </div>
+      </div>
+
+      <div className="text-center mt-5 mb-4">
+        <div className="text-sm font-bold tracking-[0.25em]" style={{ color: hue }}>STAGE COMPLETION CERTIFICATE</div>
+        <div className="text-[9px] text-stone-500 mt-1">This certifies completion of a stage of the school&apos;s programme — the learner continues in the next stage</div>
+      </div>
+
+      <div className="text-[11.5px] leading-relaxed text-stone-800 space-y-3 text-justify">
+        <p>
+          This is to certify that <b>{doc.studentName}</b> (index number <b>{doc.studentIndex}</b>) has successfully completed the {doc.reason?.replace(/^Completed the /, "").replace(/ stage.*/, "") || "stage"} stage of the programme of <b>{school?.name ?? "this school"}</b>, having completed <b>{doc.className}</b> in the <b>{doc.sessionYear}</b> academic year.
+        </p>
+        {doc.remarks && <p>The learner completed the stage <b>with {doc.remarks.replace(/^Graduated with /i, "").toLowerCase()}</b>.</p>}
+        <p>This certificate celebrates an internal milestone. The learner remains on the roll of this school and proceeds to the next stage of the programme. It is not a school-leaving certificate.</p>
+      </div>
+
+      <table className="w-full my-4 text-[11px]" cellPadding={0}>
+        <tbody>
+          {([
+            ["Full name of learner", doc.studentName],
+            ["Index number", doc.studentIndex],
+            ["Date of birth", doc.dateOfBirth ? new Date(`${doc.dateOfBirth}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }) : "—"],
+            ["Class completed", doc.className],
+            ["Academic year", doc.sessionYear],
+            ["Certificate serial", doc.serialNo],
+          ] as [string, string][]).map(([k, v], i) => (
+            <tr key={k} className={i % 2 ? "bg-stone-50" : ""}>
+              <td className="py-1.5 pr-3 font-semibold uppercase tracking-wide text-stone-500 w-[38%] align-top">{k}</td>
+              <td className="py-1.5 font-medium text-stone-900">{v}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+
+      <div className="grid grid-cols-2 gap-6 mt-8">
+        <div className="text-center">
+          <div className="border-t border-dotted border-stone-400 pt-1 text-[10px] font-semibold">Headteacher&apos;s Signature &amp; Date</div>
+        </div>
+        <div className="text-center">
+          <div className="border-t border-dotted border-stone-400 pt-1 text-[10px] font-semibold">Class Teacher&apos;s Signature / School Seal</div>
+        </div>
+      </div>
     </div>
   );
 }

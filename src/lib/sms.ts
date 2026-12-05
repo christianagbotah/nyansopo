@@ -1,6 +1,7 @@
 import { PrismaClient } from "@prisma/client";
 import { toGhanaIntl, arkeselSend, termiiSend, type GatewaySendResult } from "@/lib/sms-gateway";
 import { hubtelSmsSend, hubtelSmsConfigured } from "@/lib/hubtel";
+import { providerKey } from "@/lib/provider-keys";
 
 // ── SMS sending helper (gateway-agnostic) ───────────────────
 // SIMULATED (default) records messages with realistic statuses for demo /
@@ -28,21 +29,21 @@ async function dispatch(
   args: { senderId: string; recipientPhone: string; body: string },
 ): Promise<GatewaySendResult> {
   if (provider === "ARKESEL") {
-    const apiKey = process.env.SMS_ARKESEL_API_KEY;
-    if (!apiKey) return { ok: false, error: "ARKESEL API key not configured (set SMS_ARKESEL_API_KEY on the server)" };
+    const apiKey = await providerKey("SMS_ARKESEL_API_KEY");
+    if (!apiKey) return { ok: false, error: "ARKESEL API key not configured (set it on the Provider Settings page)" };
     const intl = toGhanaIntl(args.recipientPhone);
     if (!intl) return { ok: false, error: "Invalid Ghana number format" };
     return arkeselSend({ apiKey, senderId: args.senderId, message: args.body, recipient: intl });
   }
   if (provider === "TERMII") {
-    const apiKey = process.env.SMS_TERMII_API_KEY;
-    if (!apiKey) return { ok: false, error: "TERMII API key not configured (set SMS_TERMII_API_KEY on the server)" };
+    const apiKey = await providerKey("SMS_TERMII_API_KEY");
+    if (!apiKey) return { ok: false, error: "TERMII API key not configured (set it on the Provider Settings page)" };
     const intl = toGhanaIntl(args.recipientPhone);
     if (!intl) return { ok: false, error: "Invalid Ghana number format" };
     return termiiSend({ apiKey, senderId: args.senderId, message: args.body, recipient: intl });
   }
   if (provider === "HUBTEL") {
-    if (!hubtelSmsConfigured()) return { ok: false, error: "Hubtel SMS keys not configured (set SMS_HUBTEL_CLIENT_ID / SMS_HUBTEL_CLIENT_SECRET on the server)" };
+    if (!hubtelSmsConfigured()) return { ok: false, error: "Hubtel SMS keys not configured (set them on the Provider Settings page)" };
     const intl = toGhanaIntl(args.recipientPhone);
     if (!intl) return { ok: false, error: "Invalid Ghana number format" };
     const r = await hubtelSmsSend({ senderId: args.senderId, recipient: intl, content: args.body });

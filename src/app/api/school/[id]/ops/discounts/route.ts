@@ -71,6 +71,92 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     });
   }
 
+  /* ── wave 93 — discount analytics: what the concessions actually cost. ──
+     Money comes strictly from Invoice.discountCents (billed concession granted
+     at generation, window on Invoice.createdAt); usage comes from the live
+     DiscountApplication ledger (catalog discounts + welfare profiles, ACTIVE /
+     PENDING / REJECTED / REVOKED). Grouped monthly, per concession and per
+     learner so the proprietor can see which waiver streams are expensive. */
+  if (url.searchParams.get("action") === "analytics") {
+    const auth = await opsAuth(req, schoolId, "GET", { perms: ["discounts.manage", "fees.view"] });
+    if (!auth.ok) return auth.res;
+
+    const from = url.searchParams.get("from");
+    const to = url.searchParams.get("to");
+    const createdAt = {
+      ...(from && /^\d{4}-\d{2}-\d{2}$/.test(from) ? { gte: new Date(`${from}T00:00:00.000Z`) } : {}),
+      ...(to && /^\d{4}-\d{2}-\d{2}$/.test(to) ? { lte: new Date(`${to}T23:59:59.999Z`) } : {}),
+    };
+    const hasWindow = !!(from || to);
+
+    const [discountedInvoices, applications, discounts, profiles] = await Promise.all([
+      db.invoice.findMany({
+        where: { schoolId, discountCents: { gt: 0 }, ...(hasWindow ? { createdAt } : {}) },
+        select: { studentId: true, discountCents: true, discountReason: true, createdAt: true, student: { select: { firstName: true, lastName: true } } },
+      }),
+      db.discountApplication.findMany({
+        where: { schoolId },
+        include: { discount: { select: { name: true, type: true, value: true, scope: true } }, profile: { select: { name: true, category: true, method: true, value: true } } },
+      }),
+      db.discount.findMany({ where: { schoolId }, select: { id: true, name: true, type: true, value: true, scope: true, active: true } }),
+      db.discountProfile.findMany({ where: { schoolId }, select: { id: true, name: true, category: true, method: true, value: true, active: true } }),
+    ]);
+
+    const monthKey = (d: Date) => d.toISOString().slice(0, 7);
+    const monthlyMap = new Map<string, { discountCents: number; billCount: number }>();
+    const reasonMap = new Map<string, { billCount: number; discountCents: number }>();
+    const studentMap = new Map<string, { name: string; discountCents: number; billCount: number }>();
+    let invoiceDiscountCents = 0;
+    for (const inv of discountedInvoices) {
+      invoiceDiscountCents += inv.discountCents;
+      const m = monthKey(inv.createdAt);
+      const mo = monthlyMap.get(m) ?? { discountCents: 0, billCount: 0 };
+      mo.discountCents += inv.discountCents;
+      mo.billCount += 1;
+      monthlyMap.set(m, mo);
+      const reason = (inv.discountReason ?? "").trim() || "(no reason recorded)";
+      const ro = reasonMap.get(reason) ?? { billCount: 0, discountCents: 0 };
+      ro.billCount += 1;
+      ro.discountCents += inv.discountCents;
+      reasonMap.set(reason, ro);
+      const so = studentMap.get(inv.studentId) ?? { name: `${inv.student.firstName} ${inv.student.lastName}`, discountCents: 0, billCount: 0 };
+      so.discountCents += inv.discountCents;
+      so.billCount += 1;
+      studentMap.set(inv.studentId, so);
+    }
+
+    const usageFor = (kind: "catalog" | "profile", id: string) => {
+      const rows = applications.filter((a) => (kind === "catalog" ? a.discountId === id : a.profileId === id));
+      return {
+        activeUses: rows.filter((a) => a.status === "ACTIVE").length,
+        pendingUses: rows.filter((a) => a.status === "PENDING").length,
+        everUses: rows.length,
+      };
+    };
+    const byDiscount = [
+      ...discounts.map((d) => ({ id: d.id, kind: "catalog" as const, name: d.name, method: d.type, value: d.value, scope: d.scope, active: d.active, ...usageFor("catalog", d.id) })),
+      ...profiles.map((p) => ({ id: p.id, kind: "profile" as const, name: p.name, method: p.method, value: p.value, scope: p.category, active: p.active, ...usageFor("profile", p.id) })),
+    ].sort((a, b) => b.everUses - a.everUses || a.name.localeCompare(b.name));
+
+    return NextResponse.json({
+      window: { from: from ?? null, to: to ?? null },
+      totals: {
+        invoiceDiscountCents,
+        billCount: discountedInvoices.length,
+        pendingApplications: applications.filter((a) => a.status === "PENDING").length,
+        activeApplications: applications.filter((a) => a.status === "ACTIVE").length,
+        rejectedApplications: applications.filter((a) => a.status === "REJECTED").length,
+        revokedApplications: applications.filter((a) => a.status === "REVOKED" || a.status === "EXPIRED").length,
+        concessions: discounts.length + profiles.length,
+        activeConcessions: discounts.filter((d) => d.active).length + profiles.filter((p) => p.active).length,
+      },
+      monthly: [...monthlyMap.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([month, v]) => ({ month, ...v })),
+      byReason: [...reasonMap.entries()].map(([reason, v]) => ({ reason, ...v })).sort((a, b) => b.discountCents - a.discountCents),
+      byDiscount,
+      topStudents: [...studentMap.entries()].map(([studentId, v]) => ({ studentId, ...v })).sort((a, b) => b.discountCents - a.discountCents).slice(0, 10),
+    });
+  }
+
   const auth = await opsAuth(req, schoolId, "GET", { perms: ["discounts.manage"] });
   if (!auth.ok) return auth.res;
 

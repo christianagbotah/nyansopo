@@ -153,6 +153,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     if (body?.aboutUs !== undefined) patch.aboutUs = optStr(body.aboutUs);
     if (body?.terms !== undefined) patch.terms = optStr(body.terms);
     if (body?.privacy !== undefined) patch.privacy = optStr(body.privacy);
+    if (body?.dataProtection !== undefined) patch.dataProtection = optStr(body.dataProtection); // wave 90 — Ghana DPA page
     if (body?.contactEmail !== undefined) patch.contactEmail = optStr(body.contactEmail);
     if (body?.contactPhone !== undefined) patch.contactPhone = optStr(body.contactPhone);
     if (body?.aboutUsImage !== undefined) {

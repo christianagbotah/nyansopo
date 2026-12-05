@@ -1,7 +1,8 @@
 // ── Paystack integration client (payments) ────────────────────
 // Paystack is one of Ghana's leading card/mobile-money gateways (card, bank
 // transfer, GT/MTN/Telecel/AirtelTigo MoMo on one hosted checkout).
-// Authentication is a Bearer secret key; keys live ONLY in deployment env:
+// Authentication is a Bearer secret key. Keys resolve DB-first (Provider
+// Settings admin page, encrypted at rest — wave 90), env second:
 //
 //   PAYSTACK_SECRET_KEY   — sk_test_… / sk_live_… from the Paystack dashboard
 //   PAYSTACK_API_BASE     (default https://api.paystack.co)
@@ -19,6 +20,8 @@
 //   Verify      GET  /transaction/verify/{reference}  → success|failed|abandoned
 //   Webhook     POST (dashboard-configured)           → charge.success|charge.failed
 
+import { cachedProviderKey, providerKey } from "@/lib/provider-keys";
+
 export type PaystackResult<T = Record<string, unknown>> = {
   ok: boolean;
   data?: T;
@@ -28,14 +31,19 @@ export type PaystackResult<T = Record<string, unknown>> = {
 const TIMEOUT_MS = 20_000;
 
 export function paystackConfigured(): boolean {
-  return !!process.env.PAYSTACK_SECRET_KEY;
+  return !!cachedProviderKey("PAYSTACK_SECRET_KEY");
+}
+
+export async function paystackReady(): Promise<boolean> {
+  return !!(await providerKey("PAYSTACK_SECRET_KEY"));
 }
 
 const apiBase = () => (process.env.PAYSTACK_API_BASE || "https://api.paystack.co").replace(/\/$/, "");
 
-function authHeaders(): Record<string, string> {
+async function authHeaders(): Promise<Record<string, string>> {
+  const key = (await providerKey("PAYSTACK_SECRET_KEY")) ?? "";
   return {
-    authorization: `Bearer ${process.env.PAYSTACK_SECRET_KEY}`,
+    authorization: `Bearer ${key}`,
     "content-type": "application/json",
     accept: "application/json",
   };
@@ -61,7 +69,7 @@ export async function paystackInitTransaction(args: PaystackInitArgs): Promise<P
   try {
     const { status, json } = await paystackFetch(`${apiBase()}/transaction/initialize`, {
       method: "POST",
-      headers: authHeaders(),
+      headers: await authHeaders(),
       body: JSON.stringify({
         email: args.email,
         amount: args.amountCents,
@@ -95,7 +103,7 @@ export async function paystackVerify(reference: string): Promise<PaystackResult<
   try {
     const { status, json } = await paystackFetch(
       `${apiBase()}/transaction/verify/${encodeURIComponent(reference)}`,
-      { method: "GET", headers: authHeaders() },
+      { method: "GET", headers: await authHeaders() },
     );
     if (status >= 400 || json?.status !== true) return { ok: false, error: json?.message || `Paystack HTTP ${status}` };
     const st = String(json?.data?.status ?? "").toLowerCase();
