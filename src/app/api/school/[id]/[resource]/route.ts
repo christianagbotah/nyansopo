@@ -119,6 +119,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
             // wave 93 — parents-directory columns (guardian block CRUD)
             guardianAltPhone: e.student.guardianAltPhone, guardianEmail: e.student.guardianEmail,
             guardianOccupation: e.student.guardianOccupation, guardianAddress: e.student.guardianAddress,
+            whatsappPhone: e.student.whatsappPhone, // wave 96 — guardian WhatsApp
             admissionDate: e.admissionDate, status: e.status,
             dietNote: e.student.dietNote,
             promotedFrom: e.promotedFromName, promotedAt: e.promotedAt,
@@ -1073,7 +1074,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       // learner (the directory lists guardians from the Student record; this is
       // its edit action). All fields optional — only provided keys are written.
       if (action === "update-guardian") {
-        const { studentId, guardianName, guardianPhone, guardianAltPhone, guardianEmail, guardianOccupation, guardianAddress, relationship } = body;
+        const { studentId, guardianName, guardianPhone, guardianAltPhone, guardianEmail, guardianOccupation, guardianAddress, relationship, whatsappPhone } = body;
         if (!studentId) return NextResponse.json({ error: "studentId is required" }, { status: 400 });
         const st = await db.student.findUnique({ where: { id: studentId }, include: { enrollments: { where: { schoolId }, take: 1 } } });
         if (!st || !st.enrollments.length) return NextResponse.json({ error: "Learner not found in this school" }, { status: 404 });
@@ -1084,6 +1085,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
             ...(guardianName !== undefined ? { guardianName: String(guardianName).trim().slice(0, 120) } : {}),
             ...(guardianPhone !== undefined ? { guardianPhone: String(guardianPhone).trim().slice(0, 30) } : {}),
             ...(guardianAltPhone !== undefined ? { guardianAltPhone: guardianAltPhone ? String(guardianAltPhone).trim().slice(0, 30) : null } : {}),
+            ...(whatsappPhone !== undefined ? { whatsappPhone: whatsappPhone ? String(whatsappPhone).trim().slice(0, 30) : null } : {}), // wave 96
             ...(guardianEmail !== undefined ? { guardianEmail: guardianEmail ? String(guardianEmail).trim().slice(0, 160) : null } : {}),
             ...(guardianOccupation !== undefined ? { guardianOccupation: guardianOccupation ? String(guardianOccupation).trim().slice(0, 120) : null } : {}),
             ...(guardianAddress !== undefined ? { guardianAddress: guardianAddress ? String(guardianAddress).trim().slice(0, 240) : null } : {}),
@@ -1093,12 +1095,12 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         return NextResponse.json({ student: { id: updated.id, guardianName: updated.guardianName, guardianPhone: updated.guardianPhone } });
       }
       if (action === "create") {
-        const { firstName, lastName, otherNames, gender, dateOfBirth, guardianName, guardianPhone, guardianOccupation, relationship, classroomId, previousSchool, inquiryId } = body;
+        const { firstName, lastName, otherNames, gender, dateOfBirth, guardianName, guardianPhone, whatsappPhone, guardianOccupation, relationship, classroomId, previousSchool, inquiryId } = body;
         if (!firstName || !lastName || !guardianName || !guardianPhone || !classroomId) return NextResponse.json({ error: "Missing required fields" }, { status: 400 });
         const classroom = await db.classroom.findUnique({ where: { id: classroomId } });
         if (!classroom) return NextResponse.json({ error: "Classroom not found" }, { status: 404 });
         const birthYear = dateOfBirth ? new Date(dateOfBirth).getFullYear() : 2016;
-        const student = await db.student.create({ data: { nyansapoIndex: await nextStudentIndex(birthYear), firstName, lastName, otherNames, gender, dateOfBirth: dateOfBirth ? new Date(dateOfBirth) : null, guardianName, guardianPhone, guardianOccupation, relationship: relationship ?? "Parent", previousSchool, status: "ACTIVE" } });
+        const student = await db.student.create({ data: { nyansapoIndex: await nextStudentIndex(birthYear), firstName, lastName, otherNames, gender, dateOfBirth: dateOfBirth ? new Date(dateOfBirth) : null, guardianName, guardianPhone, whatsappPhone: whatsappPhone ? String(whatsappPhone).trim().slice(0, 30) : null, guardianOccupation, relationship: relationship ?? "Parent", previousSchool, status: "ACTIVE" } });
         const roll = (await db.enrollment.count({ where: { classroomId } })) + 1;
         await db.enrollment.create({ data: { studentId: student.id, classroomId, schoolId, rollNo: roll, admissionDate: new Date(), status: "ACTIVE" } });
         // auto-bill for current term

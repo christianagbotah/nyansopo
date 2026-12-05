@@ -8,7 +8,7 @@
 export type ProviderDef = {
   key: string;
   label: string;
-  group: "Payments" | "SMS & OTP" | "Domain";
+  group: "Payments" | "SMS & OTP" | "WhatsApp" | "Domain";
   placeholder: string;
   kind: "secret" | "id";
   hint?: string;
@@ -29,6 +29,13 @@ export const PROVIDER_SETTINGS: ProviderDef[] = [
   { key: "SMS_HUBTEL_CLIENT_SECRET", label: "Hubtel SMS — Client secret", group: "SMS & OTP", placeholder: "Programmable SMS client secret", kind: "secret" },
   { key: "SMS_ARKESEL_API_KEY", label: "Arkesel — API key", group: "SMS & OTP", placeholder: "Arkesel API key", kind: "secret", hint: "app.arkesel.com → API" },
   { key: "SMS_TERMII_API_KEY", label: "Termii — API key", group: "SMS & OTP", placeholder: "Termii API key", kind: "secret", hint: "termii.com → Settings → API Keys" },
+  // ── WhatsApp (wave 96 — the channel Ghana answers on) ──
+  { key: "WHATSAPP_META_TOKEN", label: "WhatsApp Cloud API — Access token", group: "WhatsApp", placeholder: "EAAG… permanent system-user token", kind: "secret", hint: "Meta Business Manager → System Users → generate token with whatsapp_business_messaging" },
+  { key: "WHATSAPP_META_PHONE_ID", label: "WhatsApp Cloud API — Phone number ID", group: "WhatsApp", placeholder: "e.g. 1029384756", kind: "id", hint: "WhatsApp → Configuration → Phone number ID (not the raw phone number)" },
+  { key: "WHATSAPP_VERIFY_TOKEN", label: "WhatsApp — Webhook verify token", group: "WhatsApp", placeholder: "any string you choose, e.g. nyansapo-wa-hook", kind: "secret", hint: "Set the SAME value in Meta's webhook subscription — powers /api/webhooks/whatsapp delivery receipts" },
+  { key: "WHATSAPP_TWILIO_SID", label: "Twilio WhatsApp — Account SID", group: "WhatsApp", placeholder: "AC…", kind: "id", hint: "Twilio Console → Account info" },
+  { key: "WHATSAPP_TWILIO_TOKEN", label: "Twilio WhatsApp — Auth token", group: "WhatsApp", placeholder: "Twilio auth token", kind: "secret" },
+  { key: "WHATSAPP_TWILIO_FROM", label: "Twilio WhatsApp — From number", group: "WhatsApp", placeholder: "whatsapp:+233xxxxxxxxx (the Twilio-enabled sender)", kind: "id" },
   // ── Domain (tenant subdomains) ──
   { key: "CLOUDFLARE_API_TOKEN", label: "Cloudflare — API token", group: "Domain", placeholder: "API token with Zone · DNS · Edit", kind: "secret", hint: "Cloudflare → My Profile → API Tokens" },
   { key: "CLOUDFLARE_ZONE_ID", label: "Cloudflare — Zone ID", group: "Domain", placeholder: "Zone ID of lightworldtech.com", kind: "id", hint: "Cloudflare → domain → Overview (right column)" },

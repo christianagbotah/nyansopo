@@ -29,6 +29,7 @@ type StudentRow = {
   classroom: string; classroomId: string; rollNo: number | null; guardianName: string; guardianPhone: string;
   // wave 93 — parents-directory columns (guardian block CRUD)
   guardianAltPhone: string | null; guardianEmail: string | null; guardianOccupation: string | null; guardianAddress: string | null;
+  whatsappPhone: string | null; // wave 96 — guardian WhatsApp (blank = same as guardianPhone)
   relationship: string; admissionDate: string; status: string;
   dietNote: string | null; promotedFrom: string | null; promotedAt: string | null;
   invoice: { billed: number; paid: number; status: string; invoiceNo: string } | null;
@@ -581,7 +582,7 @@ function ProfileTabs({ profile, onChanged }: { profile: any; onChanged: () => vo
 function EnrolDialog({ open, onOpenChange, classrooms, onDone }: { open: boolean; onOpenChange: (o: boolean) => void; classrooms: { id: string; name: string }[]; onDone: () => void }) {
   const { currentSchoolId, online, enqueue } = useStore();
   const [busy, setBusy] = useState(false);
-  const [form, setForm] = useState({ firstName: "", lastName: "", gender: "M", dateOfBirth: "", guardianName: "", guardianPhone: "", guardianOccupation: "", relationship: "Parent", classroomId: "" });
+  const [form, setForm] = useState({ firstName: "", lastName: "", gender: "M", dateOfBirth: "", guardianName: "", guardianPhone: "", whatsappPhone: "", guardianOccupation: "", relationship: "Parent", classroomId: "" });
 
   async function submit() {
     if (!form.firstName || !form.lastName || !form.guardianName || !form.guardianPhone || !form.classroomId) {
@@ -614,7 +615,7 @@ function EnrolDialog({ open, onOpenChange, classrooms, onDone }: { open: boolean
         toast({ title: "Learner enrolled", description: `${res.student.firstName} ${res.student.lastName} now carries index ${res.student.nyansapoIndex}. Invoice generated for the current term.` });
       }
       onOpenChange(false);
-      setForm({ firstName: "", lastName: "", gender: "M", dateOfBirth: "", guardianName: "", guardianPhone: "", guardianOccupation: "", relationship: "Parent", classroomId: "" });
+      setForm({ firstName: "", lastName: "", gender: "M", dateOfBirth: "", guardianName: "", guardianPhone: "", whatsappPhone: "", guardianOccupation: "", relationship: "Parent", classroomId: "" });
       onDone();
     } catch (e: any) {
       toast({ title: "Enrolment failed", description: e.message, variant: "destructive" });
@@ -641,6 +642,9 @@ function EnrolDialog({ open, onOpenChange, classrooms, onDone }: { open: boolean
           <div className="space-y-1.5"><Label>Date of birth</Label><DateField value={form.dateOfBirth} onChange={(v) => setForm({ ...form, dateOfBirth: v ?? "" })} /></div>
           <div className="space-y-1.5"><Label>Guardian name *</Label><Input value={form.guardianName} onChange={(e) => setForm({ ...form, guardianName: e.target.value })} /></div>
           <div className="space-y-1.5"><Label>Guardian MoMo *</Label><Input placeholder="+233 24 000 0000" value={form.guardianPhone} onChange={(e) => setForm({ ...form, guardianPhone: e.target.value })} /></div>
+          <div className="space-y-1.5"><Label>Guardian WhatsApp</Label><Input placeholder="same as MoMo if blank" value={form.whatsappPhone} onChange={(e) => setForm({ ...form, whatsappPhone: e.target.value })} />
+            <p className="text-xs text-muted-foreground">Receives receipts &amp; alerts on WhatsApp first when the channel is on.</p>
+          </div>
           <div className="space-y-1.5"><Label>Occupation</Label><Input value={form.guardianOccupation} onChange={(e) => setForm({ ...form, guardianOccupation: e.target.value })} /></div>
           <div className="space-y-1.5">
             <Label>Relationship</Label>
@@ -863,7 +867,7 @@ function PromotionWizard({ open, onOpenChange, rows, classrooms, onDone }: { ope
    enrolment ops, so guardian edits are online-only (plain apiPost). ── */
 type ParentWard = {
   id: string; name: string; nyansapoIndex: string; classroom: string; relationship: string;
-  guardianAltPhone: string | null; guardianEmail: string | null; guardianOccupation: string | null; guardianAddress: string | null;
+  guardianAltPhone: string | null; guardianEmail: string | null; guardianOccupation: string | null; guardianAddress: string | null; whatsappPhone: string | null;
 };
 type ParentEntry = { key: string; guardianName: string; guardianPhone: string; wards: ParentWard[] };
 
@@ -873,7 +877,7 @@ function ParentsDirectory({ rows, onChanged }: { rows: StudentRow[]; onChanged: 
   const [editFor, setEditFor] = useState<ParentEntry | null>(null);
   const [wardId, setWardId] = useState("");
   const [busy, setBusy] = useState(false);
-  const [form, setForm] = useState({ guardianName: "", relationship: "Parent", guardianPhone: "", guardianAltPhone: "", guardianEmail: "", guardianOccupation: "", guardianAddress: "" });
+  const [form, setForm] = useState({ guardianName: "", relationship: "Parent", guardianPhone: "", guardianAltPhone: "", whatsappPhone: "", guardianEmail: "", guardianOccupation: "", guardianAddress: "" });
 
   const parents = useMemo<ParentEntry[]>(() => {
     const map = new Map<string, ParentEntry>();
@@ -881,7 +885,7 @@ function ParentsDirectory({ rows, onChanged }: { rows: StudentRow[]; onChanged: 
       const key = `${r.guardianName}|${r.guardianPhone}`;
       let e = map.get(key);
       if (!e) { e = { key, guardianName: r.guardianName, guardianPhone: r.guardianPhone, wards: [] }; map.set(key, e); }
-      e.wards.push({ id: r.id, name: r.name, nyansapoIndex: r.nyansapoIndex, classroom: r.classroom, relationship: r.relationship, guardianAltPhone: r.guardianAltPhone, guardianEmail: r.guardianEmail, guardianOccupation: r.guardianOccupation, guardianAddress: r.guardianAddress });
+      e.wards.push({ id: r.id, name: r.name, nyansapoIndex: r.nyansapoIndex, classroom: r.classroom, relationship: r.relationship, guardianAltPhone: r.guardianAltPhone, guardianEmail: r.guardianEmail, guardianOccupation: r.guardianOccupation, guardianAddress: r.guardianAddress, whatsappPhone: r.whatsappPhone });
     }
     return [...map.values()].sort((a, b) => (a.guardianName || "—").localeCompare(b.guardianName || "—"));
   }, [rows]);
@@ -909,7 +913,7 @@ function ParentsDirectory({ rows, onChanged }: { rows: StudentRow[]; onChanged: 
     const w = p.wards[0];
     setEditFor(p);
     setWardId(w?.id ?? "");
-    setForm({ guardianName: p.guardianName, relationship: w?.relationship || "Parent", guardianPhone: p.guardianPhone, guardianAltPhone: w?.guardianAltPhone ?? "", guardianEmail: w?.guardianEmail ?? "", guardianOccupation: w?.guardianOccupation ?? "", guardianAddress: w?.guardianAddress ?? "" });
+    setForm({ guardianName: p.guardianName, relationship: w?.relationship || "Parent", guardianPhone: p.guardianPhone, guardianAltPhone: w?.guardianAltPhone ?? "", whatsappPhone: w?.whatsappPhone ?? "", guardianEmail: w?.guardianEmail ?? "", guardianOccupation: w?.guardianOccupation ?? "", guardianAddress: w?.guardianAddress ?? "" });
   };
 
   /* switching the ward re-seeds the fields — the dialog edits that learner's
@@ -917,7 +921,7 @@ function ParentsDirectory({ rows, onChanged }: { rows: StudentRow[]; onChanged: 
   const pickWard = (id: string) => {
     setWardId(id);
     const w = editFor?.wards.find((x) => x.id === id);
-    if (w && editFor) setForm({ guardianName: editFor.guardianName, relationship: w.relationship || "Parent", guardianPhone: editFor.guardianPhone, guardianAltPhone: w.guardianAltPhone ?? "", guardianEmail: w.guardianEmail ?? "", guardianOccupation: w.guardianOccupation ?? "", guardianAddress: w.guardianAddress ?? "" });
+    if (w && editFor) setForm({ guardianName: editFor.guardianName, relationship: w.relationship || "Parent", guardianPhone: editFor.guardianPhone, guardianAltPhone: w.guardianAltPhone ?? "", whatsappPhone: w.whatsappPhone ?? "", guardianEmail: w.guardianEmail ?? "", guardianOccupation: w.guardianOccupation ?? "", guardianAddress: w.guardianAddress ?? "" });
   };
 
   async function save() {
@@ -930,7 +934,7 @@ function ParentsDirectory({ rows, onChanged }: { rows: StudentRow[]; onChanged: 
       await apiPost(`/api/school/${currentSchoolId}/students`, {
         action: "update-guardian", studentId: wardId,
         guardianName: form.guardianName, guardianPhone: form.guardianPhone.trim(),
-        guardianAltPhone: form.guardianAltPhone, guardianEmail: form.guardianEmail,
+        guardianAltPhone: form.guardianAltPhone, guardianEmail: form.guardianEmail, whatsappPhone: form.whatsappPhone,
         guardianOccupation: form.guardianOccupation, guardianAddress: form.guardianAddress,
         relationship: form.relationship,
       });
@@ -1028,6 +1032,7 @@ function ParentsDirectory({ rows, onChanged }: { rows: StudentRow[]; onChanged: 
             </div>
             <div className="space-y-1.5"><Label>Phone *</Label><Input placeholder="+233 24 000 0000" value={form.guardianPhone} onChange={(e) => setForm({ ...form, guardianPhone: e.target.value })} /></div>
             <div className="space-y-1.5"><Label>Alt phone</Label><Input placeholder="+233 20 000 0000" value={form.guardianAltPhone} onChange={(e) => setForm({ ...form, guardianAltPhone: e.target.value })} /></div>
+            <div className="space-y-1.5"><Label>WhatsApp</Label><Input placeholder="same as phone if blank" value={form.whatsappPhone} onChange={(e) => setForm({ ...form, whatsappPhone: e.target.value })} /><p className="text-xs text-muted-foreground">Receipts &amp; alerts prefer WhatsApp when the channel is on.</p></div>
             <div className="space-y-1.5 sm:col-span-2"><Label>Email</Label><Input type="email" value={form.guardianEmail} onChange={(e) => setForm({ ...form, guardianEmail: e.target.value })} /></div>
             <div className="space-y-1.5"><Label>Occupation</Label><Input value={form.guardianOccupation} onChange={(e) => setForm({ ...form, guardianOccupation: e.target.value })} /></div>
             <div className="space-y-1.5 sm:col-span-2"><Label>Address</Label><Input value={form.guardianAddress} onChange={(e) => setForm({ ...form, guardianAddress: e.target.value })} /></div>

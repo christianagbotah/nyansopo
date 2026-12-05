@@ -522,6 +522,7 @@ model Student {
   guardianEmail          String?
   guardianOccupation     String?
   guardianAddress        String?
+  whatsappPhone          String? // wave 96 — guardian WhatsApp number (falls back to guardianPhone when null)
   relationship           String                   @default("Parent")
   hometown               String?
   previousSchool         String?
@@ -1704,6 +1705,10 @@ model SmsSetting {
   evtPaymentReceipt    Boolean @default(true) // receipt confirmation for any fee payment
   evtOverpaymentCredit Boolean @default(true) // overpayment banked as prepaid credit
   evtShopOrders        Boolean @default(true) // wave 77 — shop order paid / ready / delivered alerts
+  // ── wave 96 — the WhatsApp channel ─────────────────────────────────────
+  waEnabled            Boolean @default(false) // WhatsApp switched on for this school
+  waProvider           String  @default("SIMULATED") // SIMULATED | META | TWILIO
+  waPreferred          Boolean @default(true) // automated guardian notifications prefer WhatsApp (SMS fallback stays)
 }
 
 model SmsTemplate {
@@ -1749,6 +1754,7 @@ model SmsMessage {
   errorReason    String?
   provider       String? // gateway that carried the message (SIMULATED | ARKESEL | TERMII)
   providerRef    String? // gateway message id, for delivery follow-up
+  channel        String   @default("SMS") // wave 96 — SMS | WHATSAPP (delivery webhooks update status by providerRef)
 }
 
 // ─────────────────────────────────────────────────────────────

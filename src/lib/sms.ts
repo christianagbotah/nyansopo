@@ -149,18 +149,29 @@ export async function sendAutomated(opts: {
   // both rule bodies and default bodies support {placeholders} — vars that are
   // missing are left verbatim so the sender can spot them
   const body = renderTemplate(rule ? rule.body : opts.defaultBody, opts.vars);
-  const msg = await sendSms({
-    db: opts.db, schoolId: opts.schoolId, studentId: opts.studentId ?? null,
-    recipientName: opts.recipientName, recipientPhone: opts.recipientPhone,
-    body,
-    category: opts.trigger === "BILL_REMINDER" ? "FEES"
-      : opts.trigger === "PAYMENT_RECEIVED" ? "PAYMENT"
-      : opts.trigger === "ABSENCE_MARKED" ? "ATTENDANCE"
-      : opts.trigger === "RESULTS_PUBLISHED" ? "RESULTS"
-      : opts.trigger.startsWith("LESSON_NOTE_") ? "STAFF"
-      : "ANNOUNCEMENT",
-    sentByName: opts.sentByName ?? (rule ? `automation: ${rule.name}` : undefined),
-  });
+  // wave 96 — automated guardian notifications ride notifyGuardian: WhatsApp
+  // first when the school switched it on (SmsSetting.waEnabled + waPreferred),
+  // SMS as the universal fallback. Lesson-note staff alerts stay pure SMS.
+  const category = opts.trigger === "BILL_REMINDER" ? "FEES"
+    : opts.trigger === "PAYMENT_RECEIVED" ? "PAYMENT"
+    : opts.trigger === "ABSENCE_MARKED" ? "ATTENDANCE"
+    : opts.trigger === "RESULTS_PUBLISHED" ? "RESULTS"
+    : opts.trigger.startsWith("LESSON_NOTE_") ? "STAFF"
+    : "ANNOUNCEMENT";
+  const senderName = opts.sentByName ?? (rule ? `automation: ${rule.name}` : undefined);
+  // lesson-note alerts go to STAFF phones, not guardians — pure SMS, never
+  // rerouted onto a guardian's WhatsApp number
+  const msg = opts.trigger.startsWith("LESSON_NOTE_")
+    ? await sendSms({
+        db: opts.db, schoolId: opts.schoolId, studentId: opts.studentId ?? null,
+        recipientName: opts.recipientName, recipientPhone: opts.recipientPhone,
+        body, category, sentByName: senderName,
+      })
+    : await (await import("@/lib/whatsapp")).notifyGuardian({
+        db: opts.db, schoolId: opts.schoolId, studentId: opts.studentId ?? null,
+        recipientName: opts.recipientName, recipientPhone: opts.recipientPhone,
+        body, category, sentByName: senderName,
+      });
   if (rule && msg.status !== "FAILED") {
     await opts.db.smsAutomation.update({ where: { id: rule.id }, data: { sentCount: { increment: 1 }, lastRunAt: new Date() } });
   }
