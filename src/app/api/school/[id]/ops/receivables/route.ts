@@ -54,7 +54,8 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     const [invoices, enrollments] = await Promise.all([
       db.invoice.findMany({
         where: { schoolId, writtenOff: false, status: { in: ["UNPAID", "PARTIAL", "OVERDUE"] } },
-        select: { studentId: true, totalCents: true, discountCents: true, paidCents: true, createdAt: true },
+        select: { id: true, studentId: true, totalCents: true, discountCents: true, paidCents: true, createdAt: true },
+        orderBy: { createdAt: "asc" },
       }),
       db.enrollment.findMany({
         where: { schoolId, status: "ACTIVE" },
@@ -65,14 +66,16 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     const clsByStudent = new Map<string, { id: string; name: string; gradeLevel: string }>();
     for (const e of enrollments) if (!clsByStudent.has(e.studentId)) clsByStudent.set(e.studentId, e.classroom);
 
-    const byStudent = new Map<string, { owingCents: number; oldest: Date }>();
+    const byStudent = new Map<string, { owingCents: number; oldest: Date; oldestInvoiceId: string }>();
     for (const i of invoices) {
       const owe = i.totalCents - i.discountCents - i.paidCents;
       if (owe <= 0) continue;
-      const cur = byStudent.get(i.studentId) ?? { owingCents: 0, oldest: i.createdAt };
-      cur.owingCents += owe;
-      if (i.createdAt < cur.oldest) cur.oldest = i.createdAt;
-      byStudent.set(i.studentId, cur);
+      const cur = byStudent.get(i.studentId);
+      if (cur) {
+        cur.owingCents += owe;
+      } else {
+        byStudent.set(i.studentId, { owingCents: owe, oldest: i.createdAt, oldestInvoiceId: i.id });
+      }
     }
 
     const ids = [...byStudent.keys()];
@@ -96,6 +99,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
           guardianPhone: s.guardianPhone,
           owingCents: debt.owingCents,
           oldestDays: Math.max(0, Math.floor((Date.now() - debt.oldest.getTime()) / 86_400_000)),
+          oldestInvoiceId: debt.oldestInvoiceId, // wave 100 — backs {{invoice_link}} in the letter run
         };
       })
       .filter((r) => classroom === "all" || r.classroomId === classroom)

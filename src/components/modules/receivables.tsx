@@ -40,9 +40,10 @@ type Template = { id: string; name: string; content: string; isDefault: boolean;
 type Recipient = {
   studentId: string; name: string; indexNo: string; classroom: string; classroomId: string | null;
   guardianName: string; guardianPhone: string; owingCents: number; oldestDays: number;
+  oldestInvoiceId?: string; // wave 100 — backs {{invoice_link}}
 };
 
-const PLACEHOLDERS = ["{{student}}", "{{student_id}}", "{{parent_name}}", "{{class_name}}", "{{amount_owe}}", "{{expected_date}}", "{{school_name}}", "{{current_date}}"] as const;
+const PLACEHOLDERS = ["{{student}}", "{{student_id}}", "{{parent_name}}", "{{class_name}}", "{{amount_owe}}", "{{expected_date}}", "{{school_name}}", "{{current_date}}", "{{invoice_link}}"] as const;
 const BUCKET_TONES: Record<number, string> = {
   0: "text-emerald-700 dark:text-emerald-400",
   1: "text-amber-700 dark:text-amber-400",
@@ -223,6 +224,10 @@ export function ReminderLettersDialog({ open, onOpenChange, schoolId }: { open: 
       "{{expected_date}}": expected,
       "{{school_name}}": school?.name ?? "",
       "{{current_date}}": today,
+      // wave 100 — the learner's oldest unpaid statement, viewable without
+      // signing in (the same page WhatsApp bill links open). The browser
+      // builds the absolute URL, so the printed letter is always right.
+      "{{invoice_link}}": r.oldestInvoiceId ? `${window.location.origin}/invoice/${r.oldestInvoiceId}` : "",
     };
     let body = template?.content ?? "";
     for (const [k, v] of Object.entries(map)) body = body.split(k).join(v);

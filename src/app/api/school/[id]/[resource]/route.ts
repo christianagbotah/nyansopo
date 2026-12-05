@@ -5,6 +5,7 @@ import { getUser, canOperateSchool } from "@/lib/session";
 import { canAny } from "@/lib/rbac";
 import { gradeFor } from "@/lib/grading";
 import { sendSms, sendAutomated, smsEventEnabled } from "@/lib/sms";
+import { publicInvoiceUrl } from "@/lib/urls";
 import { invoicePaymentReceipt } from "@/lib/receipt-payload";
 import { sanitizeMethodParts, type CollectMethodPart } from "@/lib/daily-billing";
 import { nextInvoiceNo, nextReceiptNo, nextStudentIndex } from "@/lib/codes";
@@ -800,10 +801,13 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
           const newly = await db.invoice.findMany({ where: { termId: term.id, schoolId }, include: { student: true }, orderBy: { createdAt: "desc" }, take: created });
           for (const inv of newly) {
             const payable = inv.totalCents - inv.discountCents;
+            // wave 100 — the bill message carries the statement link when the
+            // deployment has a public base URL (same seam as MoMo pay links)
+            const link = publicInvoiceUrl(inv.id);
             await sendAutomated({
               db, schoolId, trigger: "INVOICE_ISSUED",
-              defaultBody: `${inv.student.firstName}'s term bill for ${term.name} is ₵${(payable / 100).toFixed(2)}. Due ${inv.dueDate ? new Date(inv.dueDate).toLocaleDateString("en-GB") : "soon"}. Thank you.`,
-              vars: { student: inv.student.firstName, amount: `₵${(payable / 100).toFixed(2)}`, term: term.name, date: inv.dueDate ? new Date(inv.dueDate).toLocaleDateString("en-GB") : "" },
+              defaultBody: `${inv.student.firstName}'s term bill for ${term.name} is ₵${(payable / 100).toFixed(2)}. Due ${inv.dueDate ? new Date(inv.dueDate).toLocaleDateString("en-GB") : "soon"}.${link ? ` Full statement: ${link}` : ""} Thank you.`,
+              vars: { student: inv.student.firstName, amount: `₵${(payable / 100).toFixed(2)}`, term: term.name, date: inv.dueDate ? new Date(inv.dueDate).toLocaleDateString("en-GB") : "", link: link ?? "" },
               studentId: inv.studentId, recipientName: inv.student.guardianName, recipientPhone: inv.student.guardianPhone, sentByName: user.fullName,
             });
           }
