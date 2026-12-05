@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { opsAuth } from "@/lib/ops-auth";
 import { receiptSchool, posSaleReceipt } from "@/lib/receipt-payload";
 import { nextReceiptNo } from "@/lib/codes";
+import { postPayment } from "@/lib/accounting";
 
 // ── GET /api/school/[id]/ops/inventory — items, movements, suppliers ──
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -238,9 +239,11 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       void mv;
     }
     // record as a formal payment so the receipt can be reprinted from history
-    await db.payment.create({
+    const posPayment = await db.payment.create({
       data: { receiptNo: await nextReceiptNo(), studentId: student?.id ?? null, category: "POS", schoolId, amountCents: total, method: payMethod, reference: saleNo, receivedByName: user.fullName, paidAt: now },
     });
+    // wave 95 — the posting spine: POS sale → Dr funding, Cr Store & Uniform Sales
+    await postPayment(posPayment);
     const school = await receiptSchool(db, schoolId);
     const saleLines = prepared.map((p) => ({ item: p.item.name, qty: p.qty, amount: (p.item.sellPriceCents ?? 0) * p.qty }));
     const receipt = posSaleReceipt(school, { saleNo, buyer, method: payMethod, total, lines: saleLines, at: now.toISOString() });

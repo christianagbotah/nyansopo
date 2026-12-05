@@ -1914,6 +1914,11 @@ model JournalEntry {
   description   String
   reference     String? // receipt / PO / payslip reference
   status        String             @default("DRAFT") // DRAFT | POSTED | VOIDED
+  /* wave 95 — the posting spine: system entries carry their origin so the
+   * journal can badge them ("Fees · auto" vs manual bursar entries) and the
+   * reconciliation desk can tell operational posts from adjusting entries.
+   * MANUAL | FEES | DAILY | SHOP | ADMISSION | TRANSPORT | INVENTORY | EXPENSE | PAYROLL | SYNC */
+  source        String             @default("MANUAL")
   createdByName String
   postedAt      DateTime?
   postedByName  String?
@@ -1921,6 +1926,7 @@ model JournalEntry {
   createdAt     DateTime           @default(now())
 
   @@index([schoolId, entryDate])
+  @@index([schoolId, source])
 }
 
 model JournalEntryLine {

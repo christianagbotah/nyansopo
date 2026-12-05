@@ -5,6 +5,7 @@ import { getUser } from "@/lib/session";
 import { nextInvoiceNo, nextReceiptNo, nextStudentIndex, leaseSeqBlock } from "@/lib/codes";
 import { sanitizeCollectItems, collectDailyItems, markPresentForDate, applyTransportUsage, TRANSPORT_USAGES, sanitizeMethodParts, type TransportUsage, type CollectMethodPart } from "@/lib/daily-billing";
 import { sendAutomated, smsEventEnabled } from "@/lib/sms";
+import { postPayment } from "@/lib/accounting";
 
 // POST /api/sync — the offline pipeline's write side.
 //
@@ -428,6 +429,9 @@ export async function POST(req: NextRequest) {
               remaining = 0;
             }
           }
+          // wave 95 — the posting spine: offline daily receipt lands in the
+          // ledger at flush time (idempotent by receipt no — a re-flush skips)
+          if (!created.alreadySynced) await postPayment(payment);
           results.push({ clientId: op.clientId, ok: true, detail: `daily receipt ${payment.receiptNo} issued` });
           paymentOpsOk++;
           continue;
@@ -458,6 +462,8 @@ export async function POST(req: NextRequest) {
         }
         const paid = inv.paidCents + amt;
         await db.invoice.update({ where: { id: invoiceId }, data: { paidCents: paid, status: paid >= inv.totalCents - inv.discountCents ? "PAID" : "PARTIAL" } });
+        // wave 95 — the posting spine: offline fee receipt lands in the ledger
+        if (!created.alreadySynced) await postPayment(created.payment);
         results.push({ clientId: op.clientId, ok: true, detail: `receipt ${created.payment.receiptNo} issued` });
         paymentOpsOk++;
       } else if (op.kind === "attendance") {

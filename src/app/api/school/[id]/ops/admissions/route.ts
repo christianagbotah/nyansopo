@@ -6,6 +6,7 @@ import { sendSms } from "@/lib/sms";
 import { invoicePaymentReceipt } from "@/lib/receipt-payload";
 import { nextInvoiceNo, nextReceiptNo, nextStudentIndex } from "@/lib/codes";
 import { storeMedia } from "@/lib/media";
+import { postPayment } from "@/lib/accounting";
 
 // ═══════════════════════════════════════════════════════════════
 // BULK CSV ADMISSION (CI3 parity) — template / validate / import
@@ -459,6 +460,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         where: { id: invoice.id },
         data: { paidCents: amt, status: amt >= payable ? "PAID" : "PARTIAL" },
       });
+      // wave 95 — the posting spine: admission counter payment → the ledger
+      await postPayment(payment);
       receipt = await invoicePaymentReceipt(db, payment.id);
     }
 

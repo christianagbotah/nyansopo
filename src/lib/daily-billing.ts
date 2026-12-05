@@ -2,6 +2,7 @@ import { PrismaClient, Prisma } from "@prisma/client";
 import type { DailyCharge, Payment } from "@prisma/client";
 import { nextReceiptNo } from "./codes";
 import { PAYMENT_LABELS } from "./format";
+import { postPayment, voidForReference } from "./accounting";
 
 // ── Daily-service billing helpers (shared by API + offline sync) ──
 //  iEduPro CI3 parity (Daily_fee_model):
@@ -241,6 +242,11 @@ export async function collectDailyItems(db: PrismaClient, opts: {
   const methodNote = multi
     ? parts.map((p) => `${PAYMENT_LABELS[p.method] ?? p.method} ${fmtGH(p.amountCents)}${p.reference ? ` (${p.reference})` : ""}`).join(" + ")
     : PAYMENT_LABELS[payMethod] ?? payMethod;
+  // wave 95 — the posting spine: porridge/transport/care money lands in the
+  // ledger (Dr funding per tender, Cr Daily Services for the settled part,
+  // Cr Advances for wallet/advance floats). Idempotent, never throws.
+  await postPayment(payment, { earnedCents: settledTotal, advanceCents: advanceTotal });
+
   await logDailyFeeAudit(db, {
     schoolId: opts.schoolId, studentId: opts.studentId, actionType: "PAYMENT",
     serviceCode: breakdown.length === 1 ? breakdown[0].name : "MULTIPLE",
@@ -375,6 +381,10 @@ export async function voidPaymentCore(
 
   /* 5 · flag the row voided (never deleted — audit parity) */
   await db.payment.update({ where: { id: payment.id }, data: { voided: true } });
+  /* 5b · wave 95 — void the ledger entry the receipt posted, so the journal
+     reflects the reversal the same second the counter money goes back */
+  await voidForReference(payment.schoolId, `PAYMENT:${payment.receiptNo}`);
+
 
   await logDailyFeeAudit(db, {
     schoolId: payment.schoolId, studentId,

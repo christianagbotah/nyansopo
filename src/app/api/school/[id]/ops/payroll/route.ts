@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { opsAuth } from "@/lib/ops-auth";
+import { postPayrollRun } from "@/lib/accounting";
 import { calcPayslip, currentPeriod, ssnitBreakdown, Allowance, Deduction, DEFAULT_RATES, type StatutoryRates } from "@/lib/payroll";
 
 /* statutory rates live in OpsSetting as percent strings keyed SSNIT_TIER1_EMPLOYEE etc. */
@@ -383,6 +384,11 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     const paymentReference = typeof body.paymentReference === "string" && body.paymentReference.trim() ? body.paymentReference.trim() : null;
     await db.payslip.updateMany({ where: { payrollRunId: run.id }, data: { status: "PAID", paidAt } });
     const updated = await db.payrollRun.update({ where: { id: run.id }, data: { status: "PAID", paidAt } });
+    // wave 95 — the posting spine: the paid run posts to the ledger —
+    // Dr 5000 Salaries (gross) + Dr 5010 employer SSNIT, Cr PAYE/SSNIT
+    // payables, Cr Bank for the net actually disbursed. Idempotent by run id.
+    const slips = await db.payslip.findMany({ where: { payrollRunId: run.id } });
+    await postPayrollRun(updated, slips);
     return NextResponse.json({
       run: updated,
       audit: { paymentReference, paymentDate: paidAt, markedPaidBy: user.fullName, markedPaidAt: new Date() },
