@@ -34,7 +34,22 @@ type AcctType = "ASSET" | "LIABILITY" | "EQUITY" | "REVENUE" | "EXPENSE";
 type Account = { id: string; code: string; name: string; type: AcctType; parentId: string | null; isBank: boolean; isActive: boolean; balanceCents: number };
 type JLine = { id: string; accountId: string; code: string; name: string; memo: string | null; debitCents: number; creditCents: number };
 type JStatus = "DRAFT" | "POSTED" | "VOIDED";
-type Journal = { id: string; entryNumber: string; entryDate: string; description: string; reference: string | null; status: JStatus; createdByName: string; postedAt: string | null; postedByName: string | null; createdAt: string; totalDebitCents: number; totalCreditCents: number; balanced: boolean; lines: JLine[] };
+type Journal = { id: string; entryNumber: string; entryDate: string; description: string; reference: string | null; status: JStatus; createdByName: string; source?: string; postedAt: string | null; postedByName: string | null; createdAt: string; totalDebitCents: number; totalCreditCents: number; balanced: boolean; lines: JLine[] };
+
+/** wave 95 — system-posted entries carry their origin: FEES, DAILY, SHOP,
+ *  ADMISSION, TRANSPORT, EXPENSE, PAYROLL, SYNC. Label them so the bursar
+ *  can tell operational auto-posts from manual adjusting entries at a glance. */
+const SOURCE_META: Record<string, { label: string; cls: string }> = {
+  FEES: { label: "Fees · auto", cls: "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300" },
+  DAILY: { label: "Daily · auto", cls: "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300" },
+  SHOP: { label: "Store · auto", cls: "bg-orange-100 text-orange-800 dark:bg-orange-950 dark:text-orange-300" },
+  ADMISSION: { label: "Admissions · auto", cls: "bg-teal-100 text-teal-800 dark:bg-teal-950 dark:text-teal-300" },
+  TRANSPORT: { label: "Transport · auto", cls: "bg-cyan-100 text-cyan-800 dark:bg-cyan-950 dark:text-cyan-300" },
+  INVENTORY: { label: "POS · auto", cls: "bg-orange-100 text-orange-800 dark:bg-orange-950 dark:text-orange-300" },
+  EXPENSE: { label: "Expenditure · auto", cls: "bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300" },
+  PAYROLL: { label: "Payroll · auto", cls: "bg-fuchsia-100 text-fuchsia-800 dark:bg-fuchsia-950 dark:text-fuchsia-300" },
+  SYNC: { label: "Offline sync · auto", cls: "bg-violet-100 text-violet-800 dark:bg-violet-950 dark:text-violet-300" },
+};
 type BankAcct = { id: string; name: string; bankName: string | null; accountNumber: string | null; chartAccountId: string | null; chartAccount: { id: string; code: string; name: string; isBank: boolean } | null; openingBalanceCents: number; isActive: boolean; txnCount: number; reconCount: number; currentBalanceCents: number; openReconId: string | null };
 type BTxn = { id: string; date: string; direction: "DEPOSIT" | "WITHDRAWAL"; amountCents: number; reference: string | null; description: string; source: string; reconciledAt: string | null };
 type Recon = { id: string; bankAccountId: string; bankAccountName: string; statementDate: string; statementEndCents: number; status: "IN_PROGRESS" | "COMPLETED"; createdByName: string; completedAt: string | null; createdAt: string; itemCount: number; matchedCount: number };
@@ -424,7 +439,10 @@ function JournalTab({ data, canManage, busy, act, setConfirm }: {
                       <TableCell className="font-mono text-xs">{j.entryNumber}</TableCell>
                       <TableCell className="text-sm">{fmtDate(j.entryDate)}</TableCell>
                       <TableCell><span className={j.status === "VOIDED" ? "line-through" : ""}>{j.description}</span>
-                        <span className="block text-xs text-muted-foreground">{j.lines.length} lines · {j.createdByName}</span></TableCell>
+                        <span className="block text-xs text-muted-foreground">{j.lines.length} lines · {j.createdByName}</span>
+                        {j.source && j.source !== "MANUAL" && SOURCE_META[j.source] && (
+                          <span className={`mt-0.5 inline-flex items-center rounded-full px-1.5 py-px text-[10px] font-medium ${SOURCE_META[j.source].cls}`}>{SOURCE_META[j.source].label}</span>
+                        )}</TableCell>
                       <TableCell className="hidden md:table-cell text-xs text-muted-foreground">{j.reference ?? "—"}</TableCell>
                       <TableCell><StatusChip status={j.status} /></TableCell>
                       <TableCell className="text-right font-mono tabular-nums">{fmtCedi(j.totalDebitCents)}</TableCell>

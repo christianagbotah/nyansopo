@@ -8,6 +8,7 @@ import { dailyServicesReceipt } from "@/lib/receipt-payload";
 import { nextReceiptNo } from "@/lib/codes";
 import { audit, auditSnapshot } from "@/lib/audit";
 import { PAYMENT_LABELS } from "@/lib/format";
+import { postPayment } from "@/lib/accounting";
 
 const fmtMoney = (cents: number) => `₵${(cents / 100).toFixed(2)}`;
 
@@ -941,6 +942,11 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       },
     });
     const applied = await settleDailyCharges(db, payment.id, studentId, amt, onlyCategory);
+    // wave 95 — the posting spine: counter collection lands in the ledger.
+    // Wallet spends consume the 2200 advance (no cash movement); real tenders
+    // Dr their funding account. Settled = revenue now; the unapplied
+    // remainder of a real tender is an advance float.
+    await postPayment(payment, { earnedCents: applied, advanceCents: amt - applied });
 
     // ── daily-fee audit log (iEduPro daily_fee_audit_log): every payment leaves a trail ──
     const settledCharges = await db.dailyCharge.findMany({ where: { paymentId: payment.id }, include: { service: true } });

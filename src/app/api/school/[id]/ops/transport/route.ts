@@ -4,6 +4,7 @@ import { opsAuth } from "@/lib/ops-auth";
 import { sendSms } from "@/lib/sms";
 import { transportFareReceipt } from "@/lib/receipt-payload";
 import { nextReceiptNo } from "@/lib/codes";
+import { postPayment } from "@/lib/accounting";
 
 // ── GET /api/school/[id]/ops/transport — routes, assignments, trips ──
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -457,6 +458,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         receivedByName: auth.user.fullName, paidAt: new Date(),
       },
     });
+    // wave 95 — the posting spine: fare collection → Dr funding, Cr Transport Revenue
+    await postPayment(payment);
     const setting = await db.smsSetting.findUnique({ where: { schoolId } });
     if (setting?.autoPaymentReceipts) {
       await sendSms({

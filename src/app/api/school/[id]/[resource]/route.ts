@@ -12,6 +12,7 @@ import { effectiveValue } from "@/lib/discounts";
 import { storeMedia } from "@/lib/media";
 import { isCurriculumKey } from "@/lib/curricula";
 import { assertResultsComputable, assertResultsEditable } from "@/lib/result-approval";
+import { postPayment } from "@/lib/accounting";
 
 const C = (cedis: number) => Math.round(cedis * 100);
 
@@ -663,6 +664,11 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         });
         const paid = inv.paidCents + amt;
         await db.invoice.update({ where: { id: invoiceId }, data: { paidCents: paid, status: paid >= inv.totalCents - inv.discountCents ? "PAID" : "PARTIAL" } });
+        // wave 95 — the posting spine: fee receipt lands in the double-entry
+        // ledger (Dr cash/MoMo/bank per tender, Cr School Fees for the settled
+        // part, Cr Advances for the overpayment credit). Idempotent by receipt
+        // no; a ledger hiccup never blocks the receipt.
+        await postPayment(payment, { earnedCents: amt, advanceCents: excess });
         // bank the overpayment as prepaid credit (running balance = Σ signed rows)
         if (excess > 0) {
           const agg = await db.studentCredit.aggregate({ where: { schoolId, studentId: inv.studentId }, _sum: { amountCents: true } });

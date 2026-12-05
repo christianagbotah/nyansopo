@@ -4,6 +4,7 @@ import { opsAuth } from "@/lib/ops-auth";
 import { sendSms } from "@/lib/sms";
 import { nextReceiptNo } from "@/lib/codes";
 import { audit } from "@/lib/audit";
+import { postPayment } from "@/lib/accounting";
 
 // ── wave 77 — SCHOOL SHOP console (shop attendant / bursar / cashier) ──
 // The catalog the parent portal sells from, and the order queue:
@@ -167,6 +168,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       await db.payment.delete({ where: { id: payment.id } }).catch(() => {});
       return NextResponse.json({ error: "This order is already settled" }, { status: 409 });
     }
+    // wave 95 — the posting spine: counter-settled shop order → Dr funding, Cr Store Sales
+    await postPayment(payment);
     await drawStock(order.id);
     await audit({ schoolId, actor: user, action: "CREATE", entityType: "Payment", entityId: payment.id, req, summary: `Shop order ${order.orderNo} paid at the counter — GHS ${(order.totalCents / 100).toFixed(2)} (${method}), receipt ${receiptNo}` });
     await orderSms(order.id, `Shop order ${order.orderNo} paid at the school office — GHS ${(order.totalCents / 100).toFixed(2)}, receipt ${receiptNo}. The items will be delivered to ${order.student.firstName} in class. Thank you.`);

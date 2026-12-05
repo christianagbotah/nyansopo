@@ -3,6 +3,7 @@ import { sortClassrooms } from "@/lib/classes";
 import { db } from "@/lib/db";
 import { nextReceiptNo } from "@/lib/codes";
 import { opsAuth } from "@/lib/ops-auth";
+import { postExpense, voidForReference } from "@/lib/accounting";
 
 /* ── GET /api/school/[id]/ops/finance — income dashboard, expenditure, aging,
    student credit wallets (prepaid credits from overpayment — CI3 parity) ──
@@ -1194,10 +1195,16 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         expenseDate: expenseDate ? new Date(expenseDate) : new Date(), recordedByName: user.fullName,
       },
     });
+    // wave 95 — the posting spine: Dr the category's expense account, Cr the
+    // funding account it was paid from. Idempotent by expense id.
+    await postExpense(e);
     return NextResponse.json({ expense: e });
   }
 
   if (action === "delete-expense") {
+    // wave 95 — void the ledger entry before the row goes (reference needs the id)
+    const doomed = await db.expense.findFirst({ where: { id: body.id, schoolId }, select: { id: true } });
+    if (doomed) await voidForReference(schoolId, `EXPENSE:${doomed.id}`);
     await db.expense.delete({ where: { id: body.id } }).catch(() => null);
     return NextResponse.json({ ok: true });
   }

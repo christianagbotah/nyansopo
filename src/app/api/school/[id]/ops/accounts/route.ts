@@ -320,6 +320,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
       return {
         id: e.id, entryNumber: e.entryNumber, entryDate: e.entryDate, description: e.description,
         reference: e.reference, status: e.status, createdByName: e.createdByName,
+        source: e.source ?? "MANUAL",
         postedAt: e.postedAt, postedByName: e.postedByName, createdAt: e.createdAt,
         totalDebitCents, totalCreditCents, balanced: totalDebitCents === totalCreditCents,
         lines: e.lines.map((l) => ({ id: l.id, accountId: l.accountId, code: l.account.code, name: l.account.name, memo: l.memo, debitCents: l.debitCents, creditCents: l.creditCents })),

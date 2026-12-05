@@ -15,6 +15,7 @@
 
 import { PrismaClient, Payment, PaymentRequest } from "@prisma/client";
 import { collectDailyItems, creditItemBalance } from "@/lib/daily-billing";
+import { postPayment } from "@/lib/accounting";
 import { sendAutomated, sendSms } from "@/lib/sms";
 import { nextReceiptNo } from "@/lib/codes";
 import {
@@ -410,6 +411,8 @@ export async function applyCompletion(db: PrismaClient, requestId: string, sourc
           });
         }
         note = `Invoice ${inv.invoiceNo} — settled ${fmtGH(amt)}${excess ? `, credit ${fmtGH(excess)}` : ""}`;
+        // wave 95 — MoMo fee receipt hits the ledger (Dr wallet, Cr fees + advances)
+        await postPayment(payment, { earnedCents: amt, advanceCents: excess });
       }
     } else if (request.purpose === "DAILY_ITEMS") {
       const items = (request.items as RequestItem[] | null) ?? [];
@@ -442,6 +445,8 @@ export async function applyCompletion(db: PrismaClient, requestId: string, sourc
           note: `MoMo advance (${request.clientReference})`, byName,
         });
         note = `${svc?.name ?? "Fee item"} — advance ${fmtGH(request.amountCents)}`;
+        // wave 95 — item-balance top-up is unearned money (2200 advances)
+        await postPayment(payment, { earnedCents: 0, advanceCents: request.amountCents });
       }
     } else if (request.purpose === "WALLET") {
       const kind = request.walletKind === "TRANSPORT" ? "TRANSPORT" : "PREPAID";
@@ -471,6 +476,8 @@ export async function applyCompletion(db: PrismaClient, requestId: string, sourc
         },
       });
       note = `${kind === "PREPAID" ? "Prepaid" : "Transport"} wallet +${fmtGH(request.amountCents)}`;
+      // wave 95 — wallet top-up is unearned money (2200 advances) until spent
+      await postPayment(payment, { earnedCents: 0, advanceCents: request.amountCents });
     } else if (request.purpose === "SHOP_ORDER" && request.shopOrderId) {
       // wave 77 — school-shop order: receipt + stock decrement + CAS to PAID.
       // The order transition is an atomic compare-and-set like the request
@@ -490,6 +497,8 @@ export async function applyCompletion(db: PrismaClient, requestId: string, sourc
               receivedByName: byName, paidAt: new Date(),
             },
           });
+          // wave 95 — shop sale money: Dr wallet, Cr Store & Uniform Sales
+          await postPayment(payment);
           // tracked stock lines — tolerate a concurrent sale (logged, never blocks the learner's order)
           let stockMisses = 0;
           for (const line of order.items) {
