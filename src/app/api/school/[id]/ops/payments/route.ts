@@ -6,7 +6,7 @@ import {
   paymentsProvider, availablePaymentProviders, isSimulatedRequest, publicPayUrl, PURPOSE_LABELS, MOMO_LABEL, PAYMENT_PURPOSES, type PaymentPurpose,
   logEvent,
 } from "@/lib/payment-requests";
-import { hubtelPaymentsConfigured, hubtelWebhookUrl, detectMomoChannel } from "@/lib/hubtel";
+import { hubtelPaymentsReady, hubtelWebhookUrl, detectMomoChannel } from "@/lib/hubtel";
 import { sendSms } from "@/lib/sms";
 import { toGhanaIntl } from "@/lib/phone";
 
@@ -66,9 +66,9 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
   ]);
 
   return NextResponse.json({
-    provider: paymentsProvider(),
-    providers: availablePaymentProviders(),
-    configured: hubtelPaymentsConfigured(),
+    provider: await paymentsProvider(),
+    providers: await availablePaymentProviders(),
+    configured: await hubtelPaymentsReady(),
     webhookUrl: hubtelWebhookUrl() || null,
     callbackBase: process.env.HUBTEL_CALLBACK_BASE || process.env.PUBLIC_APP_BASE_URL || null,
     purposes: PAYMENT_PURPOSES.map((p) => ({ id: p, label: PURPOSE_LABELS[p] })),

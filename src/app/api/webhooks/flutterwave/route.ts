@@ -1,3 +1,4 @@
+import { providerKey } from "@/lib/provider-keys";
 import { NextRequest, NextResponse } from "next/server";
 import { createHash } from "crypto";
 import { db } from "@/lib/db";
@@ -22,7 +23,7 @@ import { parseFlwEvent } from "@/lib/flutterwave";
 export async function POST(req: NextRequest) {
   const raw = await req.text();
   const hash = req.headers.get("verif-hash") ?? "";
-  const secret = process.env.FLUTTERWAVE_SECRET_KEY ?? "";
+  const secret = (await providerKey("FLUTTERWAVE_SECRET_KEY")) ?? "";
 
   let payload: any;
   try {

@@ -1,7 +1,7 @@
 // ── Hubtel integration client (payments + SMS) ────────────────
 // Hubtel is Ghana's unified mobile-money / payments / SMS provider.
-// Everything authenticates with HTTP Basic (clientId:clientSecret); keys
-// come from the Hubtel portals and live ONLY in deployment env vars:
+// is HTTP Basic (clientId:clientSecret). Keys resolve DB-first (Provider
+// Settings admin page, encrypted at rest — wave 90), env second:
 //
 //   HUBTEL_CLIENT_ID              — Sales/Payments API client id
 //   HUBTEL_CLIENT_SECRET          — Sales/Payments API client secret
@@ -30,6 +30,7 @@
 // whole flow before their Hubtel account is provisioned.
 
 import { toGhanaIntl } from "@/lib/phone";
+import { cachedProviderKey, providerKey } from "@/lib/provider-keys";
 
 export type HubtelResult<T = Record<string, unknown>> = {
   ok: boolean;
@@ -42,12 +43,16 @@ export type HubtelResult<T = Record<string, unknown>> = {
 const TIMEOUT_MS = 20_000;
 
 export function hubtelPaymentsConfigured(): boolean {
-  return !!(process.env.HUBTEL_CLIENT_ID && process.env.HUBTEL_CLIENT_SECRET && process.env.HUBTEL_MERCHANT_ACCOUNT_NUMBER);
+  return !!(cachedProviderKey("HUBTEL_CLIENT_ID") && cachedProviderKey("HUBTEL_CLIENT_SECRET") && cachedProviderKey("HUBTEL_MERCHANT_ACCOUNT_NUMBER"));
+}
+
+export async function hubtelPaymentsReady(): Promise<boolean> {
+  return !!(await providerKey("HUBTEL_CLIENT_ID")) && !!(await providerKey("HUBTEL_CLIENT_SECRET")) && !!(await providerKey("HUBTEL_MERCHANT_ACCOUNT_NUMBER"));
 }
 
 export function hubtelSmsConfigured(): boolean {
-  return !!(process.env.SMS_HUBTEL_CLIENT_ID || process.env.HUBTEL_CLIENT_ID) &&
-    !!(process.env.SMS_HUBTEL_CLIENT_SECRET || process.env.HUBTEL_CLIENT_SECRET);
+  return !!(cachedProviderKey("SMS_HUBTEL_CLIENT_ID") || cachedProviderKey("HUBTEL_CLIENT_ID")) &&
+    !!(cachedProviderKey("SMS_HUBTEL_CLIENT_SECRET") || cachedProviderKey("HUBTEL_CLIENT_SECRET"));
 }
 
 function basicAuth(clientId: string, clientSecret: string) {
@@ -71,17 +76,19 @@ async function hubtelFetch(url: string, init: RequestInit): Promise<{ status: nu
   return { status: res.status, json };
 }
 
-function authHeaders(): Record<string, string> {
+async function authHeaders(): Promise<Record<string, string>> {
+  const clientId = (await providerKey("HUBTEL_CLIENT_ID")) ?? "";
+  const clientSecret = (await providerKey("HUBTEL_CLIENT_SECRET")) ?? "";
   return {
-    authorization: basicAuth(process.env.HUBTEL_CLIENT_ID!, process.env.HUBTEL_CLIENT_SECRET!),
+    authorization: basicAuth(clientId, clientSecret),
     "content-type": "application/json",
     accept: "application/json",
   };
 }
 
 const apiBase = () => (process.env.HUBTEL_API_BASE || "https://api.hubtel.com").replace(/\/$/, "");
-const merchantUrl = (path: string) =>
-  `${apiBase()}/v1/merchantaccount/merchants/${process.env.HUBTEL_MERCHANT_ACCOUNT_NUMBER}${path}`;
+const merchantUrl = async (path: string) =>
+  `${apiBase()}/v1/merchantaccount/merchants/${(await providerKey("HUBTEL_MERCHANT_ACCOUNT_NUMBER")) ?? ""}${path}`;
 
 /** Hubtel success markers across API generations: ResponseCode "00"/"0000",
  *  status "Success", code "0000" or an explicit TransactionId/checkout token. */
@@ -97,8 +104,8 @@ function isSuccess(status: number, json: any): boolean {
  *  (client id + secret from Messaging → Manage → Programmable SMS).
  *  Body {From, To, Content}; success → {MessageId, Status:"Sent"}. */
 export async function hubtelSmsSend(opts: { senderId: string; recipient: string; content: string }): Promise<HubtelResult<{ messageId: string }>> {
-  const clientId = process.env.SMS_HUBTEL_CLIENT_ID || process.env.HUBTEL_CLIENT_ID;
-  const clientSecret = process.env.SMS_HUBTEL_CLIENT_SECRET || process.env.HUBTEL_CLIENT_SECRET;
+  const clientId = ((await providerKey("SMS_HUBTEL_CLIENT_ID")) || (await providerKey("HUBTEL_CLIENT_ID"))) ?? "";
+  const clientSecret = ((await providerKey("SMS_HUBTEL_CLIENT_SECRET")) || (await providerKey("HUBTEL_CLIENT_SECRET"))) ?? "";
   const base = (process.env.HUBTEL_SMS_BASE || "https://smsc.hubtel.com").replace(/\/$/, "");
   try {
     const { status, json } = await hubtelFetch(`${base}/v1/messages/send`, {
@@ -129,9 +136,9 @@ export type ReceiveMoneyArgs = {
 
 export async function hubtelReceiveMoney(args: ReceiveMoneyArgs): Promise<HubtelResult<{ transactionId: string | null }>> {
   try {
-    const { status, json } = await hubtelFetch(merchantUrl("/receive/mobilemoney"), {
+    const { status, json } = await hubtelFetch(await merchantUrl("/receive/mobilemoney"), {
       method: "POST",
-      headers: authHeaders(),
+      headers: await authHeaders(),
       body: JSON.stringify({
         CustomerName: args.customerName,
         CustomerEmail: "none@hubtel.invalid", // required by some builds; opaque to the payer
@@ -169,7 +176,7 @@ export async function hubtelCreateCheckout(opts: {
   try {
     const { status, json } = await hubtelFetch(`${apiBase()}/v1/merchantaccount/onlinecheckout/invoice/create`, {
       method: "POST",
-      headers: authHeaders(),
+      headers: await authHeaders(),
       body: JSON.stringify({
         invoice: {
           items: opts.items.map((i) => ({ name: i.name, quantity: i.quantity, unitPrice: i.unitPrice, totalPrice: i.totalPrice })),
@@ -200,7 +207,7 @@ export async function hubtelCheckoutStatus(token: string): Promise<HubtelResult<
   try {
     const { status, json } = await hubtelFetch(
       `${apiBase()}/v1/merchantaccount/onlinecheckout/invoice/status/${encodeURIComponent(token)}`,
-      { method: "GET", headers: authHeaders() },
+      { method: "GET", headers: await authHeaders() },
     );
     if (status >= 400) return { ok: false, error: `Hubtel HTTP ${status}` };
     const st = String(json?.status ?? json?.Status ?? json?.data?.status ?? json?.Data?.Status ?? "").toLowerCase();
@@ -220,9 +227,9 @@ export async function hubtelTransactionStatus(opts: { transactionId?: string | n
     const qs = new URLSearchParams();
     if (opts.transactionId) qs.set("TransactionId", opts.transactionId);
     if (opts.clientReference) qs.set("ClientReference", opts.clientReference);
-    const { status, json } = await hubtelFetch(`${merchantUrl("/transactions/status")}?${qs.toString()}`, {
+    const { status, json } = await hubtelFetch(`${await merchantUrl("/transactions/status")}?${qs.toString()}`, {
       method: "GET",
-      headers: authHeaders(),
+      headers: await authHeaders(),
     });
     if (status >= 400) return { ok: false, error: `Hubtel HTTP ${status}` };
     // common shapes: {Transaction:{Status}} | {data:{Status}} | {Status}
@@ -243,9 +250,9 @@ export async function hubtelSendMoney(opts: {
   recipientName: string; recipientMsisdn: string; amount: number; description: string; clientReference: string; callbackUrl?: string;
 }): Promise<HubtelResult<{ transactionId: string | null }>> {
   try {
-    const { status, json } = await hubtelFetch(merchantUrl("/send/mobilemoney"), {
+    const { status, json } = await hubtelFetch(await merchantUrl("/send/mobilemoney"), {
       method: "POST",
-      headers: authHeaders(),
+      headers: await authHeaders(),
       body: JSON.stringify({
         RecipientName: opts.recipientName,
         RecipientMsisdn: opts.recipientMsisdn,
@@ -264,9 +271,9 @@ export async function hubtelSendMoney(opts: {
 
 export async function hubtelRefund(opts: { transactionId: string; amount: number; description?: string; clientReference?: string }): Promise<HubtelResult> {
   try {
-    const { status, json } = await hubtelFetch(merchantUrl("/transactions/refund"), {
+    const { status, json } = await hubtelFetch(await merchantUrl("/transactions/refund"), {
       method: "POST",
-      headers: authHeaders(),
+      headers: await authHeaders(),
       body: JSON.stringify({
         TransactionId: opts.transactionId,
         Amount: Number(opts.amount.toFixed(2)),

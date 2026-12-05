@@ -16,10 +16,11 @@ import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
-import { StatCard, StatusBadge, EmptyState } from "@/components/ui-helpers";
+import { StatCard, StatusBadge, EmptyState, downloadCsv } from "@/components/ui-helpers";
 import { fmtCedi } from "@/lib/format";
 import { toast } from "@/hooks/use-toast";
-import { Layers, Plus, Pencil, Trash2, CheckCircle2, XCircle, UserPlus, FileSpreadsheet, Ticket, Power, Utensils, Sparkles } from "lucide-react";
+import { DateField } from "@/components/date-field";
+import { Layers, Plus, Pencil, Trash2, CheckCircle2, XCircle, UserPlus, FileSpreadsheet, Ticket, Power, Utensils, Sparkles, BarChart3 } from "lucide-react";
 
 /** Human chips for a daily-service profile scope ("All daily fees" / "Lunch + Breakfast"). */
 export function profileScopeChips(p: { category: string; serviceIds: string; feeItemName: string }, services: { id: string; name: string }[]): string[] {
@@ -553,5 +554,205 @@ function ApplyProfileDialog({ profile, data, students, onOpenChange, onDone }: {
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+// ── wave 93 — Analytics tab: what the concessions actually cost ──────────────
+// Money comes from invoices' concession lines (server-side), usage from the
+// live assignment ledger — grouped monthly, per concession and per learner.
+type DiscountAnalytics = {
+  window: { from: string | null; to: string | null };
+  totals: { invoiceDiscountCents: number; billCount: number; pendingApplications: number; activeApplications: number; rejectedApplications: number; revokedApplications: number; concessions: number; activeConcessions: number };
+  monthly: { month: string; discountCents: number; billCount: number }[];
+  byReason: { reason: string; billCount: number; discountCents: number }[];
+  byDiscount: { id: string; kind: "catalog" | "profile"; name: string; method: string; value: number; scope: string; active: boolean; activeUses: number; pendingUses: number; everUses: number }[];
+  topStudents: { studentId: string; name: string; discountCents: number; billCount: number }[];
+};
+
+/* "2026-09" → "Sep 26" */
+const MONTH_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const monthLabel = (m: string) => {
+  const [y, mo] = m.split("-");
+  return `${MONTH_SHORT[Number(mo) - 1] ?? m} ${y?.slice(2)}`;
+};
+
+export function DiscountAnalyticsTab() {
+  const { currentSchoolId } = useStore();
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
+  const [data, setData] = useState<DiscountAnalytics | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const load = () => {
+    if (!currentSchoolId) return;
+    setBusy(true);
+    /* from/to optional — omit for the all-time view */
+    const params = new URLSearchParams({ action: "analytics" });
+    if (from) params.set("from", from);
+    if (to) params.set("to", to);
+    apiGet<DiscountAnalytics>(`/api/school/${currentSchoolId}/ops/discounts?${params.toString()}`)
+      .then(setData)
+      .catch((e) => toast({ title: "Could not load analytics", description: e.message, variant: "destructive" }))
+      .finally(() => setBusy(false));
+  };
+  useEffect(() => { load(); }, []); // eslint-disable-line react-hooks/set-state-in-effect
+
+  const hasData = !!data && (data.totals.billCount > 0 || data.byDiscount.length > 0);
+  const maxMonthly = Math.max(1, ...(data?.monthly ?? []).map((m) => m.discountCents));
+
+  function exportCsv() {
+    if (!data) return;
+    const header = ["Concession", "Kind", "Method", "Value", "Scope", "Active uses", "Pending uses", "Total uses"];
+    const lines = data.byDiscount.map((d) => [d.name, d.kind === "catalog" ? "Catalog" : "Profile", d.method, d.method === "PERCENT" ? `${d.value}%` : (d.value / 100).toFixed(2), d.scope === "INVOICE" ? "Termly invoices" : "Daily fees", d.activeUses, d.pendingUses, d.everUses]);
+    downloadCsv(`Discount_Analytics_${data.window.from ?? "all"}_${data.window.to ?? "all"}.csv`, header, lines);
+  }
+
+  return (
+    <div className="space-y-4">
+      <Card className="no-print">
+        <CardContent className="pt-4 flex flex-wrap gap-2 items-end">
+          <div className="space-y-1"><Label className="text-xs">From</Label><DateField value={from} onChange={(v) => setFrom(v ?? "")} className="h-9 w-40" /></div>
+          <div className="space-y-1"><Label className="text-xs">To</Label><DateField value={to} onChange={(v) => setTo(v ?? "")} className="h-9 w-40" /></div>
+          <Button size="sm" className="h-9 gap-1.5" onClick={load} disabled={busy}><BarChart3 className="size-4" /> {busy ? "Loading…" : "Apply"}</Button>
+          <p className="w-full text-xs text-muted-foreground">Leave both blank for the all-time view. Money = concession lines granted on invoices; uses = live learner assignments.</p>
+        </CardContent>
+      </Card>
+
+      {!hasData ? (
+        <Card><CardContent><EmptyState icon={<Sparkles className="size-5" />} title="No concessions recorded in this window" hint="Grant a discount or assign a profile, then generate invoices — the cost shows up here." /></CardContent></Card>
+      ) : (
+        <>
+          {/* stat grid */}
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+            <StatCard icon={<Sparkles className="size-4" />} label="Concessions granted" value={fmtCedi(data.totals.invoiceDiscountCents, { compact: true })} tone="primary" sub={`${data.totals.billCount} discounted bill${data.totals.billCount === 1 ? "" : "s"}`} />
+            <StatCard icon={<FileSpreadsheet className="size-4" />} label="Discounted bills" value={data.totals.billCount} sub="invoices with a concession" />
+            <StatCard icon={<CheckCircle2 className="size-4" />} label="Active applications" value={data.totals.activeApplications} sub="learner assignments live now" />
+            <StatCard icon={<Layers className="size-4" />} label="Pending" value={data.totals.pendingApplications} tone={data.totals.pendingApplications ? "gold" : "default"} sub="awaiting approval" />
+            <StatCard icon={<Ticket className="size-4" />} label="Active concessions" value={`${data.totals.activeConcessions}/${data.totals.concessions}`} sub="catalog discounts + profiles" />
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            {/* monthly concession cost — proportional div bars, no chart lib */}
+            <Card>
+              <CardHeader className="pb-3"><CardTitle className="text-base flex items-center gap-2"><BarChart3 className="size-4 text-primary" /> Monthly concession cost</CardTitle></CardHeader>
+              <CardContent className="space-y-3">
+                {data.monthly.length === 0 && <EmptyState title="No discounted bills in this window" />}
+                {data.monthly.map((m) => (
+                  <div key={m.month}>
+                    <div className="flex justify-between text-sm">
+                      <span>{monthLabel(m.month)} <span className="text-xs text-muted-foreground">· {m.billCount} bill{m.billCount === 1 ? "" : "s"}</span></span>
+                      <span className="tabular-nums font-semibold">{fmtCedi(m.discountCents)}</span>
+                    </div>
+                    <div className="h-1.5 rounded-full bg-secondary mt-1 overflow-hidden">
+                      <div className="h-full bg-amber-600" style={{ width: `${Math.round((m.discountCents / maxMonthly) * 100)}%` }} />
+                    </div>
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
+
+            {/* by reason */}
+            <Card>
+              <CardHeader className="pb-3"><CardTitle className="text-base">Concessions by reason</CardTitle></CardHeader>
+              <CardContent className="p-0">
+                <div className="overflow-x-auto nice-scroll max-h-[300px]">
+                  <table className="w-full text-sm">
+                    <thead className="sticky top-0 bg-secondary/70 backdrop-blur">
+                      <tr className="text-left border-b text-xs uppercase tracking-wide text-muted-foreground">
+                        <th className="px-3 py-2.5 font-medium">Reason recorded</th>
+                        <th className="px-3 py-2.5 font-medium text-right">Bills</th>
+                        <th className="px-3 py-2.5 font-medium text-right">Value</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {data.byReason.length === 0 && <tr><td colSpan={3}><EmptyState title="No reasons recorded" hint="Add a reason when assigning a concession so this stays meaningful." /></td></tr>}
+                      {data.byReason.map((r) => (
+                        <tr key={r.reason} className="border-b last:border-0 hover:bg-secondary/30">
+                          <td className="px-3 py-2.5">{r.reason}</td>
+                          <td className="px-3 py-2.5 text-right tabular-nums">{r.billCount}</td>
+                          <td className="px-3 py-2.5 text-right tabular-nums font-semibold text-amber-600">{fmtCedi(r.discountCents)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </CardContent>
+            </Card>
+          </div>
+
+          {/* by concession */}
+          <Card>
+            <CardHeader className="pb-3 flex-row items-center justify-between space-y-0 flex-wrap gap-2">
+              <CardTitle className="text-base">By concession — catalog discounts &amp; welfare profiles</CardTitle>
+              <Button size="sm" variant="outline" className="h-8 gap-1" onClick={exportCsv} disabled={!data.byDiscount.length}><FileSpreadsheet className="size-3.5" /> Export CSV</Button>
+            </CardHeader>
+            <CardContent className="p-0">
+              <div className="overflow-x-auto nice-scroll max-h-[420px]">
+                <table className="w-full text-sm">
+                  <thead className="sticky top-0 bg-secondary/70 backdrop-blur">
+                    <tr className="text-left border-b text-xs uppercase tracking-wide text-muted-foreground">
+                      <th className="px-3 py-2.5 font-medium">Concession</th>
+                      <th className="px-3 py-2.5 font-medium hidden sm:table-cell">Kind</th>
+                      <th className="px-3 py-2.5 font-medium">Deal</th>
+                      <th className="px-3 py-2.5 font-medium hidden md:table-cell">Scope</th>
+                      <th className="px-3 py-2.5 font-medium text-right">Active</th>
+                      <th className="px-3 py-2.5 font-medium text-right">Pending</th>
+                      <th className="px-3 py-2.5 font-medium text-right">Ever assigned</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {data.byDiscount.length === 0 && <tr><td colSpan={7}><EmptyState title="No concessions configured yet" /></td></tr>}
+                    {data.byDiscount.map((d) => (
+                      <tr key={`${d.kind}-${d.id}`} className={`border-b last:border-0 hover:bg-secondary/30 ${d.active ? "" : "opacity-60"}`}>
+                        <td className="px-3 py-2.5">
+                          <div className="font-medium">{d.name}</div>
+                          {!d.active && <Badge variant="outline" className="text-[10px]">paused</Badge>}
+                        </td>
+                        <td className="px-3 py-2.5 hidden sm:table-cell">
+                          <Badge variant={d.kind === "catalog" ? "outline" : "secondary"} className="text-[10px]">{d.kind === "catalog" ? "Catalog" : "Profile"}</Badge>
+                        </td>
+                        <td className="px-3 py-2.5 tabular-nums">{d.method === "PERCENT" ? `${d.value}%` : fmtCedi(d.value)}</td>
+                        <td className="px-3 py-2.5 hidden md:table-cell text-muted-foreground text-xs">{d.scope === "INVOICE" ? "Termly invoices" : "Daily fees"}</td>
+                        <td className="px-3 py-2.5 text-right tabular-nums text-emerald-600 font-semibold">{d.activeUses}</td>
+                        <td className="px-3 py-2.5 text-right tabular-nums">{d.pendingUses || <span className="text-muted-foreground">—</span>}</td>
+                        <td className="px-3 py-2.5 text-right tabular-nums text-muted-foreground">{d.everUses}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* top learners */}
+          <Card>
+            <CardHeader className="pb-3"><CardTitle className="text-base">Top learners by concession value</CardTitle></CardHeader>
+            <CardContent className="p-0">
+              <div className="overflow-x-auto nice-scroll">
+                <table className="w-full text-sm">
+                  <thead className="sticky top-0 bg-secondary/70 backdrop-blur">
+                    <tr className="text-left border-b text-xs uppercase tracking-wide text-muted-foreground">
+                      <th className="px-3 py-2.5 font-medium">Learner</th>
+                      <th className="px-3 py-2.5 font-medium text-right">Bills</th>
+                      <th className="px-3 py-2.5 font-medium text-right">Total conceded</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {data.topStudents.length === 0 && <tr><td colSpan={3}><EmptyState title="No discounted learners in this window" /></td></tr>}
+                    {data.topStudents.map((s) => (
+                      <tr key={s.studentId} className="border-b last:border-0 hover:bg-secondary/30">
+                        <td className="px-3 py-2.5 font-medium">{s.name}</td>
+                        <td className="px-3 py-2.5 text-right tabular-nums">{s.billCount}</td>
+                        <td className="px-3 py-2.5 text-right tabular-nums font-semibold text-amber-600">{fmtCedi(s.discountCents)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </CardContent>
+          </Card>
+        </>
+      )}
+    </div>
   );
 }

@@ -8,7 +8,7 @@
    recent collections with edit (void & re-take) / delete (void) / reprint
    actions, tendered/change rail, held baskets, printable dining coupons and
    receipt printing. ── */
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useStore } from "@/lib/store";
 import { apiGet, apiPost, apiPostQueueable } from "@/lib/api";
 import { nextOfflineReceiptNo } from "@/lib/offline-codes";
@@ -18,6 +18,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch"; // wave 93 — standing-order toggle (same shadcn Switch the settings screens use)
 import { DateField } from "@/components/date-field";
 import { EmptyState, LoadingBlock } from "@/components/ui-helpers";
 import { CEDI, fmtCedi, fmtDate, fmtDateTime, PAYMENT_LABELS } from "@/lib/format";
@@ -28,19 +29,35 @@ import {
   UtensilsCrossed, Droplets, BookOpenCheck, Coffee, Bus, Wallet, Search, Printer, UserCheck,
   PauseCircle, PlayCircle, Trash2, Ticket, TrendingUp, HandCoins, AlertTriangle, CheckCircle2,
   GraduationCap, Percent, X, Banknote, CircleDollarSign, SplitSquareHorizontal, Pencil, Plus, Gift,
+  ChevronDown, Clock, Repeat,
 } from "lucide-react";
 
 /* ── types ── */
 type ServiceKpi = {
   id: string; name: string; category: string; chargeMode: string; active: boolean; price: number;
   today: { billed: number; collected: number; count: number; owedCount: number };
+  classRates?: { classroomId: string; classroom: string; price: number }[];
+};
+/* one row of today's school-wide DAILY collections (CI3 today's takings table) */
+type TodayPayment = {
+  id: string; receiptNo: string; amount: number; method: string; paidAt: string;
+  student: string; studentId?: string; classroom?: string | null; category?: string;
+  items?: { name: string; amountCents: number }[];
 };
 type KpiData = {
   date: string;
   services: ServiceKpi[];
   today: { charged: number; collected: number; owed: number; count: number };
-  posPayments: { id: string; receiptNo: string; amount: number; method: string; paidAt: string; student: string }[];
+  posPayments: TodayPayment[];
   settings: { classrooms: { id: string; name: string }[] };
+};
+/* WEEKLY service expected/unpaid report (CI3 water_weekly_report) */
+type WeeklyReportData = {
+  date: string; weekStart: string; weekEnd: string;
+  service: { id: string; name: string; category: string };
+  expectedLearners: number; paidCount: number; unpaidCount: number; waivedCount: number;
+  expectedTotal: number; collectedTotal: number;
+  unpaid: { studentId: string; student: string; classroom: string | null; rateCents: number; arrearsCents: number }[];
 };
 type PortalCard = {
   kind: "DAILY"; serviceId: string; name: string; category: string;
@@ -49,6 +66,7 @@ type PortalCard = {
   hidden: boolean; optional: boolean;
   optOut: { status: string; reason: string | null } | null;
   optedIn: { status: string; reason: string | null } | null;
+  autoOptIn: boolean; // wave 93 — standing-order subscription (persistent opt-in at the counter)
   arrearsCents: number; prepaidCents: number;
   weekly: boolean; weeklyBilledThisWeek: boolean; weekdays: string;
   today: { amountCents: number; status: string; usage: string | null; paymentId: string | null } | null;
@@ -97,19 +115,102 @@ const USE_OPTS = [
   { v: "NOT_USING", label: "Not using bus" },
 ];
 
+const NO_TODAY: TodayPayment[] = [];
+
+/* ── today's collections (CI3 school-wide takings panel, L1119–1127 +
+   L2327–2452): every DAILY receipt of the day with a text filter and per-row
+   print / edit (void & re-take) actions. Kept in its own component so filter
+   typing never re-renders the POS form; the list itself filters via useMemo. ── */
+const TodayCollections = memo(function TodayCollections({ payments, onPrint, onEdit }: {
+  payments: TodayPayment[];
+  onPrint: (p: { id: string; receiptNo: string }) => void;
+  onEdit: (p: TodayPayment) => void;
+}) {
+  const [open, setOpen] = useState(true);
+  const [filter, setFilter] = useState("");
+  const rows = useMemo(() => {
+    const q = filter.trim().toLowerCase();
+    if (!q) return payments;
+    return payments.filter((p) =>
+      p.student.toLowerCase().includes(q) ||
+      (p.classroom ?? "").toLowerCase().includes(q) ||
+      p.receiptNo.toLowerCase().includes(q));
+  }, [payments, filter]);
+  const total = useMemo(() => payments.reduce((s, p) => s + p.amount, 0), [payments]);
+  if (!payments.length && !filter) return null; // nothing collected yet — hide the panel
+  return (
+    <div className="rounded-xl border bg-card">
+      <button onClick={() => setOpen(!open)} className="w-full px-3 py-2 flex items-center gap-2 text-left" aria-expanded={open}>
+        <ChevronDown className={cn("size-4 text-muted-foreground transition-transform", open && "rotate-180")} />
+        <TrendingUp className="size-3.5 text-primary" />
+        <span className="text-xs font-semibold">Today&apos;s collections</span>
+        <Badge variant="secondary" className="text-[10px] tabular-nums">{payments.length}</Badge>
+        <span className="ml-auto text-xs font-bold tabular-nums">{fmtCedi(total)}</span>
+      </button>
+      {open && (
+        <div className="border-t p-2 space-y-2">
+          <div className="relative">
+            <Search className="size-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
+            <Input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Filter by name, class or receipt no…" className="h-8 pl-8 text-xs" aria-label="Filter today's collections" />
+          </div>
+          <div className="max-h-96 overflow-y-auto nice-scroll space-y-1">
+            {rows.length ? rows.map((p) => (
+              <div key={p.id} className="group flex items-center justify-between gap-2 rounded-lg bg-secondary/50 px-2.5 py-1.5 hover:bg-secondary transition-colors">
+                <div className="min-w-0">
+                  <div className="text-xs font-medium truncate">{p.student}{p.classroom ? <span className="text-muted-foreground font-normal"> · {p.classroom}</span> : null}</div>
+                  <div className="text-[10px] text-muted-foreground truncate">
+                    {new Date(p.paidAt).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })} · {PAYMENT_LABELS[p.method] ?? p.method}
+                    {!!p.items?.length && ` · ${p.items.map((it) => `${it.name} ${(it.amountCents / 100).toFixed(2)}`).join(" + ")}`}
+                  </div>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <div className="text-right">
+                    <div className="text-xs font-bold tabular-nums">{fmtCedi(p.amount)}</div>
+                    <div className="text-[10px] text-muted-foreground font-mono">{p.receiptNo}</div>
+                  </div>
+                  <div className="flex gap-0.5 opacity-60 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
+                    <Button size="sm" variant="ghost" className="size-7 p-0 text-indigo-600 hover:text-indigo-500 dark:text-indigo-400" title="Print receipt" onClick={() => onPrint(p)}>
+                      <Printer className="size-3.5" />
+                      <span className="sr-only">Print {p.receiptNo}</span>
+                    </Button>
+                    <Button size="sm" variant="ghost" className="size-7 p-0 text-emerald-600 hover:text-emerald-500 dark:text-emerald-400" title="Edit — void & re-take this collection" onClick={() => onEdit(p)}>
+                      <Pencil className="size-3.5" />
+                      <span className="sr-only">Edit {p.receiptNo}</span>
+                    </Button>
+                  </div>
+                </div>
+              </div>
+            )) : <div className="text-xs text-muted-foreground text-center py-4">No collections match “{filter}”.</div>}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+});
+
 export function FeeCollectionPortal({ online, canInvoice, onDone }: { online: boolean; canInvoice: boolean; onDone?: () => void }) {
-  const { currentSchoolId } = useStore();
+  const { currentSchoolId, setModule } = useStore();
   const S = currentSchoolId ?? "";
 
-  /* ── KPI strip data (today's takings per fee type) ── */
+  /* ── KPI strip data (today's takings per fee type) — polled every 30s (CI3
+     auto-refresh parity); an in-flight ref keeps a slow request from stacking,
+     and a failed poll keeps the last snapshot ── */
   const [kpi, setKpi] = useState<KpiData | null>(null);
+  const kpiInFlight = useRef(false);
   const loadKpi = useCallback(() => {
-    if (!S) return;
+    if (!S || kpiInFlight.current) return;
+    kpiInFlight.current = true;
     apiGet<KpiData>(`/api/school/${S}/ops/daily?date=${todayStr()}`)
       .then(setKpi)
-      .catch(() => setKpi(null));
+      .catch(() => { /* a failed poll keeps the last snapshot */ })
+      .finally(() => { kpiInFlight.current = false; });
   }, [S]);
   useEffect(() => { loadKpi(); }, [loadKpi]);
+  useEffect(() => {
+    if (!online) return; // no point polling while offline — the queue holds the writes
+    const iv = setInterval(loadKpi, 30_000);
+    return () => clearInterval(iv);
+  }, [loadKpi, online]);
 
   /* ── learner picker (server search, select2 parity) ── */
   const [query, setQuery] = useState("");
@@ -126,8 +227,42 @@ export function FeeCollectionPortal({ online, canInvoice, onDone }: { online: bo
     return () => clearTimeout(t);
   }, [query, S]);
 
+  /* ── keyboard accelerators (CI3 L1411–1427, L2047–2050): Ctrl+F / F3 jump to
+     the learner search (browser find suppressed — Esc clearing is kept on the
+     input itself) ── */
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (((e.key === "f" || e.key === "F") && (e.ctrlKey || e.metaKey)) || e.key === "F3") {
+        if (document.querySelector('[role="dialog"][data-state="open"]')) return; // a dialog owns the keyboard
+        e.preventDefault();
+        searchRef.current?.focus();
+        searchRef.current?.select();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+  useEffect(() => { searchRef.current?.focus(); }, []); // auto-focus the search on mount
+
   /* ── the loaded learner + portal payload ── */
   const [date, setDate] = useState(todayStr());
+
+  /* wave 93 — counter clock: live HH:MM:SS beside the working date in the
+     sticky strip. The time state starts empty so SSR/CSR agree (set in the
+     effect, ticking each second). */
+  const [now, setNow] = useState<number | null>(null);
+  useEffect(() => {
+    setNow(Date.now());
+    const iv = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(iv);
+  }, []);
+  const clockDate = useMemo(() => {
+    if (!date) return "";
+    // local-midnight parse — the weekday must match the counter's calendar
+    return new Date(`${date}T00:00:00`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric" });
+  }, [date]);
+  const clockTime = now ? new Date(now).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", second: "2-digit" }) : "--:--:--";
+
   const [info, setInfo] = useState<PortalInfo | null>(null);
   const [infoLoading, setInfoLoading] = useState(false);
   const loadInfo = useCallback((studentId: string, on: string) => {
@@ -142,7 +277,9 @@ export function FeeCollectionPortal({ online, canInvoice, onDone }: { online: bo
         d.cards.forEach((c) => {
           if (c.optOut?.status === "APPROVED") return;
           if (c.weekly && c.weeklyBilledThisWeek) return; // water already paid this week
-          if (c.optional && !(c.optedIn?.status === "APPROVED")) return; // breakfast off unless opted in
+          // wave 93 — standing orders (autoOptIn) prefill too; an approved OPT_OUT still wins above
+          if (c.optional && !(c.optedIn?.status === "APPROVED") && !c.autoOptIn) return; // breakfast off unless opted in / on a standing order
+          if (c.today?.status === "PAID") return; // CI3 L1906–1937: already settled today (e.g. wallet auto-deduct) — never auto-check, the excess would bank as unwanted advance
           if (c.arrearsCents > 0 || c.discountedCents > 0) {
             pre[c.serviceId] = ((c.arrearsCents > 0 ? c.arrearsCents : c.discountedCents) / 100).toFixed(2);
             on_[c.serviceId] = true;
@@ -183,14 +320,37 @@ export function FeeCollectionPortal({ online, canInvoice, onDone }: { online: bo
   const [reportRows, setReportRows] = useState<CouponRow[] | null>(null);
   const [couponOpen, setCouponOpen] = useState(false);
 
+  /* ── weekly expected/unpaid report (CI3 water_weekly_report): WKLY KPI cards
+     open the week's register instead of the today register ── */
+  const [weeklySvc, setWeeklySvc] = useState<ServiceKpi | null>(null);
+  const [weeklyData, setWeeklyData] = useState<WeeklyReportData | null>(null);
+
+  /* ── wallet top-up from the counter (CI3 prepaid/transport top-up parity) ── */
+  const [topUpOpen, setTopUpOpen] = useState(false);
+  const [topUpWallet, setTopUpWallet] = useState<"PREPAID" | "TRANSPORT">("PREPAID");
+  const [topUpAmount, setTopUpAmount] = useState("");
+  const [topUpNote, setTopUpNote] = useState("");
+  const [topUpBusy, setTopUpBusy] = useState(false);
+
   /* ── split payment mode (CI3 daily_fee_payment_splits parity) ── */
   const [splitOn, setSplitOn] = useState(false);
   const [splits, setSplits] = useState<{ method: string; amount: string; reference: string }[]>([]);
 
   /* ── edit mode: the voided receipt being re-taken (CI3 editModeIndicator) ── */
   const [editing, setEditing] = useState<{ receiptNo: string; amountCents: number; method: string; category: string } | null>(null);
-  const [voidConfirm, setVoidConfirm] = useState<{ mode: "edit" | "delete"; payment: { id: string; receiptNo: string; amountCents: number; method: string; category: string; paidAt: string }; reason: string } | null>(null);
+  const [voidConfirm, setVoidConfirm] = useState<{ mode: "edit" | "delete"; payment: { id: string; receiptNo: string; amountCents: number; method: string; category: string; paidAt: string; studentId?: string }; reason: string } | null>(null);
   const [voidBusy, setVoidBusy] = useState(false);
+
+  /* CI3 keyboard parity: once a learner loads, the cursor jumps to the
+     amount-tendered box (stamped per learner so reloads don't steal focus) */
+  const tenderedRef = useRef<HTMLInputElement | null>(null);
+  const focusStampedStudent = useRef<string | null>(null);
+  useEffect(() => {
+    if (!info || infoLoading) return;
+    if (focusStampedStudent.current === info.student.id) return;
+    focusStampedStudent.current = info.student.id;
+    tenderedRef.current?.focus();
+  }, [info, infoLoading]);
 
   const fmt = fmtCedi;
   const cent = (s: string) => Math.round(parseFloat(s || "0") * 100) || 0;
@@ -257,6 +417,28 @@ export function FeeCollectionPortal({ online, canInvoice, onDone }: { online: bo
     }
   };
 
+  /* wave 93 — standing order (persistent subscription) toggle: flips the
+     learner's autoOptIn on one optional service (perm daily.collect). Deliberately
+     NOT queueable — the optimistic flip is settled from the live response, so
+     offline shows an error toast instead of queueing. */
+  const [subBusy, setSubBusy] = useState<string | null>(null);
+  const setSubscription = async (c: PortalCard, on: boolean) => {
+    if (!info || !S) return;
+    if (!online) { toast({ title: "Needs a connection", description: "Standing orders can't be changed offline — reconnect and try again.", variant: "destructive" }); return; }
+    setSubBusy(c.serviceId);
+    // optimistic: the chip and prefill state react at once, rolled back on failure
+    setInfo((cur) => cur ? { ...cur, cards: cur.cards.map((x) => (x.serviceId === c.serviceId ? { ...x, autoOptIn: on } : x)) } : cur);
+    try {
+      await apiPost(`/api/school/${S}/ops/daily`, { action: "set-subscription", studentId: info.student.id, serviceId: c.serviceId, autoOptIn: on });
+      toast(on
+        ? { title: `Standing order on — ${c.name} will prefill every day`, description: info.student.name }
+        : { title: "Standing order off", description: `${c.name} no longer auto-prefills for ${info.student.name}.` });
+    } catch (e: any) {
+      setInfo((cur) => cur ? { ...cur, cards: cur.cards.map((x) => (x.serviceId === c.serviceId ? { ...x, autoOptIn: !on } : x)) } : cur); // roll back
+      toast({ title: "Could not update the standing order", description: e.message, variant: "destructive" });
+    } finally { setSubBusy(null); }
+  };
+
   /* ── split helpers: parts must sum to the WHOLE collection (daily items +
      invoice bills — wave 59 full split). The parts are allocated across the
      receipts in order: the daily receipt first, then each invoice receipt; a
@@ -291,6 +473,7 @@ export function FeeCollectionPortal({ online, canInvoice, onDone }: { online: bo
     setEditing(null);
     setSplitOn(false);
     setSplits([]);
+    focusStampedStudent.current = null; // re-focus tendered when the (re)picked learner loads
     loadInfo(m.id, todayStr());
   };
 
@@ -308,6 +491,7 @@ export function FeeCollectionPortal({ online, canInvoice, onDone }: { online: bo
     setEditing(null);
     setSplitOn(false);
     setSplits([]);
+    focusStampedStudent.current = null;
     searchRef.current?.focus();
   };
 
@@ -434,12 +618,16 @@ export function FeeCollectionPortal({ online, canInvoice, onDone }: { online: bo
   }
 
   /* ── recent-collection row actions (CI3 edit/delete/print) ── */
-  const askVoid = (mode: "edit" | "delete", p: { id: string; receiptNo: string; amountCents: number; method: string; category: string; paidAt: string }) =>
-    setVoidConfirm({ mode, payment: p, reason: "" });
+  const askVoid = useCallback((mode: "edit" | "delete", p: { id: string; receiptNo: string; amountCents: number; method: string; category: string; paidAt: string; studentId?: string }) =>
+    setVoidConfirm({ mode, payment: p, reason: "" }), []);
 
   const doVoid = async () => {
     const v = voidConfirm;
-    if (!v || !S || !info) return;
+    if (!v || !S) return;
+    // the receipt's own learner when the row came from the school-wide feed,
+    // the open learner otherwise (per-learner recent list)
+    const sid = v.payment.studentId ?? info?.student.id;
+    if (!sid) return;
     setVoidBusy(true);
     try {
       const r = await apiPost<{ receiptNo: string; chargesReArmed?: number; advancesReversed?: number; invoiceReversed?: number }>(`/api/school/${S}/ops/cashier`, {
@@ -450,10 +638,10 @@ export function FeeCollectionPortal({ online, canInvoice, onDone }: { online: bo
         setDate(on);
         setEditing({ receiptNo: v.payment.receiptNo, amountCents: v.payment.amountCents, method: v.payment.method, category: v.payment.category });
         toast({ title: `${r.receiptNo} voided — edit mode`, description: "Charges are back as arrears; re-take the collection below." });
-        loadInfo(info.student.id, on);
+        loadInfo(sid, on);
       } else {
         toast({ title: "Payment voided", description: `${r.receiptNo} reversed — charges re-armed${r.invoiceReversed ? `, invoice paid reduced by ${fmt(r.invoiceReversed)}` : ""}.` });
-        loadInfo(info.student.id, date);
+        if (info) loadInfo(info.student.id, date);
       }
       setVoidConfirm(null);
       loadKpi();
@@ -463,7 +651,7 @@ export function FeeCollectionPortal({ online, canInvoice, onDone }: { online: bo
     } finally { setVoidBusy(false); }
   };
 
-  const printRecent = async (p: { id: string; receiptNo: string }) => {
+  const printRecent = useCallback(async (p: { id: string; receiptNo: string }) => {
     if (!S) return;
     try {
       const r = await apiPost<{ receipt: any }>(`/api/school/${S}/ops/cashier`, { action: "receipt-payload", paymentId: p.id });
@@ -472,7 +660,13 @@ export function FeeCollectionPortal({ online, canInvoice, onDone }: { online: bo
     } catch (e: any) {
       toast({ title: "Receipt not printable", description: e.message, variant: "destructive" });
     }
-  };
+  }, [S]);
+
+  /* today's-collections rows reuse the receipt print + edit (void & re-take)
+     flows — stable refs so the memoised panel skips re-renders */
+  const todayRowEdit = useCallback((p: TodayPayment) => {
+    askVoid("edit", { id: p.id, receiptNo: p.receiptNo, amountCents: p.amount, method: p.method, category: p.category ?? "DAILY", paidAt: p.paidAt, studentId: p.studentId });
+  }, [askVoid]);
 
   /* ── hold / load held ── */
   const holdCurrent = () => {
@@ -505,6 +699,75 @@ export function FeeCollectionPortal({ online, canInvoice, onDone }: { online: bo
     setReportSvc(svc);
     setReportRows(null);
     fetchRows(svc.id, "all", todayStr()).then(setReportRows).catch(() => setReportRows([]));
+  };
+
+  /* ── weekly expected/unpaid report (CI3 water_weekly_report, L2454–2501) ── */
+  const openWeeklyReport = (svc: ServiceKpi) => {
+    setWeeklySvc(svc);
+    setWeeklyData(null);
+    if (!S) return;
+    apiGet<WeeklyReportData>(`/api/school/${S}/ops/daily?tab=weekly-report&serviceId=${svc.id}&date=${todayStr()}`)
+      .then(setWeeklyData)
+      .catch((e) => {
+        toast({ title: "Could not load the weekly report", description: e.message, variant: "destructive" });
+        setWeeklySvc(null);
+      });
+  };
+
+  const printWeeklyReport = () => {
+    if (!weeklyData || !weeklySvc) return;
+    const win = window.open("", "_blank", "width=900,height=680");
+    if (!win) { toast({ title: "Pop-up blocked", description: "Allow pop-ups to print the weekly report.", variant: "destructive" }); return; }
+    const outstanding = weeklyData.expectedTotal - weeklyData.collectedTotal;
+    const rows = weeklyData.unpaid.map((u, i) => `<tr>
+        <td style="padding:6px 8px;border-bottom:1px solid #ddd;">${i + 1}</td>
+        <td style="padding:6px 8px;border-bottom:1px solid #ddd;font-weight:600;">${u.student}</td>
+        <td style="padding:6px 8px;border-bottom:1px solid #ddd;">${u.classroom ?? "—"}</td>
+        <td style="padding:6px 8px;border-bottom:1px solid #ddd;text-align:right;">${CEDI}${(u.rateCents / 100).toFixed(2)}</td>
+        <td style="padding:6px 8px;border-bottom:1px solid #ddd;text-align:right;${u.arrearsCents > 0 ? "color:#b91c1c;" : ""}">${CEDI}${(u.arrearsCents / 100).toFixed(2)}</td>
+      </tr>`).join("");
+    win.document.write(`<!doctype html><html><head><title>${weeklySvc.name} — weekly report</title>
+      <style>body{font-family:Arial,Helvetica,sans-serif;padding:18px;color:#111;}
+      h1{font-size:16px;margin:0 0 2px;} .sub{font-size:11px;color:#555;margin-bottom:12px;}
+      .stats{display:flex;gap:10px;margin-bottom:14px;flex-wrap:wrap;}
+      .stat{border:1px solid #ddd;border-radius:8px;padding:8px 14px;text-align:center;}
+      .stat b{display:block;font-size:18px;} .stat span{font-size:10px;color:#555;text-transform:uppercase;}
+      table{width:100%;border-collapse:collapse;font-size:12px;}
+      th{text-align:left;border-bottom:2px solid #333;padding:6px 8px;font-size:11px;text-transform:uppercase;}
+      @media print{@page{margin:12mm;}}</style></head><body>
+      <h1>${weeklySvc.name} — weekly expected / unpaid report</h1>
+      <div class="sub">Week of ${fmtDate(weeklyData.weekStart)} – ${fmtDate(weeklyData.weekEnd)} · printed ${new Date().toLocaleString("en-GB")}</div>
+      <div class="stats">
+        <div class="stat"><span>Expected</span><b>${weeklyData.expectedLearners}</b><span>${CEDI}${(weeklyData.expectedTotal / 100).toFixed(2)}</span></div>
+        <div class="stat"><span>Paid</span><b>${weeklyData.paidCount}</b><span>${CEDI}${(weeklyData.collectedTotal / 100).toFixed(2)}</span></div>
+        <div class="stat"><span>Unpaid</span><b>${weeklyData.unpaidCount}</b><span>${CEDI}${(outstanding / 100).toFixed(2)} outstanding</span></div>
+      </div>
+      <table><thead><tr><th>#</th><th>Learner</th><th>Class</th><th style="text-align:right">Weekly rate</th><th style="text-align:right">Arrears</th></tr></thead><tbody>${rows}</tbody></table>
+      <script>setTimeout(function(){window.print()},400)</script></body></html>`);
+    win.document.close();
+  };
+
+  /* ── wallet top-up submit (CI3 counter top-up): the wallet-topup action credits
+     the wallet directly — cash taken at the counter, no receipt method needed ── */
+  const doTopUp = async () => {
+    if (!info || !S) return;
+    const cents = cent(topUpAmount);
+    if (!cents) { toast({ title: "Enter a top-up amount" }); return; }
+    setTopUpBusy(true);
+    try {
+      await apiPost(`/api/school/${S}/ops/daily`, {
+        action: "wallet-topup", studentId: info.student.id, wallet: topUpWallet,
+        amountCents: cents, note: topUpNote.trim() || undefined,
+      });
+      toast({ title: `${topUpWallet === "PREPAID" ? "Prepaid" : "Transport"} wallet topped up`, description: `${info.student.name} +${fmt(cents)} — day charges auto-deduct from it.` });
+      setTopUpOpen(false);
+      setTopUpAmount("");
+      setTopUpNote("");
+      loadInfo(info.student.id, date);
+      onDone?.();
+    } catch (e: any) {
+      toast({ title: "Top-up failed", description: e.message, variant: "destructive" });
+    } finally { setTopUpBusy(false); }
   };
 
   /* ── print coupon (CI3 generateCashierCoupon parity) ── */
@@ -549,6 +812,16 @@ export function FeeCollectionPortal({ online, canInvoice, onDone }: { online: bo
     return kpi.services.filter((s) => s.active).sort((a, b) => (CAT_ORDER[a.category] ?? 9) - (CAT_ORDER[b.category] ?? 9) || a.name.localeCompare(b.name));
   }, [kpi]);
 
+  /* zero cards because the class is missing from the per-class rate matrix
+     (F10) — distinct from "the learner has no fee modules" */
+  const noFeeCards = !!info && !info.fullDiscountAllFees
+    && activeCards.length === 0 && !info.transport && !(canInvoice && info.invoices.some((i) => i.dueCents > 0));
+  const classRateMissing = useMemo(() => {
+    if (!kpi || !info || !noFeeCards) return false;
+    const billable = kpi.services.filter((s) => s.active && s.category !== "TRANSPORT");
+    return billable.length > 0 && !billable.some((s) => (s.classRates ?? []).some((r) => r.classroomId === info.student.classroomId));
+  }, [kpi, info, noFeeCards]);
+
   return (
     <div className="space-y-4">
       {/* ── KPI strip — today's takings per fee type + total, ALL on one row
@@ -557,13 +830,21 @@ export function FeeCollectionPortal({ online, canInvoice, onDone }: { online: bo
       {!kpi && <LoadingBlock label="Counting today's takings…" />}
       {kpi && (
         <div className="sticky top-0 z-10 -mx-1 px-1 pt-1 pb-2 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80">
+          {/* wave 93 — counter clock chip: working date + live time (tabular, subtle) */}
+          <div className="flex justify-end mb-1">
+            <span className="inline-flex items-center gap-1.5 rounded-full border bg-card px-2.5 py-1 text-xs tabular-nums text-muted-foreground shadow-sm">
+              <Clock className="size-3.5 text-primary" />
+              <span className="font-semibold text-foreground">{clockDate}</span>
+              <span>{clockTime}</span>
+            </span>
+          </div>
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-[repeat(var(--n),minmax(0,1fr))] gap-2" style={{ "--n": kpiServices.length + 1 } as CSSProperties}>
             {kpiServices.map((s) => {
               const Icon = CAT_ICON[s.category] ?? Wallet;
               return (
-                <button key={s.id} onClick={() => openReport(s)}
+                <button key={s.id} onClick={() => (s.chargeMode === "WEEKLY" ? openWeeklyReport(s) : openReport(s))}
                   className={cn("rounded-xl p-2.5 text-left text-white shadow-md transition hover:scale-[1.02] hover:shadow-lg focus-visible:outline-2 focus-visible:outline-offset-2", CAT_GRADIENT[s.category] ?? CAT_GRADIENT.OTHER)}
-                  title={`Today's ${s.name} collections — click for the register`}>
+                  title={s.chargeMode === "WEEKLY" ? `This week's ${s.name} collections — click for the weekly report` : `Today's ${s.name} collections — click for the register`}>
                   <div className="flex items-center justify-between gap-1 text-[11px] font-semibold opacity-90">
                     <span className="min-w-0 flex items-center gap-1">
                       <Icon className="size-3.5 shrink-0" />
@@ -627,6 +908,11 @@ export function FeeCollectionPortal({ online, canInvoice, onDone }: { online: bo
         </Button>
       </div>
 
+      {/* ── today's collections — school-wide feed with filter + row actions
+          (CI3 L1119–1127, L2327–2452); memoised so filter typing never
+          re-renders the POS form ── */}
+      <TodayCollections payments={kpi?.posPayments ?? NO_TODAY} onPrint={printRecent} onEdit={todayRowEdit} />
+
       {/* ── empty state ── */}
       {!info && !infoLoading && (
         <EmptyState
@@ -683,6 +969,12 @@ export function FeeCollectionPortal({ online, canInvoice, onDone }: { online: bo
               </button>
             </div>
 
+            {/* CI3 counter top-up (L1113–1115): credit the prepaid or transport
+                wallet without leaving the portal — cash taken at the counter */}
+            <Button variant="outline" size="sm" className="w-full h-8 gap-1.5" onClick={() => setTopUpOpen(true)}>
+              <Plus className="size-3.5 text-emerald-600" /> Top up wallet — prepaid / transport
+            </Button>
+
             {/* recent takings at the counter — edit / delete / print (CI3 parity) */}
             <div className="rounded-xl border bg-card">
               <div className="px-3 py-2 border-b text-xs font-semibold flex items-center gap-1.5"><TrendingUp className="size-3.5 text-primary" /> Recent collections</div>
@@ -726,6 +1018,17 @@ export function FeeCollectionPortal({ online, canInvoice, onDone }: { online: bo
 
           {/* ── MAIN: fee cards + transaction rail ── */}
           <div className="lg:col-span-2 space-y-4">
+            {/* CI3 "already processed today" (L1896–1904): the register is already
+                marked for the date — a visible cue that this is a second interaction */}
+            {info.attendance && (
+              <div className="rounded-xl border border-amber-300/70 bg-amber-50 dark:bg-amber-950/40 p-2.5 flex items-start gap-2.5" role="status">
+                <AlertTriangle className="size-4 text-amber-600 dark:text-amber-400 shrink-0 mt-px" />
+                <div className="text-xs leading-snug text-amber-800 dark:text-amber-200">
+                  <b>Already processed today</b> — attendance is already marked as {info.attendance.status}
+                  {info.attendance.takenBy ? ` (taken by ${info.attendance.takenBy})` : ""}. Check before charging again.
+                </div>
+              </div>
+            )}
             {/* CI3 #fullDiscountMessage — the green hero card replaces the whole
                 fee grid + wallet actions for has_full_discount_on_all_daily_fees */}
             {info.fullDiscountAllFees && (
@@ -776,9 +1079,24 @@ export function FeeCollectionPortal({ online, canInvoice, onDone }: { online: bo
                 row (fee_cards_grid repeat(N, 1fr)); compact stacked card so the
                 row holds 2, 3, 4 or ALL of the learner's module cards.
                 Full-discount learners see the hero card instead (CI3 parity). */}
-            {!info.fullDiscountAllFees && activeCards.length === 0 && !info.transport && !(canInvoice && info.invoices.some((i) => i.dueCents > 0)) && (
+            {noFeeCards && (classRateMissing ? (
+              /* F10 — no cards because the class is missing from the rate matrix:
+                 a distinct amber alert with a deep link to the rates tab */
+              <div className="rounded-xl border border-amber-300/70 bg-amber-50 dark:bg-amber-950/40 p-4 flex flex-wrap items-center gap-3">
+                <AlertTriangle className="size-5 text-amber-600 dark:text-amber-400 shrink-0" />
+                <div className="min-w-0 flex-1">
+                  <div className="text-sm font-bold text-amber-800 dark:text-amber-200">Daily fee rates are not set up for this class</div>
+                  <div className="text-xs text-amber-700/90 dark:text-amber-300/90 mt-0.5">
+                    {info.student.classroom} has no rows in the per-class rate matrix, so no fee cards can load for this learner. Set the class rates to start billing.
+                  </div>
+                </div>
+                <Button size="sm" variant="outline" className="gap-1.5 shrink-0 border-amber-400/60 text-amber-800 dark:text-amber-200 hover:bg-amber-100 dark:hover:bg-amber-900/40" onClick={() => setModule("daily", { tab: "rates" })}>
+                  <Percent className="size-3.5" /> Open fee rates
+                </Button>
+              </div>
+            ) : (
               <EmptyState title="No fee modules for this learner" hint="No active enrolments, transport assignment or open invoices for the date." />
-            )}
+            ))}
             {!info.fullDiscountAllFees && (
             <div className={cn(
               "grid gap-2 md:grid-cols-[repeat(var(--m),minmax(0,1fr))]",
@@ -814,6 +1132,8 @@ export function FeeCollectionPortal({ online, canInvoice, onDone }: { online: bo
                       )}
                       {c.prepaidCents > 0 && <span className="rounded-full bg-white/25 px-1.5 py-0.5">prepaid {fmt(c.prepaidCents, { compact: true })}</span>}
                       {c.arrearsCents > 0 && <span className="rounded-full bg-black/30 px-1.5 py-0.5">arrears {fmt(c.arrearsCents, { compact: true })}</span>}
+                      {/* wave 93 — standing-order chip: why this optional card is pre-checked without a same-day OPT_IN */}
+                      {c.autoOptIn && c.optedIn?.status !== "APPROVED" && <span className="rounded-full bg-white/25 px-1.5 py-0.5 flex items-center gap-0.5"><Repeat className="size-2.5" /> STANDING</span>}
                       {c.discountLabel && <span className="rounded-full bg-white/25 px-1.5 py-0.5">{c.discountLabel} · −{fmt(c.discountCents, { compact: true })}</span>}
                       {waterDone && <span className="rounded-full bg-emerald-300 text-emerald-950 px-1.5 py-0.5 flex items-center gap-0.5"><CheckCircle2 className="size-2.5" /> PAID THIS WEEK</span>}
                     </div>
@@ -833,6 +1153,20 @@ export function FeeCollectionPortal({ online, canInvoice, onDone }: { online: bo
                           onChange={(e) => setAmounts((a) => ({ ...a, [c.serviceId]: e.target.value }))}
                           className="mt-1 w-full h-8 bg-white/90 text-slate-900 font-bold text-sm text-right px-2 border-white/40 disabled:opacity-50" aria-label={`${c.name} amount`} />
                       </>
+                    )}
+                    {/* wave 93 — standing order: a persistent subscription so this optional
+                        card auto-prefills every day (set-subscription, live response — not queued) */}
+                    {c.optional && (
+                      <div className="mt-1 flex items-center justify-center gap-1.5 rounded-lg bg-white/15 h-7">
+                        <Switch
+                          checked={c.autoOptIn}
+                          disabled={subBusy === c.serviceId}
+                          onCheckedChange={(on) => setSubscription(c, on)}
+                          className="scale-[0.8] data-[state=unchecked]:bg-black/30"
+                          aria-label={`Standing order for ${c.name}`}
+                        />
+                        <span className="text-[9px] font-bold flex items-center gap-1 select-none"><Repeat className="size-2.5" /> STANDING</span>
+                      </div>
                     )}
                     {paid > 0 && (
                       <div className="mt-1 text-[9px] font-medium opacity-95 truncate">
@@ -955,7 +1289,7 @@ export function FeeCollectionPortal({ online, canInvoice, onDone }: { online: bo
                 </div>
                 <div className="space-y-1">
                   <Label className="text-xs">Tendered ({CEDI})</Label>
-                  <Input type="number" step="0.5" min="0" inputMode="decimal" placeholder="0.00" value={tendered} onChange={(e) => setTendered(e.target.value)} className="h-9 text-center font-bold tabular-nums" aria-label="Amount tendered" />
+                  <Input ref={tenderedRef} type="number" step="0.5" min="0" inputMode="decimal" placeholder="0.00" value={tendered} onChange={(e) => setTendered(e.target.value)} className="h-9 text-center font-bold tabular-nums" aria-label="Amount tendered" />
                 </div>
                 <div className="space-y-1">
                   <Label className="text-xs">Change</Label>
@@ -1171,6 +1505,108 @@ export function FeeCollectionPortal({ online, canInvoice, onDone }: { online: bo
           <DialogFooter>
             <Button variant="outline" onClick={() => setCouponOpen(false)}>Cancel</Button>
             <Button className="gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white" onClick={printCoupon}><Printer className="size-4" /> Generate &amp; print</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* ── weekly expected/unpaid report (CI3 water_weekly_report, L2454–2501):
+          WKLY KPI cards open the week's register — paid/unpaid counts, expected
+          take and the unpaid roster, printable client-side ── */}
+      <Dialog open={!!weeklySvc} onOpenChange={(o) => !o && setWeeklySvc(null)}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">{weeklySvc && (() => { const I = CAT_ICON[weeklySvc.category] ?? Wallet; return <I className="size-4" /> })()} {weeklySvc?.name} — weekly report</DialogTitle>
+            <DialogDescription>
+              {weeklyData
+                ? <>Week of {fmtDate(weeklyData.weekStart)} – {fmtDate(weeklyData.weekEnd)} · {weeklyData.paidCount} paid · {weeklyData.unpaidCount} unpaid{weeklyData.waivedCount ? ` · ${weeklyData.waivedCount} excused` : ""}</>
+                : "Loading the week's expected vs paid register…"}
+            </DialogDescription>
+          </DialogHeader>
+          {!weeklyData ? <LoadingBlock label="Loading weekly report…" /> : (
+            <>
+              <div className="grid grid-cols-3 gap-2">
+                <div className="rounded-lg border bg-card p-2.5 text-center">
+                  <div className="text-[10px] uppercase font-semibold text-muted-foreground">Expected</div>
+                  <div className="text-lg font-extrabold tabular-nums leading-tight">{weeklyData.expectedLearners}</div>
+                  <div className="text-[10px] text-muted-foreground">{fmt(weeklyData.expectedTotal)} this week</div>
+                </div>
+                <div className="rounded-lg border bg-emerald-50 dark:bg-emerald-950/40 p-2.5 text-center">
+                  <div className="text-[10px] uppercase font-semibold text-emerald-700 dark:text-emerald-300">Paid</div>
+                  <div className="text-lg font-extrabold tabular-nums leading-tight text-emerald-700 dark:text-emerald-300">{weeklyData.paidCount}</div>
+                  <div className="text-[10px] text-emerald-700/80 dark:text-emerald-400/80">{fmt(weeklyData.collectedTotal)} collected</div>
+                </div>
+                <div className="rounded-lg border bg-rose-50 dark:bg-rose-950/40 p-2.5 text-center">
+                  <div className="text-[10px] uppercase font-semibold text-rose-700 dark:text-rose-300">Unpaid</div>
+                  <div className="text-lg font-extrabold tabular-nums leading-tight text-rose-700 dark:text-rose-300">{weeklyData.unpaidCount}</div>
+                  <div className="text-[10px] text-rose-700/80 dark:text-rose-400/80">{fmt(weeklyData.expectedTotal - weeklyData.collectedTotal)} outstanding</div>
+                </div>
+              </div>
+              <div className="text-xs font-semibold flex items-center gap-1.5 pt-1">Unpaid roster — {weeklyData.unpaid.length} learner{weeklyData.unpaid.length === 1 ? "" : "s"}</div>
+              <div className="max-h-72 overflow-y-auto nice-scroll space-y-1.5">
+                {weeklyData.unpaid.length ? weeklyData.unpaid.map((u) => (
+                  <div key={u.studentId} className="flex items-center justify-between gap-2 rounded-lg border px-3 py-2">
+                    <div className="min-w-0">
+                      <div className="text-sm font-medium truncate">{u.student}</div>
+                      <div className="text-[11px] text-muted-foreground">{u.classroom ?? "—"} · rate {fmt(u.rateCents)}/wk</div>
+                    </div>
+                    {u.arrearsCents > 0 && <Badge variant="outline" className="text-[10px] shrink-0 text-rose-700 dark:text-rose-300 border-rose-400/50">arrears {fmt(u.arrearsCents, { compact: true })}</Badge>}
+                  </div>
+                )) : <div className="text-sm text-muted-foreground text-center py-6">Everyone expected this week has paid.</div>}
+              </div>
+            </>
+          )}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setWeeklySvc(null)}>Close</Button>
+            <Button className="gap-1.5" disabled={!weeklyData} onClick={printWeeklyReport}><Printer className="size-4" /> Print report</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* ── wallet top-up (CI3 L1113–1115): credit the prepaid or transport
+          wallet at the counter — cash taken directly, the balance banks and day
+          charges auto-deduct from it ── */}
+      <Dialog open={topUpOpen} onOpenChange={(o) => { setTopUpOpen(o); if (!o) { setTopUpAmount(""); setTopUpNote(""); } }}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2"><Wallet className="size-4 text-emerald-600" /> Top up wallet</DialogTitle>
+            <DialogDescription>
+              Credit {info ? `${info.student.name}'s` : "the learner's"} wallet — the money banks as prepaid credit and that wallet's charges auto-deduct from it.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3">
+            <div className="space-y-1.5">
+              <Label className="text-xs">Wallet</Label>
+              <Select value={topUpWallet} onValueChange={(v) => setTopUpWallet(v as "PREPAID" | "TRANSPORT")}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="PREPAID">Prepaid — any daily service</SelectItem>
+                  <SelectItem value="TRANSPORT">Transport — bus fare only</SelectItem>
+                </SelectContent>
+              </Select>
+              {info && (
+                <p className="text-[11px] text-muted-foreground">
+                  Current {topUpWallet === "PREPAID" ? "prepaid" : "transport"} balance: {fmt(topUpWallet === "PREPAID" ? info.wallet.prepaidCents : info.wallet.transportCents)}
+                </p>
+              )}
+            </div>
+            <div className="space-y-1.5">
+              <Label className="text-xs">Amount ({CEDI})</Label>
+              <Input type="number" step="0.5" min="0" inputMode="decimal" placeholder="e.g. 20.00" value={topUpAmount} onChange={(e) => setTopUpAmount(e.target.value)} />
+            </div>
+            <div className="space-y-1.5">
+              <Label className="text-xs">Method</Label>
+              <div className="h-9 rounded-md border bg-secondary/40 flex items-center gap-1.5 px-3 text-sm font-medium"><Banknote className="size-4 text-emerald-600" /> Cash at counter</div>
+            </div>
+            <div className="space-y-1.5">
+              <Label className="text-xs">Note — optional</Label>
+              <Input value={topUpNote} onChange={(e) => setTopUpNote(e.target.value)} placeholder="e.g. Monday top-up from guardian" className="h-9" />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setTopUpOpen(false)}>Cancel</Button>
+            <Button className="gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white" onClick={doTopUp} disabled={topUpBusy || !cent(topUpAmount)}>
+              {topUpBusy ? "Topping up…" : <><Plus className="size-4" /> Top up{cent(topUpAmount) ? ` ${fmt(cent(topUpAmount))}` : ""}</>}
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

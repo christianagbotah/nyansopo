@@ -44,7 +44,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
   }
 
   return NextResponse.json({
-    gateway: gatewayConfigStatus(),
+    gateway: await gatewayConfigStatus(),
     setting: setting ? {
       provider: setting.provider, senderId: setting.senderId, credits: setting.credits,
       autoFeeReminders: setting.autoFeeReminders, autoAbsenceAlerts: setting.autoAbsenceAlerts,
@@ -252,6 +252,18 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       recipients = invoices
         .filter((i) => i.totalCents - i.discountCents - i.paidCents > 0)
         .map((i) => ({ studentId: i.studentId, name: `${i.student.firstName} ${i.student.lastName}`, guardianName: i.student.guardianName, guardianPhone: i.student.guardianPhone, classroom: classByStudent[i.studentId] ?? "", balanceCents: i.totalCents - i.discountCents - i.paidCents }));
+    } else if (audience?.startsWith("PHONE:")) {
+      // wave 92 — alumni outreach: raw `phone|name` pairs. Graduates are off
+      // the roll, so the roll-based audiences never reach them; the alumni
+      // register dials straight into the phone book instead.
+      const pairs = audience.slice(6).split(";").filter(Boolean);
+      recipients = pairs.map((p) => {
+        const [phone, name] = p.split("|");
+        const label = name?.trim() || "Alumnus";
+        // studentId left unset — alumni are registry learners, not roll rows,
+        // and a "" would violate the SmsMessage→Student FK
+        return { studentId: undefined as unknown as string, name: label, guardianName: label, guardianPhone: (phone ?? "").trim(), classroom: "Alumni" };
+      }).filter((r) => !!r.guardianPhone);
     } else {
       return NextResponse.json({ error: "Unknown audience" }, { status: 400 });
     }

@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { motion, MotionConfig, useReducedMotion, type Variants } from "framer-motion";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -70,6 +70,14 @@ export function Login() {
   const [email, setEmail] = useState("super@nyansapo.gh");
   const [password, setPassword] = useState("nyansapo");
   const [busy, setBusy] = useState(false);
+  // wave 92 — when visited via the school's own subdomain (e.g.
+  // adomschool-nyansapo.lightworldtech.com), show that school's branding
+  const [tenant, setTenant] = useState<{ name: string; motto?: string | null } | null>(null);
+  useEffect(() => {
+    apiGet<{ school: { name: string; motto?: string | null } | null }>("/api/public/tenant")
+      .then((r) => { if (r.school) setTenant(r.school); })
+      .catch(() => null);
+  }, []);
 
   async function signIn(em: string, pw: string) {
     setBusy(true);
@@ -104,7 +112,8 @@ export function Login() {
           <BrandWord className="[&_span]:text-white" />
         </motion.div>
         <motion.div variants={panelStagger} initial="hidden" animate="visible" className="my-auto max-w-md">
-          <motion.h1 variants={fadeRise} className="text-3xl font-bold leading-snug">One login. <span className="text-[#e5b83b]">The whole ecosystem.</span></motion.h1>
+          <motion.h1 variants={fadeRise} className="text-3xl font-bold leading-snug">{tenant ? <>Welcome back to <span className="text-[#e5b83b]">{tenant.name}.</span></> : <>One login. <span className="text-[#e5b83b]">The whole ecosystem.</span></>}</motion.h1>
+          {tenant?.motto && <motion.p variants={fadeRise} className="mt-2 text-sm italic text-white/70">&ldquo;{tenant.motto}&rdquo;</motion.p>}
           <motion.p variants={fadeRise} className="mt-4 text-white/80 leading-relaxed">
             Five admin levels — Super Admin, Administrator, Accountant, Cashier, Bus Conductor — plus teachers,
             non-teaching staff, librarians, parents and learners. Every portal is permission-based: you see exactly

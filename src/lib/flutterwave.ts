@@ -1,7 +1,8 @@
 // ── Flutterwave integration client (payments) ─────────────────
 // Flutterwave is West-Africa's pan-African gateway (card, bank transfer,
 // MTN/Telecel/AirtelTigo MoMo, USSD on one hosted checkout). Authentication
-// is a Bearer secret key; keys live ONLY in deployment env:
+// is a Bearer secret key. Keys resolve DB-first (Provider Settings admin
+// page, encrypted at rest — wave 90), env second:
 //
 //   FLUTTERWAVE_SECRET_KEY  — FLWSECK-… from the Flutterwave dashboard
 //   FLW_API_BASE            (default https://api.flutterwave.com)
@@ -19,6 +20,8 @@
 //   Verify      GET  /v3/transactions/verify_by_reference  → successful|failed
 //   Webhook     POST (dashboard-configured)                → charge.completed
 
+import { cachedProviderKey, providerKey } from "@/lib/provider-keys";
+
 export type FlutterwaveResult<T = Record<string, unknown>> = {
   ok: boolean;
   data?: T;
@@ -28,14 +31,19 @@ export type FlutterwaveResult<T = Record<string, unknown>> = {
 const TIMEOUT_MS = 20_000;
 
 export function flutterwaveConfigured(): boolean {
-  return !!process.env.FLUTTERWAVE_SECRET_KEY;
+  return !!cachedProviderKey("FLUTTERWAVE_SECRET_KEY");
+}
+
+export async function flutterwaveReady(): Promise<boolean> {
+  return !!(await providerKey("FLUTTERWAVE_SECRET_KEY"));
 }
 
 const apiBase = () => (process.env.FLW_API_BASE || "https://api.flutterwave.com").replace(/\/$/, "");
 
-function authHeaders(): Record<string, string> {
+async function authHeaders(): Promise<Record<string, string>> {
+  const key = (await providerKey("FLUTTERWAVE_SECRET_KEY")) ?? "";
   return {
-    authorization: `Bearer ${process.env.FLUTTERWAVE_SECRET_KEY}`,
+    authorization: `Bearer ${key}`,
     "content-type": "application/json",
     accept: "application/json",
   };
@@ -63,7 +71,7 @@ export async function flwInitPayment(args: FlwInitArgs): Promise<FlutterwaveResu
   try {
     const { status, json } = await flwFetch(`${apiBase()}/v3/payments`, {
       method: "POST",
-      headers: authHeaders(),
+      headers: await authHeaders(),
       body: JSON.stringify({
         tx_ref: args.txRef,
         amount: Number((args.amountCents / 100).toFixed(2)),
@@ -97,7 +105,7 @@ export async function flwVerify(txRef: string): Promise<FlutterwaveResult<{ stat
   try {
     const { status, json } = await flwFetch(
       `${apiBase()}/v3/transactions/verify_by_reference?tx_ref=${encodeURIComponent(txRef)}`,
-      { method: "GET", headers: authHeaders() },
+      { method: "GET", headers: await authHeaders() },
     );
     if (status >= 400 || json?.status !== "success") return { ok: false, error: json?.message || `Flutterwave HTTP ${status}` };
     const st = String(json?.data?.status ?? "").toLowerCase();

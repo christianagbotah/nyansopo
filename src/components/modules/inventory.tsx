@@ -11,10 +11,10 @@ import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { DateField } from "@/components/date-field";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { StatCard, ModuleHeader, LoadingBlock, EmptyState, StatusBadge } from "@/components/ui-helpers";
-import { fmtCedi, fmtDate, PAYMENT_LABELS } from "@/lib/format";
+import { StatCard, ModuleHeader, LoadingBlock, EmptyState, StatusBadge, downloadCsv } from "@/components/ui-helpers";
+import { fmtCedi, fmtDate, fmtDateTime, PAYMENT_LABELS } from "@/lib/format";
 import { toast } from "@/hooks/use-toast";
-import { Package, Plus, TrendingDown, TrendingUp, Warehouse, Truck, ArrowDownRight, ArrowUpRight, RotateCcw, Search, Pencil, PackageOpen, Banknote, ShoppingBasket, ReceiptText, Minus, CheckCircle2, Printer, Trash2 } from "lucide-react";
+import { Package, Plus, TrendingDown, TrendingUp, Warehouse, Truck, ArrowDownRight, ArrowUpRight, RotateCcw, Search, Pencil, PackageOpen, Banknote, ShoppingBasket, ReceiptText, Minus, CheckCircle2, Printer, Trash2, Download, Tags, ChevronDown, ChevronUp } from "lucide-react";
 import { ReceiptDocument } from "@/components/receipts";
 
 type Item = { id: string; name: string; sku: string | null; category: string; unit: string; unitCost: number; sellPrice: number | null; stockQty: number; reorderLevel: number; location: string | null };
@@ -30,6 +30,8 @@ type InventoryData = {
   stats: { stockValue: number; lowStock: number; items: number; movements: number; salesMonth: number; salesCount: number; returns30: number; pendingOrders: number; pendingOrdersValue: number };
   lowStockItems: { id: string; name: string; stockQty: number; reorderLevel: number; unit: string }[];
   students: { id: string; name: string; classroom: string }[];
+  /* wave 93 — school-defined item categories + widened sales history */
+  itemCategories: { id: string; name: string }[];
   sales: Sale[];
   returns: ReturnRow[];
   purchaseOrders: PO[];
@@ -46,7 +48,7 @@ export function Inventory() {
   const [appliedTarget, setAppliedTarget] = useState<typeof navTarget>(null);
   if (navTarget !== appliedTarget) {
     setAppliedTarget(navTarget);
-    if (navTarget?.tab && ["pos", "items", "low", "movements", "returns", "orders", "suppliers"].includes(navTarget.tab)) setTab(navTarget.tab);
+    if (navTarget?.tab && ["pos", "items", "low", "movements", "sales", "returns", "orders", "suppliers"].includes(navTarget.tab)) setTab(navTarget.tab);
   }
   const [itemDialog, setItemDialog] = useState<Item | "new" | null>(null);
   const [mvFor, setMvFor] = useState<{ item: Item; type: string } | null>(null);
@@ -144,6 +146,8 @@ export function Inventory() {
       <Tabs value={tab} onValueChange={setTab} className="mt-5">
         <TabsList className="flex-wrap">
           <TabsTrigger value="pos">Counter sales</TabsTrigger>
+          {/* wave 93 — sales history */}
+          <TabsTrigger value="sales">Sales</TabsTrigger>
           <TabsTrigger value="items">Stock ({items.length})</TabsTrigger>
           <TabsTrigger value="low">Low stock ({data.lowStockItems.length})</TabsTrigger>
           <TabsTrigger value="movements">Movements</TabsTrigger>
@@ -284,6 +288,11 @@ export function Inventory() {
           </Card>
         </TabsContent>
 
+        {/* ── SALES HISTORY (wave 93 — counter sales by date window) ── */}
+        <TabsContent value="sales">
+          <SalesHistoryTab />
+        </TabsContent>
+
         {/* ── ITEMS ── */}
         <TabsContent value="items">
           <Card>
@@ -297,6 +306,8 @@ export function Inventory() {
                 <SelectContent>
                   <SelectItem value="all">All categories</SelectItem>
                   {CATS.map((c) => <SelectItem key={c} value={c}>{catLabel(c)}</SelectItem>)}
+                  {/* wave 93 — school-defined categories are filterable too */}
+                  {(data.itemCategories ?? []).filter((c) => !CATS.some((b) => b.toLowerCase() === c.name.toLowerCase())).map((c) => <SelectItem key={c.id} value={c.name}>{c.name}</SelectItem>)}
                 </SelectContent>
               </Select>
             </CardHeader>
@@ -543,7 +554,7 @@ export function Inventory() {
         </TabsContent>
       </Tabs>
 
-      <ItemDialog item={itemDialog} onOpenChange={(o) => !o && setItemDialog(null)} onDone={() => { setItemDialog(null); load(); }} />
+      <ItemDialog item={itemDialog} customCats={data.itemCategories} onOpenChange={(o) => !o && setItemDialog(null)} onRefresh={() => load()} onDone={() => { setItemDialog(null); load(); }} />
       <MovementDialog ctx={mvFor} students={data.students} suppliers={data.suppliers} onOpenChange={(o) => !o && setMvFor(null)} onDone={() => { setMvFor(null); load(); }} />
       <SupplierDialog supplier={supDialog} onOpenChange={(o) => !o && setSupDialog(null)} onDone={() => { setSupDialog(null); load(); }} />
       <PoDialog open={poDialog} items={data.items} suppliers={data.suppliers} onOpenChange={setPoDialog} onDone={() => { setPoDialog(false); load(); }} />
@@ -582,7 +593,7 @@ export function Inventory() {
   );
 }
 
-function ItemDialog({ item, onOpenChange, onDone }: { item: Item | "new" | null; onOpenChange: (o: boolean) => void; onDone: () => void }) {
+function ItemDialog({ item, customCats, onOpenChange, onRefresh, onDone }: { item: Item | "new" | null; customCats: { id: string; name: string }[]; onOpenChange: (o: boolean) => void; onRefresh: () => void; onDone: () => void }) {
   const { currentSchoolId } = useStore();
   const [name, setName] = useState("");
   const [sku, setSku] = useState("");
@@ -594,6 +605,10 @@ function ItemDialog({ item, onOpenChange, onDone }: { item: Item | "new" | null;
   const [location, setLocation] = useState("");
   const [initialQty, setInitialQty] = useState("");
   const [busy, setBusy] = useState(false);
+  /* wave 93 — manage school-defined item categories */
+  const [catDialog, setCatDialog] = useState(false);
+  const [newCat, setNewCat] = useState("");
+  const [catBusy, setCatBusy] = useState(false);
 
   useEffect(() => {
     if (item && item !== "new") {
@@ -604,6 +619,38 @@ function ItemDialog({ item, onOpenChange, onDone }: { item: Item | "new" | null;
       setName(""); setSku(""); setCategory("STATIONERY"); setUnit("pcs"); setUnitCost(""); setSellPrice(""); setReorderLevel("10"); setLocation(""); setInitialQty("");
     }
   }, [item]);
+
+  /* built-in CATS + school-defined categories merged (dedupe by name); customs
+     store their name as the item category string, built-ins keep their key */
+  const catOptions = useMemo(() => {
+    const custom = (customCats ?? [])
+      .filter((c) => !CATS.some((b) => b.toLowerCase() === c.name.toLowerCase()))
+      .sort((a, b) => a.name.localeCompare(b.name));
+    return [
+      ...CATS.map((c) => ({ value: c, label: catLabel(c), custom: false })),
+      ...custom.map((c) => ({ value: c.name, label: c.name, custom: true })),
+    ];
+  }, [customCats]);
+
+  async function saveCat() {
+    const catName = newCat.trim();
+    if (!catName) { toast({ title: "Enter a category name" }); return; }
+    setCatBusy(true);
+    try {
+      await apiPost(`/api/school/${currentSchoolId}/ops/inventory`, { action: "item-cat-save", name: catName });
+      toast({ title: "Category added", description: `"${catName}" is now available when saving items.` });
+      setNewCat("");
+      onRefresh();
+    } catch (e: any) { toast({ title: "Could not save category", description: e.message, variant: "destructive" }); } finally { setCatBusy(false); }
+  }
+
+  async function deleteCat(c: { id: string; name: string }) {
+    try {
+      await apiPost(`/api/school/${currentSchoolId}/ops/inventory`, { action: "item-cat-delete", id: c.id });
+      toast({ title: "Category removed", description: `"${c.name}" is no longer offered — existing items keep their category.` });
+      onRefresh();
+    } catch (e: any) { toast({ title: "Could not delete category", description: e.message, variant: "destructive" }); }
+  }
 
   async function submit() {
     if (!name || !unitCost) { toast({ title: "Name and unit cost are required" }); return; }
@@ -633,10 +680,20 @@ function ItemDialog({ item, onOpenChange, onDone }: { item: Item | "new" | null;
           <div className="space-y-1.5"><Label>SKU</Label><Input value={sku} onChange={(e) => setSku(e.target.value)} placeholder="BK-101" /></div>
           <div className="space-y-1.5">
             <Label>Category</Label>
-            <Select value={category} onValueChange={setCategory}>
-              <SelectTrigger><SelectValue /></SelectTrigger>
-              <SelectContent>{CATS.map((c) => <SelectItem key={c} value={c}>{catLabel(c)}</SelectItem>)}</SelectContent>
-            </Select>
+            <div className="flex gap-1.5">
+              <Select value={category} onValueChange={setCategory}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                {/* wave 93 — built-in + school-defined categories (customs badged) */}
+                <SelectContent>
+                  {catOptions.map((c) => (
+                    <SelectItem key={c.value} value={c.value}>
+                      <span className="flex items-center gap-1.5">{c.label}{c.custom && <Badge variant="outline" className="text-[9px] px-1 py-0 h-4">custom</Badge>}</span>
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <Button size="icon" variant="outline" className="size-9 shrink-0" title="Manage categories" onClick={() => setCatDialog(true)}><Tags className="size-4" /></Button>
+            </div>
           </div>
           <div className="space-y-1.5"><Label>Unit</Label><Input value={unit} onChange={(e) => setUnit(e.target.value)} placeholder="pcs / set / bag" /></div>
           <div className="space-y-1.5"><Label>Unit cost (₵) *</Label><Input type="number" step="0.5" value={unitCost} onChange={(e) => setUnitCost(e.target.value)} /></div>
@@ -652,6 +709,38 @@ function ItemDialog({ item, onOpenChange, onDone }: { item: Item | "new" | null;
           <Button onClick={submit} disabled={busy}>{busy ? "Saving…" : "Save item"}</Button>
         </DialogFooter>
       </DialogContent>
+
+      {/* wave 93 — manage school-defined item categories */}
+      <Dialog open={catDialog} onOpenChange={setCatDialog}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2"><Tags className="size-4 text-primary" /> Item categories</DialogTitle>
+            <DialogDescription>Add your own catalog categories alongside the built-ins — e.g. "Sports gear". Existing items keep their category when you remove one.</DialogDescription>
+          </DialogHeader>
+          <div className="flex gap-2">
+            <Input value={newCat} onChange={(e) => setNewCat(e.target.value)} placeholder="e.g. Sports gear" maxLength={40}
+              onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); saveCat(); } }} />
+            <Button className="gap-1 shrink-0" onClick={saveCat} disabled={catBusy || !newCat.trim()}><Plus className="size-4" /> Add</Button>
+          </div>
+          <div className="border rounded-lg divide-y max-h-56 overflow-y-auto nice-scroll">
+            {(customCats ?? []).length === 0 && (
+              <div className="p-4"><EmptyState icon={<Tags className="size-5" />} title="No custom categories yet" hint="Only the built-ins (books, uniforms, stationery…) are offered." /></div>
+            )}
+            {(customCats ?? []).map((c) => (
+              <div key={c.id} className="px-3 py-2 flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="text-sm font-medium truncate">{c.name}</div>
+                  {catOptions.some((o) => o.custom && o.value === c.name) ? null : <div className="text-[10px] text-muted-foreground">matches a built-in category</div>}
+                </div>
+                <Button size="icon" variant="ghost" className="size-7 text-destructive" aria-label={`Delete ${c.name}`} onClick={() => deleteCat(c)}><Trash2 className="size-3.5" /></Button>
+              </div>
+            ))}
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setCatDialog(false)}>Done</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </Dialog>
   );
 }
@@ -970,5 +1059,135 @@ function PoDialog({ open, items, suppliers, onOpenChange, onDone }: { open: bool
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/* ── wave 93 — SALES HISTORY: counter sales over a date window. The GET payload
+   widens (up to 400 sales) when from/to are passed, so this tab refetches with
+   its own params instead of relying on the module-wide load(). */
+function SalesHistoryTab() {
+  const { currentSchoolId, schools } = useStore();
+  const schoolName = schools.find((s) => s.id === currentSchoolId)?.name ?? "";
+  const firstOfMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().slice(0, 10);
+  const today = new Date().toISOString().slice(0, 10);
+  const [from, setFrom] = useState(firstOfMonth);
+  const [to, setTo] = useState(today);
+  const [sales, setSales] = useState<Sale[] | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [expanded, setExpanded] = useState<string | null>(null);
+
+  const load = () => {
+    if (!currentSchoolId) return;
+    setBusy(true);
+    apiGet<InventoryData>(`/api/school/${currentSchoolId}/ops/inventory?from=${from}&to=${to}`)
+      .then((d) => setSales(d.sales))
+      .catch((e) => toast({ title: "Could not load sales", description: e.message, variant: "destructive" }))
+      .finally(() => setBusy(false));
+  };
+  useEffect(() => { load(); }, []); // eslint-disable-line react-hooks/set-state-in-effect
+
+  const totals = useMemo(() => {
+    const rows = sales ?? [];
+    const sum = rows.reduce((s, r) => s + r.total, 0);
+    const byMethod = new Map<string, { count: number; total: number }>();
+    for (const r of rows) {
+      const m = byMethod.get(r.method) ?? { count: 0, total: 0 };
+      m.count += 1; m.total += r.total;
+      byMethod.set(r.method, m);
+    }
+    return { count: rows.length, sum, methods: [...byMethod.entries()].sort((a, b) => b[1].total - a[1].total) };
+  }, [sales]);
+
+  function exportCsv() {
+    const rows = sales ?? [];
+    const header = ["Sale", "Time", "Buyer", "Method", "Items", "Total (GHS)"];
+    const lines = rows.map((s) => [s.saleNo, new Date(s.at).toISOString(), s.buyer, PAYMENT_LABELS[s.method] ?? s.method, s.lines.map((l) => `${l.item} ×${l.qty}`).join("; "), (s.total / 100).toFixed(2)]);
+    downloadCsv(`Counter_Sales_${from}_${to}.csv`, header, lines);
+  }
+
+  return (
+    <Card>
+      <CardHeader className="pb-3 flex-row items-center justify-between space-y-0 flex-wrap gap-2">
+        <CardTitle className="text-base flex items-center gap-2"><ReceiptText className="size-4 text-primary" /> Sales history — {schoolName}</CardTitle>
+        <div className="no-print flex flex-wrap gap-2 items-end">
+          <div className="space-y-1"><Label className="text-xs">From</Label><DateField value={from} onChange={(v) => setFrom(v ?? "")} className="h-8 w-36" /></div>
+          <div className="space-y-1"><Label className="text-xs">To</Label><DateField value={to} onChange={(v) => setTo(v ?? "")} className="h-8 w-36" /></div>
+          <Button size="sm" variant="outline" className="h-8 gap-1" onClick={() => window.print()}><Printer className="size-3.5" /> Print</Button>
+          <Button size="sm" variant="outline" className="h-8 gap-1" onClick={exportCsv} disabled={!totals.count}><Download className="size-3.5" /> CSV</Button>
+          <Button size="sm" className="h-8 gap-1" onClick={load} disabled={busy}><Search className="size-3.5" /> {busy ? "Loading…" : "Apply"}</Button>
+        </div>
+      </CardHeader>
+      <CardContent className="p-0">
+        {/* summary chips — count, takings and the per-method split */}
+        <div className="no-print px-4 py-2.5 border-b flex flex-wrap gap-1.5 text-xs">
+          <Badge variant="secondary">{totals.count} sale{totals.count === 1 ? "" : "s"}</Badge>
+          <Badge variant="secondary" className="bg-primary/10 text-primary border-primary/30">{fmtCedi(totals.sum)} taken</Badge>
+          {totals.methods.map(([method, v]) => (
+            <Badge key={method} variant="outline" className="font-normal">{PAYMENT_LABELS[method] ?? method}: {v.count} · {fmtCedi(v.total)}</Badge>
+          ))}
+        </div>
+        <div className="overflow-x-auto nice-scroll max-h-[520px]">
+          <div className="print-area">
+            <table className="w-full text-sm">
+              <thead className="sticky top-0 bg-secondary/70 backdrop-blur">
+                <tr className="text-left border-b">
+                  <th className="px-3 py-2.5 font-medium"></th>
+                  <th className="px-3 py-2.5 font-medium">Sale</th>
+                  <th className="px-3 py-2.5 font-medium hidden sm:table-cell">Time</th>
+                  <th className="px-3 py-2.5 font-medium">Buyer</th>
+                  <th className="px-3 py-2.5 font-medium hidden md:table-cell">Method</th>
+                  <th className="px-3 py-2.5 font-medium hidden lg:table-cell">Items</th>
+                  <th className="px-3 py-2.5 font-medium text-right">Total</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(sales ?? []).length === 0 && <tr><td colSpan={7}><EmptyState icon={<ReceiptText className="size-5" />} title="No counter sales in this window" hint="Try a wider date range — completed POS sales appear here instantly." /></td></tr>}
+                {(sales ?? []).map((s) => {
+                  const open = expanded === s.saleNo;
+                  return <SaleRow key={s.saleNo} open={open} onToggle={() => setExpanded(open ? null : s.saleNo)} sale={s} />;
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <p className="px-3 py-2 text-[10px] text-muted-foreground border-t">Up to 400 sales per window · tap a row to see the full line list.</p>
+      </CardContent>
+    </Card>
+  );
+}
+
+/* expandable sale row — click toggles the full line list */
+function SaleRow({ sale, open, onToggle }: { sale: Sale; open: boolean; onToggle: () => void }) {
+  return (
+    <>
+      <tr className="border-b last:border-0 hover:bg-secondary/30 cursor-pointer" onClick={onToggle}>
+        <td className="px-3 py-2.5 text-muted-foreground">{open ? <ChevronUp className="size-3.5" /> : <ChevronDown className="size-3.5" />}</td>
+        <td className="px-3 py-2.5 font-mono text-xs">{sale.saleNo}</td>
+        <td className="px-3 py-2.5 hidden sm:table-cell text-muted-foreground text-xs whitespace-nowrap">{fmtDateTime(sale.at)}</td>
+        <td className="px-3 py-2.5">{sale.buyer}</td>
+        <td className="px-3 py-2.5 hidden md:table-cell text-muted-foreground text-xs">{PAYMENT_LABELS[sale.method] ?? sale.method}</td>
+        <td className="px-3 py-2.5 hidden lg:table-cell text-muted-foreground text-xs">{sale.lines.map((l) => `${l.item} ×${l.qty}`).join(", ")}</td>
+        <td className="px-3 py-2.5 text-right tabular-nums font-semibold">{fmtCedi(sale.total)}</td>
+      </tr>
+      {open && (
+        <tr className="bg-secondary/40">
+          <td className="px-3 py-2" />
+          <td colSpan={6} className="px-3 py-2">
+            <div className="rounded-lg border bg-background divide-y text-sm">
+              {sale.lines.map((l, i) => (
+                <div key={i} className="px-3 py-1.5 flex justify-between">
+                  <span>{l.item} ×{l.qty}</span>
+                  <span className="tabular-nums">{fmtCedi(l.amount)}</span>
+                </div>
+              ))}
+              <div className="px-3 py-1.5 flex justify-between font-semibold">
+                <span>Total</span>
+                <span className="tabular-nums">{fmtCedi(sale.total)}</span>
+              </div>
+            </div>
+          </td>
+        </tr>
+      )}
+    </>
   );
 }

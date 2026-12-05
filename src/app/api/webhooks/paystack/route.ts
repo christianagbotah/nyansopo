@@ -1,3 +1,4 @@
+import { providerKey } from "@/lib/provider-keys";
 import { NextRequest, NextResponse } from "next/server";
 import { createHmac } from "crypto";
 import { db } from "@/lib/db";
@@ -21,7 +22,7 @@ import { parsePaystackEvent } from "@/lib/paystack";
 export async function POST(req: NextRequest) {
   const raw = await req.text();
   const signature = req.headers.get("x-paystack-signature") ?? "";
-  const secret = process.env.PAYSTACK_SECRET_KEY ?? "";
+  const secret = (await providerKey("PAYSTACK_SECRET_KEY")) ?? "";
 
   let payload: any;
   try {

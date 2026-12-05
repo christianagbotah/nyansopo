@@ -129,6 +129,7 @@ model School {
   establishedYear      Int?
   studentsOnRoll       Int                   @default(0)
   logoColor            String                @default("#0F6B47")
+  subdomain            String?               @unique // tenant slug → <slug>-nyansapo.lightworldtech.com (Cloudflare-managed)
   createdAt            DateTime              @default(now())
   users                User[]
   classrooms           Classroom[]
@@ -172,6 +173,7 @@ model School {
   smsTemplates         SmsTemplate[]
   smsAutomations       SmsAutomation[]
   smsMessages          SmsMessage[]
+  saasSubscription     SaasSubscription?
   payrollRuns          PayrollRun[]
   inventoryItems       InventoryItem[]
   stockMovements       StockMovement[]
@@ -179,6 +181,7 @@ model School {
   discounts            Discount[]
   discountApplications DiscountApplication[]
   expenses             Expense[]
+  customCategories     CustomCategory[]
   purchaseOrders       PurchaseOrder[]
   opsSettings          OpsSetting[]
   studentWallets       StudentWallet[]
@@ -236,6 +239,8 @@ model School {
   postalItems          PostalItem[]
   schoolEvents         SchoolEvent[]
   issuedDocuments      IssuedDocument[]
+  alumniRecords        AlumniRecord[]
+  stageCompletions     StageCompletion[]
   // ── backlog E/D/B/A ──
   dbBackups            DbBackup[]
   emailSetting         EmailSetting?
@@ -564,6 +569,8 @@ model Student {
   portfolioEntries       PortfolioEntry[]
   dailyFeeAudits         DailyFeeAudit[]
   issuedDocuments        IssuedDocument[]
+  alumniRecord           AlumniRecord?
+  stageCompletions       StageCompletion[]
   bedAssigned            Bed?                     @relation("BedOccupant")
   housePrefectOf         BoardingHouse[]          @relation("HousePrefect")
   dormPrefectOf          Dormitory[]              @relation("DormitoryPrefect")
@@ -1452,6 +1459,7 @@ model DailyServiceEnrollment {
   studentId          String
   student            Student      @relation(fields: [studentId], references: [id])
   priceCentsOverride Int? // subsidised rate per learner (e.g. needy-family support)
+  autoOptIn          Boolean @default(false) // standing-order: auto-prefill this optional service at the POS (e.g. breakfast/water subscription)
   active             Boolean      @default(true)
   enrolledAt         DateTime     @default(now())
 
@@ -2175,13 +2183,27 @@ model Expense {
   id             String   @id @default(cuid())
   schoolId       String
   school         School   @relation(fields: [schoolId], references: [id])
-  category       String // UTILITIES | SALARIES | MAINTENANCE | TRANSPORT_FUEL | TEACHING_MATERIALS | EVENTS | ADMIN | OTHER
+  category       String // UTILITIES | SALARIES | MAINTENANCE | TRANSPORT_FUEL | TEACHING_MATERIALS | EVENTS | ADMIN | OTHER (+ CustomCategory kind=EXPENSE)
   description    String
   amountCents    Int
   method         String   @default("CASH") // CASH | MOMO_MTN | MOMO_TELECEL | MOMO_AT | BANK | CHEQUE
   expenseDate    DateTime @default(now())
   recordedByName String?
   createdAt      DateTime @default(now())
+}
+
+// School-defined extra categories (expenditure + inventory item taxonomies on top of the built-in enum lists)
+model CustomCategory {
+  id        String   @id @default(cuid())
+  schoolId  String
+  school    School   @relation(fields: [schoolId], references: [id])
+  kind      String // EXPENSE | INVENTORY
+  name      String
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  @@unique([schoolId, kind, name])
+  @@index([schoolId, kind])
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -3194,6 +3216,93 @@ model IssuedDocument {
   @@index([studentId])
 }
 
+// Wave 92 — the alumni register (CI3 "old students" parity, professionally
+// rebuilt): one row per learner who completed the school. The graduation
+// snapshot (year batch, class exited, ceremony, honors) is stamped once so the
+// register never drifts with rollovers; the after-school block (destination
+// SHS, alumni contact) is kept SEPARATE from the guardian contact on Student
+// so the school can reach graduates years after parents hand over phones.
+model AlumniRecord {
+  id                  String    @id @default(cuid())
+  schoolId            String
+  school              School    @relation(fields: [schoolId], references: [id])
+  studentId           String    @unique
+  student             Student   @relation(fields: [studentId], references: [id])
+  // ── graduation snapshot (immutable after the ceremony) ──
+  graduationYear      Int // the year batch, CI3 alumni.year_batch parity (e.g. 2026)
+  graduatedFromName   String // class exited, e.g. "JHS 3 Gold"
+  graduatedFromGrade  String // gradeLevel, e.g. B9 — tells which ladder ended
+  // Wave 93 — Door 2 semantics: HOW the learner left the school. BECE and
+  // WASSCE are national examinations written at the ladder top (JHS 3 / SHS 3);
+  // COMPLETION means the school's own programme ended (a KG-only school's KG2,
+  // a primary-only school's B6) with no national exam; OTHER covers transfers
+  // abroad / programme exits. The distinction between "moving up a stage
+  // (Door 1 — stays enrolled)" and "leaving the school (Door 2 — alumni)" is
+  // drawn here: only Door 2 writes an AlumniRecord.
+  exitPathway         String    @default("COMPLETION") // BECE | WASSCE | COMPLETION | OTHER
+  examIndexNo         String? // WAEC/exam index number snapshot (e.g. 5051401245)
+  arrearsCents        Int       @default(0) // unsettled balance at graduation — audited snapshot
+  exitDate            DateTime  @db.Date
+  ceremonyName        String? // "10th Graduation & Prize-Giving Ceremony"
+  honors              String? // None | Distinction | Valedictorian | Best In Maths…
+  certificateSerial   String? // GRD-2026-0001 — links to the issued document
+  certificateIssuedAt DateTime?
+  // ── after school (editable engagement data) ──
+  destinationSchool   String? // SHS / institution placed after BECE
+  destinationNote     String? // programme, boarding status, transfer story
+  alumniPhone         String?
+  alumniEmail         String?
+  alumniAddress       String?
+  contactStatus       String    @default("REACHABLE") // REACHABLE | LOST_CONTACT | DECEASED
+  associationMember   Boolean   @default(false)
+  mentorshipOffer     String? // "Career talks" | "Sponsor a desk"…
+  lastContactAt       DateTime?
+  notes               String?
+  createdByName       String? // audited: who pressed the graduate button
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  @@index([schoolId, graduationYear])
+  @@index([schoolId, contactStatus])
+}
+
+/* Wave 93 — Door 1: the STAGE COMPLETION register. A Ghanaian school
+ * "graduates" learners at internal stage boundaries — the famous KG2 →
+ * Basic 1 gown-and-cap ceremony (pre-school → lower primary), Primary 6 →
+ * JHS 1 (B6 → B7), and the international PYP5 → MYP1 / MYP5 → DP1
+ * crossings. The learner CELEBRATES but STAYS ENROLLED — this record is
+ * the ceremony trail (which ceremony, which honours, which KGC stage
+ * certificate) and never touches the roll, never writes an alumni row.
+ * Terminal exits after BECE/WASSCE are Door 2 (AlumniRecord above).
+ * One row per learner per completed stage — idempotent re-recording. */
+model StageCompletion {
+  id                  String    @id @default(cuid())
+  schoolId            String
+  school              School    @relation(fields: [schoolId], references: [id])
+  studentId           String
+  student             Student   @relation(fields: [studentId], references: [id])
+  // ── stage snapshot (immutable once recorded) ──
+  academicYearId      String? // the year the stage was completed
+  academicYearName    String // snapshot "2025/2026" — survives year rollover
+  completedFromName   String // class completed, e.g. "KG 2 Rose"
+  completedFromGrade  String // gradeLevel, e.g. KG2 — which stage ended
+  nextGradeLevel      String? // where the learner heads next, e.g. B1 (still this school)
+  boundaryLabel       String // "Kindergarten → Lower Primary" — the crossing celebrated
+  ceremonyName        String? // "9th KG Graduation & Prize-Giving"
+  ceremonyDate        DateTime  @db.Date
+  honors              String? // None | Distinction | Most Improved | Best Behaved…
+  certificateSerial   String? // KGC-2026-0001 — stage certificate (optional)
+  certificateIssuedAt DateTime?
+  notes               String?
+  createdByName       String? // audited: who recorded the ceremony
+  createdAt           DateTime  @default(now())
+
+  @@unique([studentId, completedFromGrade])
+  @@index([schoolId, ceremonyDate])
+  @@index([schoolId, academicYearId])
+  @@index([schoolId, completedFromGrade])
+}
+
 model SchoolEvent {
   id            String    @id @default(cuid())
   schoolId      String
@@ -3415,6 +3524,7 @@ model SiteSetting {
   aboutUsImageId String?
   terms          String?
   privacy        String?
+  dataProtection String? // wave 90 — Ghana Data Protection Act page (DPA registration, retention, rights)
   contactEmail   String?
   contactPhone   String?
   updatedAt      DateTime @updatedAt
@@ -3825,4 +3935,92 @@ model ShopOrderItem {
   qty        Int
 
   @@index([orderId])
+}
+
+// ──── SaaS BILLING (wave 90 — the monetization layer: Nyansapo charging schools) ────
+// Plans are priced per-student-per-term (the model Ghanaian private schools budget
+// in). Every school gets a trial subscription automatically; enforcement is SOFT
+// (status banner + grace window) — a school is never bricked mid-term.
+
+model SaasPlan {
+  id                          String   @id @default(cuid())
+  code                        String   @unique // starter | growth | association
+  name                        String
+  description                 String   @default("")
+  pricePerStudentPerTermCents Int      @default(0) // GHS pesewas × enrolled students × term
+  trialDays                   Int      @default(30)
+  maxStudents                 Int? // null = unlimited
+  features                    String   @default("[]") // JSON string[] — bullet list for the plan card
+  active                      Boolean  @default(true)
+  sortOrder                   Int      @default(0)
+  createdAt                   DateTime @default(now())
+  updatedAt                   DateTime @updatedAt
+  subscriptions               SaasSubscription[]
+}
+
+model SaasSubscription {
+  id                  String    @id @default(cuid())
+  schoolId            String    @unique
+  planId              String
+  status              String    @default("TRIALING") // TRIALING | ACTIVE | PAST_DUE | EXPIRED | CANCELLED
+  currentPeriodStart DateTime?
+  currentPeriodEnd   DateTime?
+  graceUntil          DateTime? // soft-enforcement window after PAST_DUE
+  cancelledAt         DateTime?
+  note                String?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+  school              School    @relation(fields: [schoolId], references: [id])
+  plan                SaasPlan  @relation(fields: [planId], references: [id])
+  invoices            SaasInvoice[]
+
+  @@index([planId])
+}
+
+model SaasInvoice {
+  id             String    @id @default(cuid())
+  number         String    @unique // NSB-2026-000001
+  schoolId       String
+  subscriptionId String?
+  termLabel      String // "Term 1 2026/27"
+  studentCount   Int
+  amountCents    Int
+  status         String    @default("DRAFT") // DRAFT | SENT | PAID | OVERDUE | VOID
+  dueAt          DateTime?
+  paidAt         DateTime?
+  note           String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  subscription   SaasSubscription? @relation(fields: [subscriptionId], references: [id])
+  payments       SaasPayment[]
+
+  @@index([schoolId])
+}
+
+model SaasPayment {
+  id             String   @id @default(cuid())
+  invoiceId      String
+  amountCents    Int
+  channel        String   @default("MOMO") // MOMO | PAYSTACK | FLUTTERWAVE | BANK | CASH
+  reference      String? // gateway ref / bank teller no. / MoMo txn id
+  paidAt         DateTime @default(now())
+  recordedByName String?
+  createdAt      DateTime @default(now())
+  invoice        SaasInvoice @relation(fields: [invoiceId], references: [id])
+
+  @@index([invoiceId])
+}
+
+// ──── PROVIDER SETTINGS (wave 90 — API keys entered in the admin page, encrypted at rest) ────
+// Key = the classic env-var name (PAYSTACK_SECRET_KEY, SMS_ARKESEL_API_KEY, …).
+// Resolution order everywhere: this table first, env var second — so a school
+// operator can go live from the UI without touching the server.
+
+model ProviderSetting {
+  id            String   @id @default(cuid())
+  key           String   @unique
+  value         String // AES-256-GCM (lib/secrets.ts) — never plaintext
+  updatedById   String?
+  updatedByName String?
+  updatedAt     DateTime @updatedAt
 }

@@ -32,7 +32,13 @@ export async function getUser(req: NextRequest): Promise<(SessionUser & { nodeId
   // in with AUTH_TRUST_HEADER=1 (the sandbox dev script), so existing demo
   // sessions survive the migration; production never sets the flag.
   let userId = verifySessionToken(req.cookies?.get(SESSION_COOKIE)?.value);
-  if (!userId && process.env.AUTH_TRUST_HEADER === "1") {
+  // wave 90: the trust-header fallback is additionally refused under
+  // NODE_ENV=production unless the operator explicitly re-enables it
+  // (ALLOW_INSECURE_TRUST_HEADER=1) for legacy deployments.
+  const trustHeaderAllowed =
+    process.env.AUTH_TRUST_HEADER === "1" &&
+    (process.env.NODE_ENV !== "production" || process.env.ALLOW_INSECURE_TRUST_HEADER === "1");
+  if (!userId && trustHeaderAllowed) {
     userId = req.headers.get("x-user-id");
   }
   if (!userId) return null;

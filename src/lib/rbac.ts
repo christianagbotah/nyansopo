@@ -95,6 +95,9 @@ export const PERMISSIONS: PermDef[] = [
   // Certificates & documents (wave 30 — serial-numbered official documents)
   { id: "certificates.view", label: "View the document issue register & printed formats", group: "Academic" },
   { id: "certificates.manage", label: "Issue, print & revoke leaving certificates, testimonials & letters", group: "Academic" },
+  // Graduation & alumni (wave 92/93 — the two-door Graduation Center)
+  { id: "alumni.view", label: "View the Graduation Center — stage ceremonies, graduation desk & alumni register", group: "Academic" },
+  { id: "alumni.manage", label: "Record stage ceremonies, graduate BECE/WASSCE finalists, edit alumni details, revert mistakes", group: "Academic" },
   // Communication
   { id: "sms.view", label: "View SMS centre", group: "Communication" },
   { id: "sms.send", label: "Send SMS & manage automations", group: "Communication" },
@@ -186,6 +189,7 @@ export const ROLE_DEFAULTS: Record<string, string[] | "*"> = {
     "staffduty.view",
     "frontoffice.view", "frontoffice.manage",
     "certificates.view", "certificates.manage",
+    "alumni.view", "alumni.manage", // wave 92 — graduation desk belongs to the accounts office too
     "sync.view", // view-only — the flush health of offline collections matters to the bursar
   ],
   CASHIER: [
@@ -193,6 +197,12 @@ export const ROLE_DEFAULTS: Record<string, string[] | "*"> = {
     "daily.view", "daily.collect",
     "transport.view", "transport.conduct", "messages.use",
     "shop.manage",
+    // iEduPro navigation_cashier.php parity — the legacy level-4 cashier sidebar
+    // also showed fee rates, discount assignments, transport student assignment
+    // and "my profile": those menu items exist here too, so grant the defaults.
+    // (Narrow it per-user from RBAC › Users if a school prefers.)
+    "daily.manage", "discounts.manage", "transport.manage", "staffhub.self",
+    "alumni.view", // cashier sees the register (read-only) — legacy cashier sidebar parity
   ],
   BUS_CONDUCTOR: [
     "students.view", "transport.view", "transport.conduct", "daily.view", "staffhub.self", "messages.use",
@@ -213,14 +223,20 @@ export const ROLE_DEFAULTS: Record<string, string[] | "*"> = {
     "daily.view", "daily.collect",
     "staffduty.view",
     "certificates.view",
+    "alumni.view", // wave 92 — teachers follow their learners past graduation
     "ai.use", "staffhub.self",
     "siren.manage", "office.use",
     // wave 59: teachers can view the visitors book — the front-desk "to see
     // who" alert deep-links here, and staff can check who is waiting for them
     "frontoffice.view",
+    // iEduPro teacher/navigation.php parity — the legacy teacher sidebar also
+    // showed the staff (teacher) list, the library catalogue and transport.
+    // Read-only grants: the teaching directory, browsing books and viewing
+    // routes, matching what learners' teachers could always see.
+    "staff.view", "library.view",
   ],
   // non-teaching staff often man the front desk (secretary / receptionist)
-  NON_TEACHING: ["staffhub.self", "messages.use", "frontoffice.view", "frontoffice.manage", "certificates.view", "certificates.manage", "siren.manage", "office.use", "shop.manage"],
+  NON_TEACHING: ["staffhub.self", "messages.use", "frontoffice.view", "frontoffice.manage", "certificates.view", "certificates.manage", "alumni.view", "siren.manage", "office.use", "shop.manage"],
   LIBRARIAN: ["students.view", "library.view", "library.issue", "library.manage", "messages.use", "office.use"],
   PARENT: ["portal.self"],
   STUDENT: ["campus.self"],
@@ -290,6 +306,7 @@ export const PERM_IMPLIES: Record<string, string[]> = {
   "staffcpd.manage": ["staffcpd.view"],
   "frontoffice.manage": ["frontoffice.view"],
   "certificates.manage": ["certificates.view"],
+  "alumni.manage": ["alumni.view"],
   "sms.send": ["sms.view"],
   "payments.momo": ["fees.view"],
   "library.issue": ["library.view"],
@@ -381,6 +398,7 @@ export const MODULE_PERMS: Record<string, string[]> = {
   emis: ["emis.manage"],
   frontoffice: ["frontoffice.view"],
   certificates: ["certificates.view"],
+  alumni: ["alumni.view"],
   curriculum: ["curriculum.view"],
   reports: ["reports.view"],
   exams: ["exams.online"],
@@ -414,6 +432,10 @@ export function canModule(role: string | undefined | null, perms: string[] | und
   if (m === "association") return false;
   if (m === "dashboard") return DASHBOARD_ROLES.includes(role);
   if (m === "branches") return role === "GROUP_OWNER";
+  // wave 90 — platform-operator surfaces (SaaS billing + provider API keys)
+  if (m === "billing" || m === "providers") return role === "GROUP_OWNER" || role === "SYSTEM_ADMIN";
+  // wave 91 — onboarding wizard + data import (school admins & owners)
+  if (m === "setup") return ["GROUP_OWNER", "SUPER_ADMIN", "SCHOOL_ADMIN", "SYSTEM_ADMIN"].includes(role);
   if (m === "portal") return role === "PARENT"; // self-service portals are per-role
   if (m === "campus") return role === "STUDENT";
   const need = MODULE_PERMS[m];

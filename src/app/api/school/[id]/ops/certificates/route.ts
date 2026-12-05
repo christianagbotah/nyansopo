@@ -10,12 +10,13 @@ import { audit, auditSnapshot } from "@/lib/audit";
 // time so a printed document never changes after rollover or graduation.
 // Serials run per school + type + issue year: SLC-2026-0001, TSM-2026-0007…
 
-const DOC_TYPES = ["LEAVING_CERT", "TESTIMONIAL", "ADMISSION_LETTER", "INTRO_LETTER"];
+const DOC_TYPES = ["LEAVING_CERT", "TESTIMONIAL", "ADMISSION_LETTER", "INTRO_LETTER", "GRADUATION_CERT"];
 const TYPE_PREFIX: Record<string, string> = {
   LEAVING_CERT: "SLC",
   TESTIMONIAL: "TSM",
   ADMISSION_LETTER: "ADL",
   INTRO_LETTER: "INT",
+  GRADUATION_CERT: "GRD", // wave 92 — auto-issued by the graduation engine
 };
 const DOC_STATUSES = ["ISSUED", "REVOKED"];
 
