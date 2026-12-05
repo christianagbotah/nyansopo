@@ -126,6 +126,16 @@
   body {
     @apply bg-background text-foreground;
   }
+  /* Cedi-glyph insurance (wave 97): Geist carries no U+20B5 (₵) and Tailwind's
+     default stack stops at system-ui — on devices whose system font lacks the
+     Ghana cedi sign the glyph degrades into a $ lookalike on money figures.
+     These glyph-verified fallbacks (DejaVu verified in-sandbox) cost nothing
+     where the primary font already carries ₵. Applied on body (where the
+     next/font variable lives) rather than @theme, which never reached the
+     base font in practice. */
+  body {
+    font-family: var(--font-geist-sans, ui-sans-serif), "Segoe UI Symbol", "Apple Symbols", "Noto Sans Symbols 2", "DejaVu Sans", sans-serif;
+  }
 }
 
 /* ── Kente strip (Ghana flag colours woven pattern) ─────── */
