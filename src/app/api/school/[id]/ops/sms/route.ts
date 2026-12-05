@@ -3,6 +3,7 @@ import { sortClassrooms } from "@/lib/classes";
 import { db } from "@/lib/db";
 import { opsAuth } from "@/lib/ops-auth";
 import { sendSms, sendAutomated, renderTemplate } from "@/lib/sms";
+import { publicInvoiceUrl } from "@/lib/urls";
 import { sendWhatsApp, waConfiguredStatus, waNumberFor } from "@/lib/whatsapp";
 import { gatewayConfigStatus } from "@/lib/sms-gateway";
 import { audit } from "@/lib/audit";
@@ -246,7 +247,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     if (!text) return NextResponse.json({ error: "Message body is required" }, { status: 400 });
 
     // resolve recipients
-    let recipients: { studentId: string; name: string; guardianName: string; guardianPhone: string; classroom: string; balanceCents?: number }[] = [];
+    let recipients: { studentId: string; name: string; guardianName: string; guardianPhone: string; classroom: string; balanceCents?: number; invoiceId?: string }[] = [];
     const enrolled = await db.enrollment.findMany({ where: { schoolId, status: "ACTIVE" }, include: { student: true, classroom: true } });
     if (audience === "ALL") {
       recipients = enrolled.map((e) => ({ studentId: e.studentId, name: `${e.student.firstName} ${e.student.lastName}`, guardianName: e.student.guardianName, guardianPhone: e.student.guardianPhone, classroom: e.classroom.name }));
@@ -265,12 +266,19 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     } else if (audience === "ARREARS") {
       const term = await db.term.findFirst({ where: { isCurrent: true, academicYear: { schoolId } } });
       if (!term) return NextResponse.json({ error: "No current term" }, { status: 400 });
-      const invoices = await db.invoice.findMany({ where: { schoolId, termId: term.id }, include: { student: true } });
+      const invoices = await db.invoice.findMany({ where: { schoolId, termId: term.id }, orderBy: { createdAt: "asc" }, include: { student: true } });
       const classByStudent: Record<string, string> = {};
       enrolled.forEach((e) => (classByStudent[e.studentId] = e.classroom.name));
+      // wave 100 — the oldest unpaid invoice per debtor backs the {link}
+      // placeholder: a guardian tapping the message opens THAT statement
+      const oldestOwing = new Map<string, string>();
+      for (const i of invoices) {
+        if (i.totalCents - i.discountCents - i.paidCents <= 0) continue;
+        if (!oldestOwing.has(i.studentId)) oldestOwing.set(i.studentId, i.id);
+      }
       recipients = invoices
         .filter((i) => i.totalCents - i.discountCents - i.paidCents > 0)
-        .map((i) => ({ studentId: i.studentId, name: `${i.student.firstName} ${i.student.lastName}`, guardianName: i.student.guardianName, guardianPhone: i.student.guardianPhone, classroom: classByStudent[i.studentId] ?? "", balanceCents: i.totalCents - i.discountCents - i.paidCents }));
+        .map((i) => ({ studentId: i.studentId, name: `${i.student.firstName} ${i.student.lastName}`, guardianName: i.student.guardianName, guardianPhone: i.student.guardianPhone, classroom: classByStudent[i.studentId] ?? "", balanceCents: i.totalCents - i.discountCents - i.paidCents, invoiceId: oldestOwing.get(i.studentId) }));
     } else if (audience?.startsWith("PHONE:")) {
       // wave 92 — alumni outreach: raw `phone|name` pairs. Graduates are off
       // the roll, so the roll-based audiences never reach them; the alumni
@@ -306,6 +314,9 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         balance: r.balanceCents !== undefined ? `₵${(r.balanceCents / 100).toFixed(2)}` : "",
         amount: r.balanceCents !== undefined ? `₵${(r.balanceCents / 100).toFixed(2)}` : "",
         term: termName, date: new Date().toLocaleDateString("en-GB"), message: "",
+        // wave 100 — {link} renders the public statement of the learner's
+        // oldest unpaid invoice; empty when the deployment has no public base
+        link: r.invoiceId ? publicInvoiceUrl(r.invoiceId) ?? "" : "",
       });
       // wave 96 — channel routing: WHATSAPP dials the student's WhatsApp number;
       // AUTO is WhatsApp-first with SMS fallback; SMS stays the classic path.
