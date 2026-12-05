@@ -13,7 +13,7 @@ import { toast } from "@/hooks/use-toast";
 import { KeyRound, CreditCard, MessageSquareText, CheckCircle2, Save, Trash2, PlugZap, Globe } from "lucide-react";
 
 type SettingRow = {
-  key: string; label: string; group: "Payments" | "SMS & OTP" | "Domain";
+  key: string; label: string; group: "Payments" | "SMS & OTP" | "WhatsApp" | "Domain";
   placeholder: string; kind: "secret" | "id"; hint?: string;
   configured: boolean; masked: string; source: "stored" | "env" | "none";
   updatedAt: string | null; updatedByName: string | null;
@@ -69,7 +69,7 @@ export function ProviderSettings() {
   }
 
   if (!rows) return <LoadingBlock label="Loading provider settings…" />;
-  const groups = ["Payments", "SMS & OTP", "Domain"] as const;
+  const groups = ["Payments", "SMS & OTP", "WhatsApp", "Domain"] as const;
   const icon = (g: string) => (g === "Payments" ? <CreditCard className="size-4" /> : g === "Domain" ? <Globe className="size-4" /> : <MessageSquareText className="size-4" />);
 
   return (

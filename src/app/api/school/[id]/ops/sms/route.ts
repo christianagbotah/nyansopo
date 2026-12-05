@@ -3,6 +3,7 @@ import { sortClassrooms } from "@/lib/classes";
 import { db } from "@/lib/db";
 import { opsAuth } from "@/lib/ops-auth";
 import { sendSms, sendAutomated, renderTemplate } from "@/lib/sms";
+import { sendWhatsApp, waConfiguredStatus, waNumberFor } from "@/lib/whatsapp";
 import { gatewayConfigStatus } from "@/lib/sms-gateway";
 import { audit } from "@/lib/audit";
 import { canAny } from "@/lib/rbac";
@@ -45,6 +46,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
 
   return NextResponse.json({
     gateway: await gatewayConfigStatus(),
+    waStatus: await waConfiguredStatus(),
     setting: setting ? {
       provider: setting.provider, senderId: setting.senderId, credits: setting.credits,
       autoFeeReminders: setting.autoFeeReminders, autoAbsenceAlerts: setting.autoAbsenceAlerts,
@@ -54,9 +56,11 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
       evtLearnerBilled: setting.evtLearnerBilled, evtLearnerPresent: setting.evtLearnerPresent,
       evtLearnerAbsent: setting.evtLearnerAbsent, evtResultsPublished: setting.evtResultsPublished,
       evtPaymentReceipt: setting.evtPaymentReceipt, evtOverpaymentCredit: setting.evtOverpaymentCredit,
+      // wave 96 — the WhatsApp channel
+      waEnabled: setting.waEnabled, waProvider: setting.waProvider, waPreferred: setting.waPreferred,
     } : null,
     templates: templates.map((t) => ({ id: t.id, name: t.name, category: t.category, body: t.body, isDefault: t.isDefault })),
-    messages: messages.map((m) => ({ id: m.id, recipientName: m.recipientName, recipientPhone: m.recipientPhone, body: m.body, category: m.category, status: m.status, sentByName: m.sentByName, sentAt: m.sentAt, errorReason: m.errorReason })),
+    messages: messages.map((m) => ({ id: m.id, recipientName: m.recipientName, recipientPhone: m.recipientPhone, body: m.body, category: m.category, status: m.status, sentByName: m.sentByName, sentAt: m.sentAt, errorReason: m.errorReason, channel: m.channel })),
     stats: { total, delivered, deliveredRate: total ? Math.round((delivered / total) * 100) : 0, credits: setting?.credits ?? 0 },
     classes: classrooms.map((c) => ({ id: c.id, name: c.name, learners: enrolled.filter((e) => e.classroomId === c.id).length })),
     guardians: enrolled.length,
@@ -75,7 +79,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   const user = auth.user;
 
   if (action === "save-settings") {
-    const { provider, senderId, autoFeeReminders, autoAbsenceAlerts, autoPaymentReceipts, autoLessonNoteAlerts } = body;
+    const { provider, senderId, autoFeeReminders, autoAbsenceAlerts, autoPaymentReceipts, autoLessonNoteAlerts, waEnabled, waProvider, waPreferred } = body;
     const existing = await db.smsSetting.findUnique({ where: { schoolId } });
     // per-event gates: preserve the stored value when the caller omits the key
     // (legacy save-settings callers — smoke suites, provider switches — must
@@ -93,6 +97,10 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       autoFeeReminders: !!autoFeeReminders, autoAbsenceAlerts: !!autoAbsenceAlerts, autoPaymentReceipts: !!autoPaymentReceipts,
       // lesson-note toggle: preserve the stored value when the caller omits it
       ...(autoLessonNoteAlerts !== undefined ? { autoLessonNoteAlerts: !!autoLessonNoteAlerts } : existing ? {} : { autoLessonNoteAlerts: true }),
+      // wave 96 — WhatsApp toggles: preserve stored values when omitted (legacy callers)
+      ...(waEnabled !== undefined ? { waEnabled: !!waEnabled } : existing ? {} : { waEnabled: false }),
+      ...(waProvider !== undefined ? { waProvider: ["META", "TWILIO"].includes(waProvider) ? waProvider : "SIMULATED" } : existing ? {} : { waProvider: "SIMULATED" }),
+      ...(waPreferred !== undefined ? { waPreferred: !!waPreferred } : existing ? {} : { waPreferred: true }),
       ...evtData,
     };
     const setting = existing
@@ -217,8 +225,19 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     return NextResponse.json({ sent, failed });
   }
 
+  // wave 96 — test-send one WhatsApp message from the settings card (channel
+  // check without an audience). Returns the logged message so the UI can show
+  // the provider verdict honestly.
+  if (action === "test-whatsapp") {
+    const to = String(body.to ?? "").trim();
+    const text = String(body.body ?? "").trim() || `WhatsApp test from ${ (await db.school.findUnique({ where: { id: schoolId } }))?.name ?? "Nyansapo" } — if you can read this, the channel is live.`;
+    if (!to) return NextResponse.json({ error: "A phone number is required" }, { status: 400 });
+    const msg = await sendWhatsApp({ db, schoolId, recipientName: "WhatsApp test", recipientPhone: to, body: text, category: "TEST", sentByName: user.fullName });
+    return NextResponse.json({ message: { id: msg.id, status: msg.status, channel: msg.channel, errorReason: msg.errorReason, provider: msg.provider } });
+  }
+
   if (action === "send") {
-    const { audience, body: message, templateId } = body; // audience: ALL | ARREARS | CLASS:<id> | CUSTOM
+    const { audience, body: message, templateId, channel: sendChannel = "SMS" } = body; // audience: ALL | ARREARS | CLASS:<id> | CUSTOM — channel: SMS | WHATSAPP | AUTO (wave 96)
     let text = message;
     if (!text && templateId) {
       const tpl = await db.smsTemplate.findUnique({ where: { id: templateId } });
@@ -275,11 +294,12 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     const termName = term?.name ?? "the term";
 
     const setting = await db.smsSetting.findUnique({ where: { schoolId } });
-    if (setting && setting.credits < recipients.length) {
+    const waOnly = sendChannel === "WHATSAPP";
+    if (!waOnly && setting && setting.credits < recipients.length) {
       return NextResponse.json({ error: `Not enough credits (${setting.credits} left, ${recipients.length} needed) — top up first.` }, { status: 400 });
     }
 
-    let sent = 0, failed = 0;
+    let sent = 0, failed = 0, waSent = 0, smsSent = 0;
     for (const r of recipients) {
       const rendered = renderTemplate(text, {
         student: r.name, school: schoolName, class: r.classroom, guardian: r.guardianName,
@@ -287,14 +307,29 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         amount: r.balanceCents !== undefined ? `₵${(r.balanceCents / 100).toFixed(2)}` : "",
         term: termName, date: new Date().toLocaleDateString("en-GB"), message: "",
       });
-      const msg = await sendSms({ db, schoolId, studentId: r.studentId, recipientName: r.guardianName, recipientPhone: r.guardianPhone, body: rendered, category: "ANNOUNCEMENT", sentByName: user.fullName });
+      // wave 96 — channel routing: WHATSAPP dials the student's WhatsApp number;
+      // AUTO is WhatsApp-first with SMS fallback; SMS stays the classic path.
+      let msg;
+      if (waOnly || sendChannel === "AUTO") {
+        const waNumber = await waNumberFor(db, r.studentId, r.guardianPhone);
+        msg = await sendWhatsApp({ db, schoolId, studentId: r.studentId, recipientName: r.guardianName, recipientPhone: waNumber, body: rendered, category: "ANNOUNCEMENT", sentByName: user.fullName });
+        if (msg.status !== "FAILED" && msg.channel === "WHATSAPP") waSent++;
+        else if (sendChannel === "AUTO" && msg.status === "FAILED") {
+          // WhatsApp failed → SMS fallback so the broadcast still lands
+          msg = await sendSms({ db, schoolId, studentId: r.studentId, recipientName: r.guardianName, recipientPhone: r.guardianPhone, body: rendered, category: "ANNOUNCEMENT", sentByName: user.fullName });
+          if (msg.status !== "FAILED") smsSent++;
+        }
+      } else {
+        msg = await sendSms({ db, schoolId, studentId: r.studentId, recipientName: r.guardianName, recipientPhone: r.guardianPhone, body: rendered, category: "ANNOUNCEMENT", sentByName: user.fullName });
+        if (msg.status !== "FAILED") smsSent++;
+      }
       // promote FEES reminders to the right category when triggered from arrears
       if ((audience === "ARREARS" || audience?.startsWith("STUDENTS:")) && msg.status !== "FAILED") {
         await db.smsMessage.update({ where: { id: msg.id }, data: { category: "FEES" } });
       }
       if (msg.status === "FAILED") failed++; else sent++;
     }
-    return NextResponse.json({ sent, failed });
+    return NextResponse.json({ sent, failed, waSent, smsSent });
   }
 
   return NextResponse.json({ error: "Unknown action" }, { status: 400 });

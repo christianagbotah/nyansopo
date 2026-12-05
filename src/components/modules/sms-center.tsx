@@ -22,7 +22,7 @@ import { Smartphone, Send, FileText, History, Settings2, Plus, CheckCheck, XCirc
 
 type Template = { id: string; name: string; category: string; body: string; isDefault: boolean };
 type Automation = { id: string; name: string; trigger: string; recipients: string; body: string; offsetDays: number; active: boolean; lastRunAt: string | null; sentCount: number };
-type Message = { id: string; recipientName: string; recipientPhone: string; body: string; category: string; status: string; sentByName: string | null; sentAt: string; errorReason: string | null };
+type Message = { id: string; recipientName: string; recipientPhone: string; body: string; category: string; status: string; sentByName: string | null; sentAt: string; errorReason: string | null; channel?: string };
 
 /* ── Per-event notification gates (iEduPro parity) ──
    One switch per automated trigger, persisted on SmsSetting.evt*.
@@ -46,8 +46,9 @@ const EVENT_TOGGLES: { field: keyof SmsEventToggles; label: string; desc: string
   { field: "evtOverpaymentCredit", label: "Overpayment credit", desc: "Overpayment banked as prepaid credit" },
 ];
 type SmsData = {
-  setting: ({ provider: string; senderId: string; credits: number; autoFeeReminders: boolean; autoAbsenceAlerts: boolean; autoPaymentReceipts: boolean; autoLessonNoteAlerts: boolean } & SmsEventToggles) | null;
+  setting: ({ provider: string; senderId: string; credits: number; autoFeeReminders: boolean; autoAbsenceAlerts: boolean; autoPaymentReceipts: boolean; autoLessonNoteAlerts: boolean; waEnabled: boolean; waProvider: string; waPreferred: boolean } & SmsEventToggles) | null;
   gateway?: { arkesel: boolean; termii: boolean; hubtel?: boolean };
+  waStatus?: { meta: boolean; twilio: boolean };
   templates: Template[];
   messages: Message[];
   stats: { total: number; delivered: number; deliveredRate: number; credits: number };
@@ -223,6 +224,8 @@ export function SmsCenter() {
                     <div className="flex items-center justify-between gap-2 flex-wrap">
                       <div className="flex items-center gap-2 min-w-0">
                         <span className={`text-[10px] px-2 py-0.5 rounded-full font-semibold shrink-0 ${CAT_COLORS[m.category] ?? CAT_COLORS.GENERAL}`}>{m.category}</span>
+                        {/* wave 96 — channel badge: WhatsApp rows are instantly visible in the shared log */}
+                        {m.channel === "WHATSAPP" && <span className="text-[10px] px-2 py-0.5 rounded-full font-semibold shrink-0 bg-[#25D366]/15 text-emerald-700 dark:text-emerald-300 border border-[#25D366]/30">WhatsApp</span>}
                         <span className="font-medium text-sm truncate">{m.recipientName}</span>
                         <span className="text-xs text-muted-foreground font-mono">{m.recipientPhone}</span>
                       </div>
@@ -269,6 +272,11 @@ function ComposeTab({ data, onSent }: { data: SmsData; onSent: () => void }) {
   const [body, setBody] = useState("");
   const [busy, setBusy] = useState(false);
   const [confirm, setConfirm] = useState(false);
+  /* wave 96 — channel routing: AUTO = WhatsApp first, SMS fallback (the
+     default when the school switched WhatsApp on); SMS = the classic path */
+  const [channel, setChannel] = useState("AUTO");
+  const waOn = !!data.setting?.waEnabled;
+  const effChannel = !waOn && channel !== "SMS" ? "SMS" : channel;
 
   const recipientCount = useMemo(() => {
     if (audience === "ALL") return data.guardians;
@@ -288,8 +296,12 @@ function ComposeTab({ data, onSent }: { data: SmsData; onSent: () => void }) {
     if (!body.trim()) { toast({ title: "Write a message first" }); return; }
     setBusy(true);
     try {
-      const res = await apiPost<any>(`/api/school/${currentSchoolId}/ops/sms`, { action: "send", audience, body, templateId: templateId || undefined });
-      toast({ title: `Sent to ${res.sent} guardian${res.sent === 1 ? "" : "s"}`, description: res.failed ? `${res.failed} failed — check history.` : "All delivered to the gateway." });
+      const res = await apiPost<any>(`/api/school/${currentSchoolId}/ops/sms`, { action: "send", audience, body, templateId: templateId || undefined, channel: effChannel });
+      const parts = [
+        res.waSent ? `${res.waSent} on WhatsApp` : null,
+        res.smsSent ? `${res.smsSent} by SMS` : null,
+      ].filter(Boolean).join(" · ") || "delivered to the gateway";
+      toast({ title: `Sent to ${res.sent} guardian${res.sent === 1 ? "" : "s"}`, description: res.failed ? `${res.failed} failed — check history. (${parts})` : parts });
       setBody(""); setTemplateId(""); setConfirm(false);
       onSent();
     } catch (e: any) { toast({ title: "Send failed", description: e.message, variant: "destructive" }); } finally { setBusy(false); }
@@ -320,6 +332,19 @@ function ComposeTab({ data, onSent }: { data: SmsData; onSent: () => void }) {
                   {data.templates.map((t) => <SelectItem key={t.id} value={t.id}>{t.name}</SelectItem>)}
                 </SelectContent>
               </Select>
+            </div>
+          </div>
+          <div className="space-y-1.5">
+            <Label>Channel</Label>
+            <div className="grid grid-cols-2 gap-2">
+              <button type="button" onClick={() => setChannel("AUTO")} disabled={!waOn} className={`rounded-lg border p-2.5 text-left text-xs transition-colors disabled:opacity-50 ${effChannel === "AUTO" ? "border-primary bg-primary/10" : "hover:bg-secondary/60"}`}>
+                <div className="font-semibold flex items-center gap-1.5">Auto — WhatsApp first</div>
+                <div className="text-muted-foreground">{waOn ? "WhatsApp when reachable, SMS otherwise — no message lost" : "Switch WhatsApp on in Settings to unlock"}</div>
+              </button>
+              <button type="button" onClick={() => setChannel("SMS")} className={`rounded-lg border p-2.5 text-left text-xs transition-colors ${effChannel === "SMS" ? "border-primary bg-primary/10" : "hover:bg-secondary/60"}`}>
+                <div className="font-semibold">SMS only</div>
+                <div className="text-muted-foreground">Classic gateway — {data.setting?.credits ?? 0} credits on tap</div>
+              </button>
             </div>
           </div>
           <div className="space-y-1.5">
@@ -408,6 +433,12 @@ function SettingsTab({ data, onSaved }: { data: SmsData; onSaved: () => void }) 
   const [absence, setAbsence] = useState(!!data.setting?.autoAbsenceAlerts);
   const [receipts, setReceipts] = useState(!!data.setting?.autoPaymentReceipts);
   const [lessonNotes, setLessonNotes] = useState(data.setting?.autoLessonNoteAlerts !== false);
+  /* wave 96 — the WhatsApp channel */
+  const [waEnabled, setWaEnabled] = useState(!!data.setting?.waEnabled);
+  const [waProvider, setWaProvider] = useState(data.setting?.waProvider ?? "SIMULATED");
+  const [waPreferred, setWaPreferred] = useState(data.setting?.waPreferred !== false);
+  const [waTestTo, setWaTestTo] = useState("");
+  const [waTesting, setWaTesting] = useState(false);
   const [evt, setEvt] = useState<SmsEventToggles>(() => ({
     evtInvoicePaid: data.setting?.evtInvoicePaid ?? EVT_DEFAULTS.evtInvoicePaid,
     evtDailyFeesPaid: data.setting?.evtDailyFeesPaid ?? EVT_DEFAULTS.evtDailyFeesPaid,
@@ -424,10 +455,22 @@ function SettingsTab({ data, onSaved }: { data: SmsData; onSaved: () => void }) 
   async function save() {
     setBusy(true);
     try {
-      await apiPost(`/api/school/${currentSchoolId}/ops/sms`, { action: "save-settings", provider, senderId, autoFeeReminders: fee, autoAbsenceAlerts: absence, autoPaymentReceipts: receipts, autoLessonNoteAlerts: lessonNotes, ...evt });
+      await apiPost(`/api/school/${currentSchoolId}/ops/sms`, { action: "save-settings", provider, senderId, autoFeeReminders: fee, autoAbsenceAlerts: absence, autoPaymentReceipts: receipts, autoLessonNoteAlerts: lessonNotes, waEnabled, waProvider, waPreferred, ...evt });
       toast({ title: "Settings saved" });
       onSaved();
     } catch (e: any) { toast({ title: "Failed", description: e.message, variant: "destructive" }); } finally { setBusy(false); }
+  }
+
+  /* wave 96 — one honest test message through the live WhatsApp provider */
+  async function waTest() {
+    if (!waTestTo.trim()) { toast({ title: "Enter a phone number to test" }); return; }
+    setWaTesting(true);
+    try {
+      const res = await apiPost<any>(`/api/school/${currentSchoolId}/ops/sms`, { action: "test-whatsapp", to: waTestTo.trim() });
+      if (res.message?.status === "FAILED") toast({ title: "WhatsApp test failed", description: res.message.errorReason ?? "Unknown error", variant: "destructive" });
+      else toast({ title: "WhatsApp test sent", description: "Check the phone — it should arrive within seconds." });
+      onSaved();
+    } catch (e: any) { toast({ title: "Failed", description: e.message, variant: "destructive" }); } finally { setWaTesting(false); }
   }
 
   async function doTopup() {
@@ -502,6 +545,60 @@ function SettingsTab({ data, onSaved }: { data: SmsData; onSaved: () => void }) 
                 <Switch checked={evt[e.field]} onCheckedChange={(v) => setEvt({ ...evt, [e.field]: v } as SmsEventToggles)} />
               </div>
             ))}
+          </div>
+        </CardContent>
+      </Card>
+      <Card className="lg:col-span-2 border-[#25D366]/30">
+        <CardHeader className="pb-3">
+          <CardTitle className="text-base flex items-center gap-2">
+            <Smartphone className="size-4 text-emerald-600" /> WhatsApp channel
+            <Badge variant={waEnabled ? "default" : "outline"} className={waEnabled ? "bg-emerald-600 border-transparent" : ""}>{waEnabled ? "ON" : "OFF"}</Badge>
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <p className="text-xs text-muted-foreground">
+            The channel Ghana actually answers on. Every automated guardian notification (receipts, absence alerts, results, reminders) prefers WhatsApp when it is switched on and the number is reachable — SMS stays as the universal fallback, so no message is ever lost. WhatsApp sends never touch your SMS credit balance; the provider bills you directly.
+          </p>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label>WhatsApp provider</Label>
+              <Select value={waProvider} onValueChange={setWaProvider}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="SIMULATED">Demo (simulated delivery)</SelectItem>
+                  <SelectItem value="META">WhatsApp Cloud API (Meta)</SelectItem>
+                  <SelectItem value="TWILIO">Twilio WhatsApp</SelectItem>
+                </SelectContent>
+              </Select>
+              <p className="text-xs text-muted-foreground">
+                {waProvider === "META" ? (data.waStatus?.meta ? "Cloud API keys detected — live delivery active." : "No Cloud API keys yet — set WHATSAPP_META_TOKEN / WHATSAPP_META_PHONE_ID on the Provider Settings page (WhatsApp group).")
+                  : waProvider === "TWILIO" ? (data.waStatus?.twilio ? "Twilio WhatsApp keys detected — live delivery active." : "No Twilio keys yet — set WHATSAPP_TWILIO_SID / WHATSAPP_TWILIO_TOKEN / WHATSAPP_TWILIO_FROM on the Provider Settings page.")
+                  : "Demo mode records WhatsApp messages with realistic statuses — perfect for rehearsal before you go live."}
+              </p>
+            </div>
+            <div className="space-y-3">
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <div className="text-sm font-medium">Switch WhatsApp on</div>
+                  <div className="text-xs text-muted-foreground">Master switch for the whole channel</div>
+                </div>
+                <Switch checked={waEnabled} onCheckedChange={setWaEnabled} />
+              </div>
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <div className="text-sm font-medium">Prefer WhatsApp for automated alerts</div>
+                  <div className="text-xs text-muted-foreground">Receipts, absences &amp; reminders try WhatsApp first, SMS fallback</div>
+                </div>
+                <Switch checked={waPreferred} onCheckedChange={setWaPreferred} disabled={!waEnabled} />
+              </div>
+            </div>
+          </div>
+          <div className="flex items-end gap-2 border-t pt-3">
+            <div className="space-y-1.5 flex-1">
+              <Label>Test-send to a phone</Label>
+              <Input value={waTestTo} onChange={(e) => setWaTestTo(e.target.value)} placeholder="024 123 4567" />
+            </div>
+            <Button variant="outline" onClick={waTest} disabled={waTesting || !waEnabled} className="gap-1.5 shrink-0"><Send className="size-4" /> {waTesting ? "Sending…" : "Send test"}</Button>
           </div>
         </CardContent>
       </Card>

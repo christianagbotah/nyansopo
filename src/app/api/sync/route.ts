@@ -547,7 +547,7 @@ export async function POST(req: NextRequest) {
         // ignored and the server mints at flush, exactly as before.
         const preIdx = await resolvePreassignedCode(op, deviceCode, p.schoolId, "NYIDX", "nyansapoIndex", "indexLeaseTag");
         const preInv = await resolvePreassignedCode(op, deviceCode, p.schoolId, "INV", "invoiceNo", "invoiceLeaseTag");
-        const studentData = { syncClientId: op.clientId, firstName: p.firstName, lastName: p.lastName, gender: p.gender ?? "M", dateOfBirth: p.dateOfBirth ? new Date(p.dateOfBirth) : null, guardianName: p.guardianName, guardianPhone: p.guardianPhone, status: "ACTIVE", previousSchool: p.previousSchool ?? "Registered offline" };
+        const studentData = { syncClientId: op.clientId, firstName: p.firstName, lastName: p.lastName, gender: p.gender ?? "M", dateOfBirth: p.dateOfBirth ? new Date(p.dateOfBirth) : null, guardianName: p.guardianName, guardianPhone: p.guardianPhone, whatsappPhone: p.whatsappPhone ? String(p.whatsappPhone).trim().slice(0, 30) : null, status: "ACTIVE", previousSchool: p.previousSchool ?? "Registered offline" };
         let student;
         try {
           student = await db.student.create({ data: { nyansapoIndex: preIdx?.code ?? await nextStudentIndex(birthYear), ...studentData } });
