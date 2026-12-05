@@ -30,7 +30,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useStore } from "@/lib/store";
-import { apiGet, apiPost, warmPack } from "@/lib/api";
+import { apiGet, apiPost, warmPack, flushQueue, isHeld } from "@/lib/api";
 import { packInfo, packPurge, type PackInfo } from "@/lib/offline-pack";
 import { leaseInfo, reserveCodeBlock, LEASE_KINDS, LEASE_KIND_META, formatOfflineCode, type LeaseKind } from "@/lib/offline-codes";
 import { Button } from "@/components/ui/button";
@@ -123,10 +123,24 @@ function readDeviceCode(): string | null {
 }
 
 export function SyncCenter() {
-  const { currentSchoolId, session, navTarget, online, queue, lastSyncAt } = useStore();
+  const { currentSchoolId, session, navTarget, online, queue, lastSyncAt, syncing, removeFromQueue, patchOp } = useStore();
   const schoolId = currentSchoolId ?? "";
   const perms = session?.permissions ?? [];
   const canManage = canAny(perms, ["sync.manage"]);
+  /* wave 98 — poison-op controls: held ops are surfaced in red with Retry
+   * (resets attempts + force-flushes) and Discard (drops without syncing). */
+  const heldOps = useMemo(() => queue.filter(isHeld), [queue]);
+  const retryOp = useCallback(async (clientId: string) => {
+    patchOp(clientId, { attempts: 0, lastError: undefined, failedAt: undefined });
+    const res = await flushQueue({ force: true });
+    if (res.synced) toast({ title: "Synced", description: "The queued action just flushed to the cloud." });
+    if (res.failed) toast({ title: "Still failing", description: res.messages.join(" · "), variant: "destructive" });
+    if (!res.synced && !res.failed) toast({ title: "Nothing flushed", description: res.held ? "Only held ops remain — check the queue list." : "The queue is empty." });
+  }, [patchOp]);
+  const discardOp = useCallback((clientId: string) => {
+    removeFromQueue(clientId);
+    toast({ title: "Discarded", description: "The queued action was dropped without syncing — the cloud was not touched." });
+  }, [removeFromQueue]);
 
   const [tab, setTab] = useState("dashboard");
   const [dash, setDash] = useState<Dash | null>(null);
@@ -469,6 +483,48 @@ export function SyncCenter() {
               </CardContent>
             </Card>
           </div>
+
+          {/* wave 98 — this device's action queue with poison-op controls */}
+          {queue.length > 0 && (
+            <Card>
+              <CardHeader className="pb-2">
+                <CardTitle className="text-base flex items-center gap-2 flex-wrap">
+                  <Smartphone className="size-4 text-muted-foreground" /> This device's queue — {queue.length} op{queue.length > 1 ? "s" : ""} waiting
+                  {heldOps.length > 0 && <Badge variant="destructive" className="gap-1"><TriangleAlert className="size-3" /> {heldOps.length} held</Badge>}
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="space-y-2 max-h-96 overflow-y-auto nice-scroll -mx-1 px-1">
+                  {queue.map((op) => {
+                    const held = isHeld(op);
+                    return (
+                      <div key={op.clientId} className={cn("flex items-center justify-between gap-2 rounded-lg border p-2.5 text-sm", held && "border-red-300 bg-red-50/60 dark:border-red-900 dark:bg-red-950/40")}>
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5 font-medium">
+                            <span className="truncate">{op.label}</span>
+                            {held && <Badge variant="destructive" className="shrink-0 text-[10px]">held · {op.attempts ?? 0} attempts</Badge>}
+                          </div>
+                          <div className="text-[11px] text-muted-foreground">queued {fmtAgo(op.queuedAt)}{op.failedAt ? ` · last failed ${fmtAgo(op.failedAt)}` : ""}</div>
+                          {op.lastError && <div className="text-[11px] text-destructive mt-0.5 truncate" title={op.lastError}>{op.lastError}</div>}
+                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <Button size="sm" variant="outline" className="h-7 px-2 text-xs" disabled={!online || syncing} onClick={() => retryOp(op.clientId)} title={online ? "Retry now — resets the attempt counter and flushes immediately" : "Offline — reconnect first"}>
+                            <RefreshCcw className="size-3" /> Retry
+                          </Button>
+                          <Button size="sm" variant="ghost" className="h-7 px-2 text-xs text-destructive hover:text-destructive" onClick={() => discardOp(op.clientId)} title="Discard this queued action without syncing it">
+                            <Trash2 className="size-3" /> Discard
+                          </Button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+                <div className="pt-2 text-xs text-muted-foreground border-t mt-2">
+                  Automatic flushes (reconnect, tab regain, periodic) skip held ops — one bad payload can't fail forever. Retry resets the attempt counter and flushes immediately; Discard drops the op without syncing. The server recognises retried ops by their queue id and never applies one twice.
+                </div>
+              </CardContent>
+            </Card>
+          )}
 
           <div className="grid lg:grid-cols-2 gap-4">
             <Card>

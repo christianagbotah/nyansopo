@@ -21,7 +21,12 @@ export type SchoolLite = {
   phone: string | null; email: string | null;
 };
 
-export type QueuedOp = { clientId: string; kind: "payment" | "attendance" | "marks" | "student"; payload: any; label: string; queuedAt: number };
+export type QueuedOp = { clientId: string; kind: "payment" | "attendance" | "marks" | "student"; payload: any; label: string; queuedAt: number;
+  /* wave 98 — poison-op protection: a permanently-invalid op must not retry
+     forever on every flush. attempts/lastError/failedAt ride the persisted
+     queue; ops at OPS_MAX_ATTEMPTS are "held" — skipped by automatic flushes
+     until a supervisor retries (resets attempts) or discards them. */
+  attempts?: number; lastError?: string; failedAt?: number; };
 
 export type ModuleId =
   | "dashboard" | "students" | "admissions" | "fees" | "attendance" | "gradebook"
@@ -66,6 +71,7 @@ type Store = {
   enqueue: (op: QueuedOp) => void;
   clearQueue: () => void;
   removeFromQueue: (clientId: string) => void;
+  patchOp: (clientId: string, patch: Partial<QueuedOp>) => void;
   setAiOpen: (v: boolean) => void;
   logout: () => void;
 };
@@ -107,6 +113,7 @@ export const useStore = create<Store>()(
       enqueue: (op) => set((st) => ({ queue: [...st.queue, op] })),
       clearQueue: () => set({ queue: [] }),
       removeFromQueue: (clientId) => set((st) => ({ queue: st.queue.filter((q) => q.clientId !== clientId) })),
+      patchOp: (clientId, patch) => set((st) => ({ queue: st.queue.map((q) => (q.clientId === clientId ? { ...q, ...patch } : q)) })),
       setAiOpen: (aiOpen) => set({ aiOpen }),
       logout: () => {
         // wave 82: also retire the server session cookie (HTTP-only — the

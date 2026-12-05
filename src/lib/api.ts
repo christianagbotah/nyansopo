@@ -3,6 +3,14 @@
 import { useStore } from "@/lib/store";
 import { packRead, packWrite, packPaths } from "@/lib/offline-pack";
 import { adoptLease } from "@/lib/offline-codes";
+import { platformLabel } from "@/lib/native";
+
+/* wave 98 — poison-op protection: after this many failed flush attempts an op
+ * is "held" — automatic flushes (reconnect, visibility, interval) skip it so
+ * one bad payload can't toast-fail forever; the Sync Center offers Retry
+ * (resets attempts + force-flushes) and Discard. */
+export const OPS_MAX_ATTEMPTS = 5;
+export const isHeld = (op: { attempts?: number }) => (op.attempts ?? 0) >= OPS_MAX_ATTEMPTS;
 
 export function getHeaders(): Record<string, string> {
   const uid = useStore.getState().session?.id;
@@ -75,6 +83,8 @@ export async function warmPack(): Promise<{ warmed: number; durationMs: number }
 
 function deviceName(): string {
   if (typeof navigator === "undefined") return "Browser";
+  const native = platformLabel();
+  if (native) return native; // Capacitor shell — "Android app" beats "Chrome"
   const ua = navigator.userAgent;
   return /Android/i.test(ua) ? "Android browser" : /iPhone|iPad/i.test(ua) ? "iOS browser" : /Firefox/i.test(ua) ? "Firefox" : /Edg\//i.test(ua) ? "Edge" : /Chrome\//i.test(ua) ? "Chrome" : "Browser";
 }
@@ -108,11 +118,19 @@ export async function apiPost<T = any>(path: string, bodyData?: any): Promise<T>
   return body;
 }
 
-/** Flush queued offline ops to /api/sync. */
-export async function flushQueue(): Promise<{ synced: number; failed: number; conflicts: number; messages: string[] }> {
+/** Flush queued offline ops to /api/sync.
+ *  wave 98: ops at OPS_MAX_ATTEMPTS are skipped unless force (manual retry) —
+ *  forcing resets their attempts first; failures bump attempts + record
+ *  lastError/failedAt so the queue UI can show what's stuck and why. */
+export async function flushQueue(opts?: { force?: boolean }): Promise<{ synced: number; failed: number; conflicts: number; held: number; messages: string[] }> {
   const store = useStore.getState();
-  const ops = store.queue;
-  if (!ops.length || !store.online) return { synced: 0, failed: 0, conflicts: 0, messages: [] };
+  if (opts?.force) {
+    // manual retry: give every held op a fresh runway (it earned the attempt)
+    store.queue.filter(isHeld).forEach((op) => store.patchOp(op.clientId, { attempts: 0, lastError: undefined, failedAt: undefined }));
+  }
+  const ops = useStore.getState().queue.filter((op) => !isHeld(op));
+  const held = useStore.getState().queue.length - ops.length;
+  if (!ops.length || !useStore.getState().online) return { synced: 0, failed: 0, conflicts: 0, held, messages: [] };
   store.setSyncing(true);
   try {
     // wave 39: identify this browser as a sync device — the server mints a
@@ -142,14 +160,21 @@ export async function flushQueue(): Promise<{ synced: number; failed: number; co
     for (const g of grants) {
       try { adoptLease(g as Parameters<typeof adoptLease>[0]); } catch { /* best-effort */ }
     }
-    const okIds = (body.results ?? []).filter((r: any) => r.ok).map((r: any) => r.clientId);
-    const failed = (body.results ?? []).filter((r: any) => !r.ok);
+    const results: any[] = body.results ?? [];
+    const okIds = results.filter((r) => r.ok).map((r) => r.clientId);
+    const failed = results.filter((r) => !r.ok);
     okIds.forEach((id: string) => store.removeFromQueue(id));
+    // wave 98: record the failure on the op itself (attempts, last error)
+    failed.forEach((f: any) => {
+      const op = useStore.getState().queue.find((q) => q.clientId === f.clientId);
+      if (op) store.patchOp(op.clientId, { attempts: (op.attempts ?? 0) + 1, lastError: String(f.detail ?? "failed").slice(0, 200), failedAt: Date.now() });
+    });
     if (!useStore.getState().queue.length) useStore.setState({ lastSyncAt: Date.now() });
     return {
       synced: okIds.length,
       failed: failed.length,
       conflicts: body.conflicts ?? 0,
+      held,
       messages: failed.map((f: any) => `${f.clientId}: ${f.detail}`),
     };
   } finally {
