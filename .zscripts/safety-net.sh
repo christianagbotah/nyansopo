@@ -116,20 +116,35 @@ else
     fi
   elif git rev-parse --verify origin/main >/dev/null 2>&1 \
      && [ -n "$(git diff origin/main --name-only 2>/dev/null)" ] \
-     && [ -z "$(git diff origin/main --name-only 2>/dev/null | grep -v '^backups/')" ] \
      && [ -z "$(git ls-files --others --exclude-standard 2>/dev/null)" ]; then
     # recycle variant (observed 2026-12-06): .git rewound onto an ANCESTOR of
     # origin/main while the working tree kept every later wave's files — the
-    # only tree delta vs origin/main is backups/latest-cluster.tar.gz (the
-    # git-tracked cluster snapshot: runtime data, never code). Re-point the
-    # branch onto origin/main and re-commit the snapshot on the real history.
-    echo "--- stale-git rescue: only backups/ differs, re-pointing onto origin/main ---"
-    if git reset origin/main >/dev/null 2>&1 \
-       && git add -A >/dev/null 2>&1 \
-       && git commit -m "chore(auto): daily safety-net commit $(date +%F) (rescued onto origin history)" >/dev/null 2>&1 \
-       && git push origin main >/dev/null 2>&1; then
-      PUSH=ok
-      echo "--- stale-git rescue done: HEAD=$(git rev-parse --short HEAD) ---"
+    # tree delta vs origin/main is runtime data only: backups/latest-cluster.tar.gz
+    # (the git-tracked cluster snapshot) and/or files the stale lineage still
+    # tracks but origin/main deliberately untracked (observed 2026-12-07:
+    # gitignored iedupro auth.json local copies retained by design). Safe when
+    # EVERY non-backups/ delta path does not exist in origin/main's tree — after
+    # reset those fall back to untracked+ignored and `git add -A` skips them.
+    # Any delta on a path origin/main DOES track is real code divergence: the
+    # rescue is withheld so genuine local work is never clobbered.
+    rescue_ok=yes
+    while IFS= read -r p; do
+      case "$p" in backups/*) continue ;; esac
+      if git cat-file -e "origin/main:$p" 2>/dev/null; then
+        echo "--- stale-git rescue withheld: '$p' genuinely diverges from origin/main ---"
+        rescue_ok=no
+        break
+      fi
+    done < <(git diff origin/main --name-only 2>/dev/null)
+    if [ "$rescue_ok" = yes ]; then
+      echo "--- stale-git rescue: tree matches origin/main (runtime-data deltas only), re-pointing onto origin/main ---"
+      if git reset origin/main >/dev/null 2>&1 \
+         && git add -A >/dev/null 2>&1 \
+         && git commit -m "chore(auto): daily safety-net commit $(date +%F) (rescued onto origin history)" >/dev/null 2>&1 \
+         && git push origin main >/dev/null 2>&1; then
+        PUSH=ok
+        echo "--- stale-git rescue done: HEAD=$(git rev-parse --short HEAD) ---"
+      fi
     fi
   fi
 fi
