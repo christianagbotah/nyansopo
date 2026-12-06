@@ -1013,7 +1013,7 @@ function SummaryHandoverTab() {
               </SelectContent>
             </Select>
           </div>
-          <div className="flex gap-2 ml-auto">
+          <div className="flex flex-wrap gap-2 ml-auto sm:justify-end">
             <Button size="sm" variant="outline" className="gap-1.5 h-9" onClick={load} disabled={busy}><RefreshCcw className="size-4" /> {busy ? "Loading…" : "Refresh"}</Button>
             <Button size="sm" variant="outline" className="gap-1.5 h-9" onClick={() => window.print()} disabled={!summary}><Printer className="size-4" /> Print report</Button>
             <Button size="sm" className="gap-1.5 h-9" onClick={saveHandover} disabled={saving || !summary}><Save className="size-4" /> {saving ? "Saving…" : "Save handover"}</Button>
