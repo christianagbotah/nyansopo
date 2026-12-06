@@ -544,7 +544,7 @@ export function CreateInvoicesTab({ billItems, roster, terms, termId, onChanged 
       <div className="grid gap-4 lg:grid-cols-7">
         {/* students list */}
         <Card className="lg:col-span-3">
-          <CardHeader className="pb-2 flex-row items-center justify-between space-y-0">
+          <CardHeader className="pb-2 flex-row flex-wrap items-center justify-between gap-2 space-y-0">
             <CardTitle className="text-base flex items-center gap-2"><Users className="size-4 text-primary" /> Students list</CardTitle>
             <div className="flex gap-1.5">
               <Button size="sm" variant="ghost" className="h-7 gap-1 text-xs" onClick={() => setPicked(new Set(filtered.map((r) => r.id)))}>Select all</Button>
