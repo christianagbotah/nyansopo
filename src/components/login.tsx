@@ -12,6 +12,7 @@ import { toast } from "@/hooks/use-toast";
 import { ArrowLeft, KeyRound, Loader2, LogIn, ShieldCheck, Users } from "lucide-react";
 
 // grouped one-click demo accounts — every portal in the ecosystem
+// (rendered only when the deployment opts into demo mode)
 const QUICK_GROUPS: { group: string; accounts: { email: string; who: string }[] }[] = [
   {
     group: "Administration (Levels 1–2)",
@@ -53,6 +54,12 @@ const QUICK_GROUPS: { group: string; accounts: { email: string; who: string }[] 
   },
 ];
 
+// Demo affordances (prefilled credentials, one-click portal buttons, password
+// hint, seeded-data callout) ship only when the deployment opts in via
+// NEXT_PUBLIC_DEMO_MODE=1 — a production VPS with real schools must present a
+// clean credential form, never working logins on the sign-in screen.
+const DEMO_MODE = process.env.NEXT_PUBLIC_DEMO_MODE === "1";
+
 // transform/opacity-only motion — every reveal is a soft rise
 const fadeRise: Variants = {
   hidden: { opacity: 0, y: 10 },
@@ -67,8 +74,8 @@ const panelStagger: Variants = {
 export function Login() {
   const { setSession, setSchools, setScreen } = useStore();
   const prefersReduced = useReducedMotion();
-  const [email, setEmail] = useState("super@nyansapo.gh");
-  const [password, setPassword] = useState("nyansapo");
+  const [email, setEmail] = useState(DEMO_MODE ? "super@nyansapo.gh" : "");
+  const [password, setPassword] = useState(DEMO_MODE ? "nyansapo" : "");
   const [busy, setBusy] = useState(false);
   // wave 92 — when visited via the school's own subdomain (e.g.
   // adomschool-nyansapo.lightworldtech.com), show that school's branding
@@ -135,14 +142,14 @@ export function Login() {
             ))}
           </div>
         </motion.div>
-        <div className="text-xs text-white/50">Demo environment · seeded with realistic Ghanaian data</div>
+        <div className="text-xs text-white/50">{DEMO_MODE ? "Demo environment · seeded with realistic Ghanaian data" : "One login for your whole school."}</div>
       </div>
 
       {/* form */}
       <div className="flex flex-col">
         <div className="p-6 flex items-center justify-between">
           <Button variant="ghost" size="sm" className="gap-1.5" onClick={() => setScreen("landing")}><ArrowLeft className="size-4" /> Back</Button>
-          <span className="text-xs text-muted-foreground">All demo passwords: <code className="bg-muted px-1.5 py-0.5 rounded">nyansapo</code></span>
+          {DEMO_MODE && <span className="text-xs text-muted-foreground">All demo passwords: <code className="bg-muted px-1.5 py-0.5 rounded">nyansapo</code></span>}
         </div>
         <div className="flex-1 flex items-center justify-center p-6 pt-0">
           <motion.div
@@ -163,7 +170,7 @@ export function Login() {
                 <LogoMark size={44} />
               </motion.div>
               <CardTitle>Sign in to Nyansapo</CardTitle>
-              <CardDescription>Choose a demo account or enter credentials.</CardDescription>
+              <CardDescription>{DEMO_MODE ? "Choose a demo account or enter credentials." : "Enter your credentials."}</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="space-y-2">
@@ -174,9 +181,10 @@ export function Login() {
                 <Label htmlFor="password">Password</Label>
                 <Input id="password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} />
               </div>
-              <Button className="w-full gap-2" disabled={busy} onClick={() => signIn(email, password)}>
+              <Button className="w-full gap-2" disabled={busy || !email || !password} onClick={() => signIn(email, password)}>
                 {busy ? <Loader2 className="size-4 animate-spin" /> : <LogIn className="size-4" />} Sign in
               </Button>
+              {DEMO_MODE && (<>
               <div className="relative">
                 <div className="absolute inset-0 flex items-center"><span className="w-full border-t" /></div>
                 <div className="relative flex justify-center text-xs uppercase"><span className="bg-card px-2 text-muted-foreground">One-click demo portals</span></div>
@@ -206,6 +214,7 @@ export function Login() {
                   </motion.div>
                 ))}
               </motion.div>
+              </>)}
             </CardContent>
           </Card>
           </motion.div>

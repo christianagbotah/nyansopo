@@ -22,6 +22,11 @@ const DEMO = [
   { email: "national@nyansapo.gh", label: "National Executive — GNACOPS", desc: "Everything, everywhere: the national picture" },
 ];
 
+// Demo marketing (one-click credentials, seeded-data callouts) ships only when
+// the deployment opts in via NEXT_PUBLIC_DEMO_MODE=1 — a production VPS with
+// real schools never advertises working logins on its landing page.
+const DEMO_MODE = process.env.NEXT_PUBLIC_DEMO_MODE === "1";
+
 const FEATURES = [
   { icon: Banknote, title: "Fees, Invoicing & Discounts", text: "Term billing in ₵ — tuition, exam, books, ICT, meals & transport items. MoMo receipts, payment plans, sibling & scholarship discounts, arrears chase-lists and defaulter flagging." },
   { icon: UtensilsCrossed, title: "Daily Services & Tuck", text: "Lunch, breakfast, sachet water, remedial classes — billed by the school day with a fast POS counter, weekly water days, subsidised rates and automatic SMS receipts." },
@@ -91,12 +96,12 @@ export function Landing() {
             <a href="#features" className="hover:text-foreground">Features</a>
             <a href="#how" className="hover:text-foreground">How the knot works</a>
             <a href="#curricula" className="hover:text-foreground">Curricula</a>
-            <a href="#demo" className="hover:text-foreground">Demo accounts</a>
+            {DEMO_MODE && <a href="#demo" className="hover:text-foreground">Demo accounts</a>}
           </nav>
           <div className="flex items-center gap-2">
             <Button onClick={() => setSignupOpen(true)} className="gap-1.5 whitespace-nowrap bg-[#0e5f3f] hover:bg-[#0c5236]">Start free trial</Button>
             <Button variant="outline" className="hidden sm:inline-flex" onClick={() => setScreen("login")}>Sign in</Button>
-            <Button onClick={() => setScreen("login")} className="hidden lg:inline-flex gap-1.5 whitespace-nowrap">Launch demo <ArrowRight className="size-4" /></Button>
+            {DEMO_MODE && <Button onClick={() => setScreen("login")} className="hidden lg:inline-flex gap-1.5 whitespace-nowrap">Launch demo <ArrowRight className="size-4" /></Button>}
           </div>
         </div>
         <KenteStrip />
@@ -124,7 +129,7 @@ export function Landing() {
                     Create your school — free <ArrowRight className="size-4" />
                   </Button>
                   <Button size="lg" onClick={() => setScreen("login")} className="bg-[#d9a521]/40 hover:bg-[#d9a521]/60 border border-[#e5b83b]/50 text-white gap-2">
-                    Explore the live demo <ArrowRight className="size-4" />
+                    {DEMO_MODE ? <>Explore the live demo <ArrowRight className="size-4" /></> : <>Sign in to your school <ArrowRight className="size-4" /></>}
                   </Button>
                   <Button size="lg" variant="outline" className="bg-white/10 border-white/30 text-white hover:bg-white/20 hover:text-white" onClick={() => document.getElementById("how")?.scrollIntoView({ behavior: "smooth" })}>
                     See how the knot works
@@ -250,7 +255,9 @@ export function Landing() {
           </motion.div>
         </section>
 
-        {/* demo accounts */}
+        {/* demo accounts — marketing copy carries working credentials, so it
+            only renders when the deployment opts into demo mode */}
+        {DEMO_MODE && (
         <section id="demo" className="bg-secondary/40 py-16">
           <div className="mx-auto max-w-6xl px-4 sm:px-6">
             <motion.div initial={{ opacity: 0, y: 14 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, margin: "-40px" }} transition={{ duration: 0.5, ease: "easeOut" }} className="text-center max-w-2xl mx-auto mb-10">
@@ -276,6 +283,7 @@ export function Landing() {
             </div>
           </div>
         </section>
+        )}
 
         {/* PWA note */}
         <section className="mx-auto max-w-6xl px-4 sm:px-6 py-16">
