@@ -72,6 +72,13 @@ type PortalCard = {
   today: { amountCents: number; status: string; usage: string | null; paymentId: string | null } | null;
   chargeMode: string;
 };
+/* wave 101 — a WEEKLY card is only "done" for the week when the week's billing
+ * is actually SETTLED (no arrears left on the item). "Billed this week" alone used
+ * to hide the Collect control and paint a PAID THIS WEEK pill on charges that were
+ * still OWED — the counter had no way to take the money the register had billed.
+ * With arrears outstanding the card stays collectible (FIFO settle) and the pill
+ * only ever shows on a genuinely settled week. */
+const weeklySettled = (c: PortalCard) => c.weekly && c.weeklyBilledThisWeek && c.arrearsCents === 0;
 type PortalInfo = {
   date: string;
   student: { id: string; name: string; index: string; classroom: string; classroomId: string; guardianName: string | null; guardianPhone: string | null };
@@ -276,7 +283,7 @@ export function FeeCollectionPortal({ online, canInvoice, onDone }: { online: bo
         const on_: Record<string, boolean> = {};
         d.cards.forEach((c) => {
           if (c.optOut?.status === "APPROVED") return;
-          if (c.weekly && c.weeklyBilledThisWeek) return; // water already paid this week
+          if (weeklySettled(c)) return; // weekly billing truly settled for the week — nothing to collect
           // wave 93 — standing orders (autoOptIn) prefill too; an approved OPT_OUT still wins above
           if (c.optional && !(c.optedIn?.status === "APPROVED") && !c.autoOptIn) return; // breakfast off unless opted in / on a standing order
           if (c.today?.status === "PAID") return; // CI3 L1906–1937: already settled today (e.g. wallet auto-deduct) — never auto-check, the excess would bank as unwanted advance
@@ -366,11 +373,12 @@ export function FeeCollectionPortal({ online, canInvoice, onDone }: { online: bo
   };
 
   /* card eligibility mirrors CI3 toggleFee: hidden cards, approved opt-outs,
-     weekly services already billed this week and optional (opt-in) modules */
+     weekly services whose week is fully settled (weeklySettled) and optional
+     (opt-in) modules */
   const cards = info?.cards.filter((c) => !c.hidden) ?? [];
   const activeCards = cards.filter((c) => c.optOut?.status !== "APPROVED");
   const offCards = cards.filter((c) => c.optOut?.status === "APPROVED");
-  const cardPayable = (c: PortalCard) => !!collectOn[c.serviceId] && !(c.weekly && c.weeklyBilledThisWeek);
+  const cardPayable = (c: PortalCard) => !!collectOn[c.serviceId] && !weeklySettled(c);
   const itemTotal = activeCards.reduce((s, c) => s + (cardPayable(c) ? cent(amounts[c.serviceId] ?? "") : 0), 0);
   const invoiceTotal = canInvoice ? (info?.invoices ?? []).reduce((s, i) => s + (i.dueCents > 0 ? cent(invoiceAmts[i.invoiceId] ?? "") : 0), 0) : 0;
   const grandTotal = itemTotal + invoiceTotal;
@@ -1106,7 +1114,7 @@ export function FeeCollectionPortal({ online, canInvoice, onDone }: { online: bo
               {activeCards.map((c) => {
                 const Icon = CAT_ICON[c.category] ?? Wallet;
                 const paid = cardPayable(c) ? cent(amounts[c.serviceId] ?? "") : 0;
-                const waterDone = c.weekly && c.weeklyBilledThisWeek;
+                const waterDone = weeklySettled(c);
                 const dim = (c.optional && !collectOn[c.serviceId]) || waterDone;
                 const settle = Math.min(paid, c.arrearsCents);
                 const advance = paid - settle;
