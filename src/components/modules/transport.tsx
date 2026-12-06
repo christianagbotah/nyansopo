@@ -185,8 +185,8 @@ export function Transportation() {
                   {r.trips.length === 0 && <div className="text-xs text-muted-foreground">No trips logged yet.</div>}
                 </div>
               </div>
-              <div className="flex gap-2 pt-1">
-                <Button size="sm" variant="outline" className="h-7 flex-1 gap-1" onClick={() => setTripFor(r)}><ClipboardCheck className="size-3.5" /> Record today&apos;s trip</Button>
+              <div className="flex flex-wrap gap-2 pt-1">
+                <Button size="sm" variant="outline" className="h-7 flex-1 min-w-36 gap-1" onClick={() => setTripFor(r)}><ClipboardCheck className="size-3.5" /> Record today&apos;s trip</Button>
                 <Button size="sm" variant="ghost" className="h-7" onClick={() => setRouteDialog(r)}><Pencil className="size-3.5" /> Edit</Button>
                 <Button size="sm" variant="ghost" className="h-7"
                   onClick={async () => { await apiPost(`/api/school/${currentSchoolId}/ops/transport`, { action: "toggle-route", id: r.id }); toast({ title: r.active ? "Route paused" : "Route resumed" }); load(); }}>
