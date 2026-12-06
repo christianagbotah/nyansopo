@@ -138,3 +138,71 @@ processed today — attendance is already marked as PRESENT/LATE/… (taken by
 - The daily-services.tsx `DailyData.posPayments` inline type is stale (missing
   the new fields) but harmless; update it if you start using classroom/items
   there.
+
+## Wave 101 — LIVE verification (the missing smoke test) + one real defect fixed
+
+The 9 parity gaps above were implemented and pushed without a live smoke test
+(no Postgres/server in that session). Wave 101 browser-verified every gap on
+the restored GEA data (bursar@nyansapo.gh) and fixed one real defect the live
+pass surfaced:
+
+### Defect fixed — weekly "billed" was treated as weekly "settled"
+
+`weeklyBilledThisWeek` means "the week's charge exists (billed)", but the POS
+treated it as DONE: the Sachet Water card hid its Collect control and painted
+a green **PAID THIS WEEK** pill while the week's charge was still OWED — the
+counter had no way to take the money the register had billed (Kwabena
+Tetteh-Addo carried ₵10.00 water arrears with no collectible card; the KPI
+chip even said "8 owing"). Fix: a single module-level predicate
+`weeklySettled(c) = weekly && weeklyBilledThisWeek && arrearsCents === 0`
+replaces the three raw `weekly && weeklyBilledThisWeek` checks (prefill skip,
+`cardPayable`, card render `waterDone`). With arrears outstanding the card
+stays collectible (auto-checked with the arrears amount, FIFO settle); the
+pill only ever shows on a genuinely settled week. daily-services.tsx already
+labelled this correctly ("billed this week — no further charge") and was left
+alone.
+
+### Live results (GEA, bursar session, agent-browser)
+
+1. **Today's collections panel** — collected Breakfast ₵5 for Abena Gyamfi
+   (RCP-2026-00500): panel appeared (count badge, ₵5.00 header), then a second
+   collection for Kwabena Tetteh-Addo — Sachet Water ₵10 (RCP-2026-00501) with
+   the per-item breakdown "Sachet Water 5.00 + Sachet Water 5.00" (two OWED
+   ₵5 charges settled FIFO) — school-wide feed, text filter narrows rows,
+   Print re-opens the full receipt (s/ITEM ×2 · 10.00), Edit → confirm dialog
+   → void with audit reason → toast "RCP-2026-00500 voided — edit mode" and
+   the CORRECT (cross-)learner Abena loaded into the form while Kwabena was
+   the previously-loaded learner; re-take minted RCP-2026-00502 and the panel
+   re-counted. Voided receipt drops out of takings (2 · ₵15.00 after).
+2. **30-second auto-refresh** — Sachet Water chip updated on its own mid-session
+   (₵328.75 → ₵333.75, 8 → 7 owing) without any user action.
+3. **Wallet top-up** — Top-up dialog (Prepaid hint "Current prepaid balance:
+   ₵0.00", static Cash at counter, note) → +₵20.00 → toast "Prepaid wallet
+   topped up … day charges auto-deduct from it", PREPAID card ₵0 → ₵20 live.
+4. **Auto-check suppression (PAID)** — backdated view (3 Dec, a register day):
+   Breakfast card chip "₵5.00 · paid" with Collect* checkbox UNCHECKED.
+5. **Weekly report** — WKLY chip opens the weekly report: Week 30 Nov–6 Dec ·
+   79 expected (₵414.00 — per-learner mixed rates ₵3.75/₵5.00 live) · 69 paid
+   (₵333.75) · 7 unpaid (₵80.25) · 3 excused + unpaid roster with class/rate/
+   arrears badges + Print report button. Arithmetic self-consistent; Kwabena
+   left the roster after his payment.
+6. **Future-date guard** — page-context fetch POST pos-collect with
+   paidAt=2026-12-10 → `400 {"error":"Payment date cannot be in the future"}`.
+7. **No-rates alert** — code-verified only: every Basic 1/2/3 learner (the
+   classes without DailyServiceRate rows) carries service enrolments and/or
+   transport/open invoices, so the amber alert's data contract (zero fee
+   cards + zero transport + zero open invoices + unrated class) is
+   unreachable in live demo data without distorting the school.
+8. **"Already processed today" banner** — backdated 3 Dec view for Abena
+   (register day): amber banner "attendance is already marked as PRESENT
+   (taken by Madam Abena Osei). Check before charging again."
+9. **Keyboard accelerators** — Ctrl+F focuses (and selects) the learner search
+   input; Esc resets.
+
+Ripple check: daily-services "Recent counter receipts" (same posPayments
+payload) lists the day's receipts date-scoped (00501 + 00502, 6 Dec 2026).
+
+Note: KPI chips are charges-basis (billed/settled today; weekly chips
+week-scoped) while the Today panel is cash-basis (receipts taken today) —
+TOTAL TODAY "₵0.00 · 0 charges" on a day where cash moved against OLDER
+charges is the intended semantics, consistent with the daily-services module.
