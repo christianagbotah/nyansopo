@@ -270,6 +270,7 @@ model School {
   seatingPlans          ExamSeatingPlan[]
   paymentPlans          PaymentPlan[]
   counselCases          CounselCase[]
+  scannerScanEvents     ScannerScanEvent[]
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -4035,4 +4036,36 @@ model ProviderSetting {
   updatedById   String?
   updatedByName String?
   updatedAt     DateTime @updatedAt
+}
+
+// ──── SCANNER GATE LOG (production-readiness hardening) ────
+// The gate barcode-scanner's event trail, previously held in an in-memory Map
+// (lost on every restart, invisible across processes). Each row is one card
+// scan / exit / cancellation as rendered by the scanner console's "recent
+// scans" feed; attendance state itself still lives in AttendanceSession /
+// AttendanceRecord — this is the durable audit feed around it.
+// outcome: GRANTED | APPROVED | DENIED | DUPLICATE | UNKNOWN |
+//          CHECKED_OUT | NOT_CHECKED_IN | CANCELLED
+// recordId / createdRecord / priorStatus are cancel bookkeeping: what the scan
+// did to the register so `cancel` can undo it exactly (delete a scanner-created
+// record or restore the status it flipped).
+model ScannerScanEvent {
+  id              String   @id @default(cuid())
+  schoolId        String
+  school          School   @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  date            String // YYYY-MM-DD day key the scan belongs to
+  mode            String // CHECK_IN | CHECK_OUT
+  outcome         String
+  studentId       String?
+  learnerName     String?
+  nyansapoIndex   String?
+  classroomName   String?
+  amountOwedCents Int?
+  byName          String
+  recordId        String?
+  createdRecord   Boolean  @default(false)
+  priorStatus     String?
+  at              DateTime @default(now())
+
+  @@index([schoolId, date, at])
 }

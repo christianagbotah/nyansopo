@@ -11,7 +11,14 @@ import { db } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
 
-export async function GET() {
+// platform-operator gated — this response carries every school's subscription,
+// invoice ledger and the platform's financial summary; a parent/teacher account
+// must never see it (was an unauthenticated GET — closed in the
+// production-readiness audit).
+export async function GET(req: NextRequest) {
+  const auth = await platformAuth(req);
+  if (!auth.ok) return auth.res;
+
   const [plans, subscriptions, invoices, schoolCount] = await Promise.all([
     db.saasPlan.findMany({ orderBy: { sortOrder: "asc" } }),
     db.saasSubscription.findMany({ include: { school: { select: { id: true, name: true, code: true } }, plan: true }, orderBy: { createdAt: "asc" } }),
