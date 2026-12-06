@@ -796,7 +796,7 @@ export function Siren() {
 
             <Card className="border-destructive/50 shadow-[0_0_0_1px_rgba(239,68,68,0.15)]">
               <CardContent className="p-6 space-y-3">
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <ShieldAlert className="size-4 text-destructive" />
                   <div className="font-semibold">AI Emergency Command</div>
                   <Badge variant="outline" className="ml-auto text-xs border-destructive/40 text-destructive">siren · AI announcement · staff SMS · in-app</Badge>
