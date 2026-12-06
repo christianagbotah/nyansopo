@@ -2,10 +2,10 @@
   "cookies": [
     {
       "name": "joana_vic",
-      "value": "63a8570ac4fa91e8164f0b68f9bad868",
+      "value": "<PASTE-COOKIE-VALUE>",
       "domain": "iedupro.lightworldtech.com",
       "path": "/",
-      "expires": 1793453542.260097,
+      "expires": 1793457164.211666,
       "size": 41,
       "httpOnly": false,
       "secure": false,
@@ -13,10 +13,10 @@
     },
     {
       "name": "ci_session",
-      "value": "51ad89dfaee83ddb6335aac1348662f98f8a75da",
+      "value": "<PASTE-COOKIE-VALUE>",
       "domain": "iedupro.lightworldtech.com",
       "path": "/",
-      "expires": 1793453542.260172,
+      "expires": 1793457164.21172,
       "size": 50,
       "httpOnly": true,
       "secure": false,
@@ -29,17 +29,17 @@
       "localStorage": [
         {
           "name": "student_code_format_year",
-          "value": "2026"
+          "value": "<REDacted>"
         }
       ],
       "sessionStorage": [
         {
           "name": "raw_score_status",
-          "value": ""
+          "value": "<REDacted>"
         },
         {
           "name": "raw_score_status_time",
-          "value": "1793446341315"
+          "value": "<REDacted>"
         }
       ]
     }

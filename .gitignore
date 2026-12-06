@@ -96,3 +96,9 @@ GIT_REMOTE.md
 
 # repo-root generated prisma client (output = ../.prisma/client)
 /.prisma/
+
+# iEduPro legacy-app research captures — live session cookies must never be
+# committed; auth.json.example documents the structure, local auth.json is kept
+# untracked for the capture scripts
+scripts/iedupro/auth.json
+scripts/iedupro-research/auth.json
