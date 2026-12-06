@@ -396,7 +396,7 @@ function StaffPage({ data, accent }: { data: SitePayload; accent: string }) {
     <div className="mx-auto max-w-5xl px-4 py-10">
       <PageTitle icon={<Users className="size-5" />} title="Meet our staff" accent={accent} />
       {data.staff.length === 0 ? (
-        <p className="rounded-xl border border-dashed bg-white p-6 text-center text-sm text-neutral-500">Staff profiles coming soon.</p>
+        <p className="rounded-xl border border-dashed bg-white p-6 text-center text-sm text-neutral-500">Our staff directory will be published here soon.</p>
       ) : (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {data.staff.map((s) => (

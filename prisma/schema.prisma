@@ -3344,8 +3344,8 @@ model SchoolEvent {
 // Before / After panes exactly like the legacy audit_log_viewer.
 model AuditLog {
   id          String   @id @default(cuid())
-  schoolId    String
-  school      School   @relation(fields: [schoolId], references: [id])
+  schoolId    String? // null = platform-wide event (e.g. a platform-operator sign-in)
+  school      School?  @relation(fields: [schoolId], references: [id])
   actorId     String? // User id when the actor has a login
   actorName   String
   actorRole   String? // SUPER_ADMIN | SCHOOL_ADMIN | ACCOUNTANT | CASHIER | TEACHER…
