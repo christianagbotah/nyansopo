@@ -12,15 +12,23 @@ import { applyCompletion, failRequest, cancelRequest, parseHubtelCallback, logEv
    Idempotency: the completion claim inside applyCompletion is an atomic
    compare-and-set, so webhook retries never double-post a payment.
 
-   Optional shared secret: when HUBTEL_WEBHOOK_SECRET is set the callback URL
-   carries ?secret=… and mismatches are rejected with 401. */
+   Shared secret: when HUBTEL_WEBHOOK_SECRET is set the callback URL carries
+   ?secret=… and mismatches are rejected with 401. In PRODUCTION the secret is
+   REQUIRED — without it the endpoint fails closed (a forged "paid" callback
+   must never be able to clear an invoice; Hubtel doesn't sign callbacks, so
+   this shared secret is the only gate we control). */
 
 export async function POST(req: NextRequest) {
   const url = new URL(req.url);
 
   const secret = await providerKey("HUBTEL_WEBHOOK_SECRET");
-  if (secret && url.searchParams.get("secret") !== secret)
+  if (!secret) {
+    if (process.env.NODE_ENV === "production") {
+      return NextResponse.json({ error: "HUBTEL_WEBHOOK_SECRET is not configured — refusing unauthenticated payment callbacks" }, { status: 503 });
+    }
+  } else if (url.searchParams.get("secret") !== secret) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
 
   const contentType = req.headers.get("content-type") ?? "";
   let payload: any = {};

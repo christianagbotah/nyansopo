@@ -1,16 +1,30 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
+import { clientIp, rateLimit } from "@/lib/rate-limit";
 
 // ── Public contact form (wave 54 — CI3 send_contact_message parity) ──
 // Unauthenticated POST from the public school website contact page; stores
 // the message in the school's Website inbox (SiteContactMessage) where
 // website.manage holders triage it (handled / delete). Requires the school's
 // site to be published — an unpublished site never accepts enquiries.
+// IP rate-limited (5 messages / 10 min) so an inbox can't be flooded by a
+// scripted submitter — production-readiness hardening.
 
 const bad = (error: string, status = 400) => NextResponse.json({ error }, { status });
 
+const CONTACT_LIMIT = 5;
+const CONTACT_WINDOW_MS = 10 * 60 * 1000;
+
 export async function POST(req: NextRequest, { params }: { params: Promise<{ code: string }> }) {
   const { code } = await params;
+
+  const rl = rateLimit(`site-contact:${clientIp(req)}`, CONTACT_LIMIT, CONTACT_WINDOW_MS);
+  if (!rl.ok) {
+    return NextResponse.json(
+      { error: `Too many messages sent. Try again in about ${Math.ceil(rl.retryAfterS / 60)} minute${Math.ceil(rl.retryAfterS / 60) === 1 ? "" : "s"}.` },
+      { status: 429, headers: { "Retry-After": String(rl.retryAfterS) } },
+    );
+  }
 
   let body: any;
   try { body = await req.json(); } catch { return bad("Invalid JSON body"); }
