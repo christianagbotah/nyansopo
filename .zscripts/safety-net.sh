@@ -8,7 +8,8 @@
 #   4. cold-snapshot backup of the cluster -> backups/latest-cluster.tar.gz
 #      (git-tracked, so GitHub always holds a restorable copy of live data)
 #   5. git add -A + daily safety-net commit + push (idempotent)
-#   6. dev server up on :3000
+#   6. .env sandbox baseline (recycles revert it to the scaffold stub)
+#   7. dev server up on :3000
 #
 # Appends a one-line REPORT to .zscripts/safety-net.log (git-ignored via *.log).
 set -u
@@ -152,7 +153,38 @@ git fetch origin >/dev/null 2>&1 || true
 LOCAL="$(git rev-parse HEAD 2>/dev/null || echo unknown)"
 ORIGIN="$(git rev-parse origin/main 2>/dev/null || echo unknown)"
 
-# --- 5. dev server -------------------------------------------------------------------
+# --- 5. .env sandbox baseline ----------------------------------------------------------
+# Recycles can also restore .env to the bare scaffold stub (observed 2026-12-07:
+# DATABASE_URL=file:…/db/… — the create-next-app provisioning default, i.e.
+# SQLite, silently wrong for this app whose cluster is PostgreSQL on
+# 127.0.0.1:5433; the stub also killed NEXT_PUBLIC_DEMO_MODE, so login lost
+# its one-click demo portals, and SESSION_SECRET). The app kept working only
+# because this script exports the real DATABASE_URL to the dev server it
+# spawns. Repair: rewrite the stub to the documented sandbox baseline — .env
+# holds no real secrets here (every gateway key deliberately unset = simulated
+# mode, see .env.example). A .env with MORE than one variable set is
+# operator-curated and left untouched.
+env_var_count="0"
+if [ -f .env ]; then
+  env_var_count="$(grep -cE '^[A-Za-z_]+=' .env 2>/dev/null || true)"
+  [ -z "$env_var_count" ] && env_var_count=0
+fi
+if [ ! -f .env ] || { [ "$env_var_count" -eq 1 ] && grep -q '^DATABASE_URL=' .env; }; then
+  echo "--- env repair: .env reverted to the scaffold stub by a recycle, restoring sandbox baseline ---"
+  cat > .env <<'EOF'
+# Nyansapo sandbox baseline (restored by safety-net after a recycle reverted
+# .env to the scaffold stub). No real secrets: gateways are intentionally
+# unset (simulated mode) and SESSION_SECRET signs demo cookies only.
+DATABASE_URL=postgresql://nyansapo@127.0.0.1:5433/nyansapo?schema=public
+SESSION_SECRET=nyansapo-sandbox-demo-cookie-secret-never-use-in-production
+NEXT_PUBLIC_DEMO_MODE=1
+EOF
+  # a running dev server holds the stub env in memory — bounce it so the
+  # restored baseline reaches the next compile
+  pgrep -f "next dev" | xargs -r kill 2>/dev/null; sleep 1
+fi
+
+# --- 6. dev server -------------------------------------------------------------------
 code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 3 http://localhost:3000/ || true)
 if [ "$code" != "200" ]; then
   echo "--- dev start ---"
