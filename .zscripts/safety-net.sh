@@ -114,6 +114,23 @@ else
       PUSH=ok
       echo "--- stale-git rescue done: HEAD=$(git rev-parse --short HEAD) ---"
     fi
+  elif git rev-parse --verify origin/main >/dev/null 2>&1 \
+     && [ -n "$(git diff origin/main --name-only 2>/dev/null)" ] \
+     && [ -z "$(git diff origin/main --name-only 2>/dev/null | grep -v '^backups/')" ] \
+     && [ -z "$(git ls-files --others --exclude-standard 2>/dev/null)" ]; then
+    # recycle variant (observed 2026-12-06): .git rewound onto an ANCESTOR of
+    # origin/main while the working tree kept every later wave's files — the
+    # only tree delta vs origin/main is backups/latest-cluster.tar.gz (the
+    # git-tracked cluster snapshot: runtime data, never code). Re-point the
+    # branch onto origin/main and re-commit the snapshot on the real history.
+    echo "--- stale-git rescue: only backups/ differs, re-pointing onto origin/main ---"
+    if git reset origin/main >/dev/null 2>&1 \
+       && git add -A >/dev/null 2>&1 \
+       && git commit -m "chore(auto): daily safety-net commit $(date +%F) (rescued onto origin history)" >/dev/null 2>&1 \
+       && git push origin main >/dev/null 2>&1; then
+      PUSH=ok
+      echo "--- stale-git rescue done: HEAD=$(git rev-parse --short HEAD) ---"
+    fi
   fi
 fi
 git fetch origin >/dev/null 2>&1 || true
