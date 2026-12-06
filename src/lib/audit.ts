@@ -23,7 +23,9 @@ export type AuditActor = {
 };
 
 export type AuditInput = {
-  schoolId: string;
+  /** null / "" = platform-wide event (e.g. a platform-operator sign-in) —
+   *  the FK allows null so school-less accounts still leave a trail. */
+  schoolId: string | null;
   actor: AuditActor;
   action: AuditAction;
   entityType: string;
@@ -56,7 +58,7 @@ export async function audit(input: AuditInput): Promise<void> {
   try {
     await db.auditLog.create({
       data: {
-        schoolId: input.schoolId,
+        schoolId: input.schoolId || null,
         actorId: input.actor.id ?? null,
         actorName: input.actor.fullName,
         actorRole: input.actor.role ?? null,
