@@ -262,7 +262,7 @@ export function Counsel() {
         </TabsContent>
 
         <TabsContent value="followups" className="mt-3">
-          <FollowUpsTab schoolId={currentSchoolId!} canSee={(c) => true} onOpenCase={(id) => setFileId(id)} />
+          <FollowUpsTab schoolId={currentSchoolId!} onOpenCase={(id) => setFileId(id)} />
         </TabsContent>
 
         <TabsContent value="analytics" className="mt-3">

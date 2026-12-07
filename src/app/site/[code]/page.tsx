@@ -12,7 +12,7 @@ export const dynamic = "force-dynamic";
 
 export async function generateMetadata({ params }: { params: Promise<{ code: string }> }): Promise<Metadata> {
   const { code } = await params;
-  const school = await db.school.findUnique({ where: { code }, select: { name: true, motto: true } });
+  const school = await db.school.findUnique({ where: { code }, select: { name: true, motto: true, town: true, region: true } });
   if (!school) return { title: "School not found — Nyansapo" };
   return { title: `${school.name}${school.motto ? ` — ${school.motto}` : ""}`, description: `Official website of ${school.name}, ${school.town ?? ""} ${school.region ?? ""}.`.trim() };
 }

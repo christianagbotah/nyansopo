@@ -18,6 +18,7 @@ export type SitePayload = {
   aboutUsImageUrl: string | null;
   terms: string | null;
   privacy: string | null;
+  dataProtection: string | null;
   contactEmail: string | null;
   contactPhone: string | null;
   events: { id: string; title: string; category: string; startsAt: string; endsAt: string | null; location: string | null; description: string | null }[];

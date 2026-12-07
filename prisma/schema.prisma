@@ -3349,7 +3349,7 @@ model AuditLog {
   actorId     String? // User id when the actor has a login
   actorName   String
   actorRole   String? // SUPER_ADMIN | SCHOOL_ADMIN | ACCOUNTANT | CASHIER | TEACHER…
-  action      String // CREATE | UPDATE | DELETE | ISSUE | REVOKE | REINSTATE | PUBLISH | UNPUBLISH | APPROVE | REJECT | LOCK | UNLOCK | VOID | EXPORT | ADJUST | TRANSFER | LOGIN
+  action      String // CREATE | UPDATE | DELETE | ISSUE | REVOKE | REINSTATE | PUBLISH | UNPUBLISH | APPROVE | REJECT | LOCK | UNLOCK | VOID | EXPORT | ADJUST | TRANSFER | LOGIN | GRADUATE | REVERT
   entityType  String // PAYMENT | INVOICE | STUDENT | RESULT | CERTIFICATE | STAFF | TIMETABLE | RBAC | FEES | ATTENDANCE | SETTING…
   entityId    String?
   entityLabel String? // receipt number / serial / student name — the human handle

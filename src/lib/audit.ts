@@ -14,7 +14,8 @@ import { db } from "@/lib/db";
 export type AuditAction =
   | "CREATE" | "UPDATE" | "DELETE" | "ISSUE" | "REVOKE" | "REINSTATE"
   | "PUBLISH" | "UNPUBLISH" | "APPROVE" | "REJECT" | "LOCK" | "UNLOCK"
-  | "VOID" | "EXPORT" | "ADJUST" | "TRANSFER" | "LOGIN";
+  | "VOID" | "EXPORT" | "ADJUST" | "TRANSFER" | "LOGIN"
+  | "GRADUATE" | "REVERT";
 
 export type AuditActor = {
   id?: string | null;

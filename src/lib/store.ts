@@ -36,7 +36,8 @@ export type ModuleId =
   | "boarding" | "curriculum" | "momo" | "accounts" | "messages" | "budget"
   | "discipline" | "health" | "clubs" | "staffduty" | "frontoffice" | "certificates" | "audit" | "sync"
   | "website" | "siren" | "office" | "waec" | "staffcpd" | "emis" | "homework"
-  | "timetable" | "counsel" | "shop" | "radar" | "billing" | "providers" | "setup";
+  | "timetable" | "counsel" | "shop" | "radar" | "billing" | "providers" | "setup"
+  | "alumni";
 
 /** Deep-link target within a module (iedupro nested navigation):
  *  tab — a named tab inside the module (e.g. daily → rates / recon)

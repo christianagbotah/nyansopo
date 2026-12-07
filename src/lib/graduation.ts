@@ -216,7 +216,7 @@ export async function recordStageCompletion(opts: {
     return { ok: true, name, recordId: record.id, certificateSerial: cert?.serialNo ?? null, boundaryLabel: info.boundary };
   } catch (err) {
     // never leave an orphan certificate behind
-    if (cert) await db.issuedDocument.delete({ where: { serialNo: cert.serialNo } }).catch(() => {});
+    if (cert) await db.issuedDocument.delete({ where: { schoolId_serialNo: { schoolId, serialNo: cert.serialNo } } }).catch(() => {});
     throw err;
   }
 }

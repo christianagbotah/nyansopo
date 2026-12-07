@@ -348,7 +348,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     if (debtors.length && body.allowArrears !== true) {
       const names = await db.student.findMany({
         where: { id: { in: debtors } },
-        select: { id: true, firstName: true, lastName: true },
+        select: { id: true, firstName: true, lastName: true, otherNames: true },
       });
       return NextResponse.json(
         {

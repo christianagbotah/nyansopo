@@ -1660,7 +1660,7 @@ export function Siren() {
                     <SelectTrigger className="w-40"><SelectValue /></SelectTrigger>
                     <SelectContent>
                       <SelectItem value="0">No repeat</SelectItem>
-                      {[30, 35, 40, 45, 60, 80, 90, 120].map((m) => <SelectItem key={m} value={m}>every {m} minutes</SelectItem>)}
+                      {[30, 35, 40, 45, 60, 80, 90, 120].map((m) => <SelectItem key={m} value={String(m)}>every {m} minutes</SelectItem>)}
                     </SelectContent>
                   </Select>
                   {form.repeatEveryMin > 0 && (

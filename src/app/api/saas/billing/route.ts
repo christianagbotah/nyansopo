@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { platformAuth } from "@/lib/platform-auth";
-import { createTermInvoice, SAAS_CHANNELS } from "@/lib/saas";
+import { createTermInvoice, SAAS_CHANNELS, type SaasChannel } from "@/lib/saas";
 import { db } from "@/lib/db";
 
 /* ── Wave 90 · Platform billing console API ──────────────────────────────
@@ -129,7 +129,8 @@ export async function POST(req: NextRequest) {
     const invoice = await db.saasInvoice.findUnique({ where: { id: String(body.invoiceId ?? "") } });
     if (!invoice) return NextResponse.json({ error: "Invoice not found" }, { status: 404 });
     if (invoice.status === "PAID") return NextResponse.json({ error: "Invoice already paid" }, { status: 400 });
-    const channel = SAAS_CHANNELS.includes(String(body.channel)) ? String(body.channel) : "MOMO";
+    const requestedChannel = String(body.channel);
+    const channel: SaasChannel = (SAAS_CHANNELS as readonly string[]).includes(requestedChannel) ? requestedChannel as SaasChannel : "MOMO";
     const amountCents = Math.round(Number(body.amountCents) || invoice.amountCents);
     const [payment, updated] = await db.$transaction([
       db.saasPayment.create({

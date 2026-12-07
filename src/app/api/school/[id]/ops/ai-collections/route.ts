@@ -129,7 +129,7 @@ async function loadFamilies(schoolId: string, studentIds: string[], termId: stri
     orderBy: { paidAt: "desc" },
   });
   for (const p of payments) {
-    const f = factsBy.get(p.studentId);
+    const f = p.studentId ? factsBy.get(p.studentId) : undefined;
     if (f && !f.lastPayment) f.lastPayment = { amountCents: p.amountCents, method: p.method, paidAt: p.paidAt };
   }
   return families;
@@ -159,7 +159,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
  *  grounded strictly in the verified numbers; deterministic template
  *  for every learner the AI omits or garbles. */
 async function draftCampaign(schoolId: string, body: any) {
-  const studentIds = [...new Set(
+  const studentIds = [...new Set<string>(
     (Array.isArray(body?.studentIds) ? body.studentIds : []).map((x: any) => String(x ?? "")).filter(Boolean),
   )].slice(0, MAX_BATCH);
   if (!studentIds.length) return NextResponse.json({ error: `studentIds required (up to ${MAX_BATCH} per call)` }, { status: 400 });

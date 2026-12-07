@@ -1462,6 +1462,7 @@ function usePaymentPoll(schoolId: string, requestId: string | null) {
 
 type PayLiveRequest = {
   clientReference: string; status: string; checkoutUrl: string | null; amount: number;
+  provider?: string;
   appliedNote?: string | null; failureReason?: string | null;
 };
 type PolledRequest = { id: string; data: CheckedRequest };
@@ -1494,7 +1495,7 @@ function PaymentTrackingPanel({ request, payUrl, method, phone, sandbox }: {
             <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 flex items-start gap-2">
               <AlertTriangle className="size-4 text-amber-600 shrink-0 mt-0.5" />
               <div className="flex-1 space-y-2">
-                <p className="text-sm">Sandbox: no {PROVIDER_NAMES[request.provider] ?? "gateway"} keys configured — complete the payment on the payment page.</p>
+                <p className="text-sm">Sandbox: no {request.provider ? PROVIDER_NAMES[request.provider] ?? "gateway" : "gateway"} keys configured — complete the payment on the payment page.</p>
                 <a href={payPage} target="_blank" rel="noreferrer">
                   <Button size="sm" variant="outline" className="gap-1.5"><ExternalLink className="size-3.5" /> Open payment page</Button>
                 </a>
@@ -1506,7 +1507,7 @@ function PaymentTrackingPanel({ request, payUrl, method, phone, sandbox }: {
           )}
           {!sandbox && method === "PAYMENT_LINK" && (
             <div className="flex items-center justify-between gap-2 rounded-lg border p-3">
-              <span className="text-sm text-muted-foreground">A secure {PROVIDER_NAMES[request.provider] ?? ""} checkout page is ready.</span>
+              <span className="text-sm text-muted-foreground">A secure {request.provider ? PROVIDER_NAMES[request.provider] ?? "" : ""} checkout page is ready.</span>
               {request.checkoutUrl
                 ? <a href={request.checkoutUrl} target="_blank" rel="noreferrer"><Button size="sm" className="gap-1.5 shrink-0"><ExternalLink className="size-3.5" /> Open secure checkout</Button></a>
                 : <a href={payPage} target="_blank" rel="noreferrer"><Button size="sm" variant="outline" className="gap-1.5 shrink-0"><ExternalLink className="size-3.5" /> Open payment page</Button></a>}

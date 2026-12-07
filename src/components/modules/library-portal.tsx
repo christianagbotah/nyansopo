@@ -301,8 +301,8 @@ export function LibraryPortal() {
           <RequestsTab
             requests={data.requests}
             books={data.books}
-            onAccept={(id) => act({ action: "request.accept", id }, "Book issued — request accepted")}
-            onReject={(id) => act({ action: "request.reject", id }, "Request declined")}
+            onAccept={async (id) => !!(await act({ action: "request.accept", id }, "Book issued — request accepted"))}
+            onReject={async (id) => !!(await act({ action: "request.reject", id }, "Request declined"))}
           />
         </TabsContent>
 
