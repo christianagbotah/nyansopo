@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useSyncExternalStore } from "react";
 import { useStore } from "@/lib/store";
-import { LANDING_MODULE } from "@/lib/rbac";
+import { LANDING_MODULE, DEEPLINK_MODULES } from "@/lib/rbac";
 import { Landing } from "@/components/landing";
 import { Login } from "@/components/login";
 import { AppShell } from "@/components/app-shell";
@@ -9,20 +9,7 @@ import { BrandWord } from "@/components/brand";
 import { Loader2 } from "lucide-react";
 import { apiGet } from "@/lib/api";
 
-// every module a signed-in session can deep-link to (?module=…) — the app-shell
-// guard still resets out-of-scope modules for the role, so this is safe
 const subscribeNoop = () => () => {};
-
-const DEEPLINK_MODULES = [
-  "dashboard", "students", "admissions", "fees", "attendance", "gradebook",
-  "reports", "results", "exams", "branches", "ai", "association", "settings", "daily", "transport",
-  "payroll", "inventory", "finance", "classes", "library", "rbac", "cashier",
-  "conductor", "staffhub", "portal", "campus", "sms", "accounts", "messages",
-  // wave 61 — deep links now cover every module page in the index
-  "siren", "office", "waec", "staffcpd", "emis", "health", "clubs", "discipline",
-  "staffduty", "frontoffice", "certificates", "audit", "sync", "website", "curriculum",
-  "momo", "budget", "boarding", "counsel",
-];
 
 export default function Home() {
   const { session, screen, setSchools, setScreen, setModule } = useStore();

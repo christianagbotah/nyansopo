@@ -7,6 +7,7 @@ import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { BrandWord, KenteStrip, LogoMark } from "@/components/brand";
 import { useStore, ROLE_LABELS, ModuleId } from "@/lib/store";
+import { DEEPLINK_MODULES } from "@/lib/rbac";
 import { apiGet, apiPost } from "@/lib/api";
 import { toast } from "@/hooks/use-toast";
 import { ArrowLeft, KeyRound, Loader2, LogIn, ShieldCheck, Users } from "lucide-react";
@@ -93,10 +94,21 @@ export function Login() {
       setSession(res.user);
       const ctx = await apiGet<any>(`/api/context`);
       setSchools(ctx.schools);
-      // land each role on its own portal (RBAC landing map from the server)
+      // land each role on its own portal (RBAC landing map from the server) —
+      // but honour a requested ?module=…&tab=… deep link: signing in from a
+      // shared arrears/report link must land WHERE the link pointed, not on
+      // the role's default page (wave 105 — the deep link used to be lost)
       const st = useStore.getState();
-      const landing = (res.user.landingModule ?? "dashboard") as ModuleId;
-      st.setModule(landing);
+      const params = new URLSearchParams(window.location.search);
+      const deep = params.get("module");
+      const tab = params.get("tab");
+      const cls = params.get("class");
+      if (deep && DEEPLINK_MODULES.includes(deep)) {
+        st.setModule(deep as ModuleId, (tab || cls) ? { tab: tab ?? undefined, classroomId: cls ?? undefined } : undefined);
+      } else {
+        const landing = (res.user.landingModule ?? "dashboard") as ModuleId;
+        st.setModule(landing);
+      }
       toast({ title: `Akwaaba, ${res.user.fullName.split(" ").slice(-1)[0]}!`, description: `${ROLE_LABELS[res.user.role] ?? res.user.role} — you are signed in.` });
     } catch (e: any) {
       toast({ title: "Sign-in failed", description: e.message, variant: "destructive" });

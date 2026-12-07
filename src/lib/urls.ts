@@ -18,3 +18,10 @@ export function publicInvoiceUrl(invoiceId: string): string | null {
   const base = publicAppBase();
   return base ? `${base}/invoice/${invoiceId}` : null;
 }
+
+/** Absolute URL of the per-LEARNER statement of account (all of the current
+ *  term's invoices + payments + running balance), or null when unconfigurable. */
+export function publicStatementUrl(token: string): string | null {
+  const base = publicAppBase();
+  return base ? `${base}/statement/${token}` : null;
+}

@@ -464,3 +464,18 @@ export const isBackofficeRole = (role?: string | null) => !!role && (BACKOFFICE_
 /** School-side roles that see the school app shell (incl. self-service portals). */
 export const SCHOOL_SIDED_ROLES = [...BACKOFFICE_ROLES, "PARENT", "STUDENT"];
 export const isSchoolSided = (role?: string | null) => !!role && SCHOOL_SIDED_ROLES.includes(role);
+
+/** Every module a signed-in session may deep-link to via ?module=… (&tab=&class=).
+ *  Shared by the root page and the sign-in flow — a fresh sign-in must honour a
+ *  requested deep link instead of stamping the role's default landing page
+ *  over it (wave 105: ?module=fees&tab=arrears used to be silently lost). */
+export const DEEPLINK_MODULES = [
+  "dashboard", "students", "admissions", "fees", "attendance", "gradebook",
+  "reports", "results", "exams", "branches", "ai", "association", "settings", "daily", "transport",
+  "payroll", "inventory", "finance", "classes", "library", "rbac", "cashier",
+  "conductor", "staffhub", "portal", "campus", "sms", "accounts", "messages",
+  // wave 61 — deep links now cover every module page in the index
+  "siren", "office", "waec", "staffcpd", "emis", "health", "clubs", "discipline",
+  "staffduty", "frontoffice", "certificates", "audit", "sync", "website", "curriculum",
+  "momo", "budget", "boarding", "counsel",
+];
