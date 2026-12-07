@@ -1327,11 +1327,11 @@ export function Clubs() {
 
               <div className="grid lg:grid-cols-2 gap-4">
                 {/* class participation */}
-                <Card>
+                <Card className="min-w-0">
                   <CardHeader className="pb-2"><CardTitle className="text-sm">Class participation</CardTitle></CardHeader>
                   <CardContent>
                     {analytics.classParticipation.length ? (
-                      <div className="h-64">
+                      <div className="h-64 min-w-0">
                         <ResponsiveContainer width="100%" height="100%">
                           <BarChart data={analytics.classParticipation.map((c) => ({ ...c, label: c.name.length > 14 ? c.name.slice(0, 12) + "…" : c.name }))} margin={{ top: 4, right: 8, bottom: 0, left: -18 }}>
                             <XAxis dataKey="label" tick={{ fontSize: 10 }} interval={0} angle={-20} textAnchor="end" height={54} />
@@ -1346,7 +1346,7 @@ export function Clubs() {
                 </Card>
 
                 {/* office holders + upcoming events */}
-                <Card>
+                <Card className="min-w-0">
                   <CardHeader className="pb-2"><CardTitle className="text-sm">Executive officers & upcoming events</CardTitle></CardHeader>
                   <CardContent className="space-y-3">
                     {analytics.officeHolders.length ? (

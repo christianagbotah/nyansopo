@@ -57,14 +57,14 @@ export function SeverityBadge({ severity }: { severity: string }) {
 
 export function ModuleHeader({ title, description, actions }: { title: string; description?: string; actions?: ReactNode }) {
   return (
-    <div className="flex flex-wrap items-start justify-between gap-3 mb-5">
+    <div className="flex flex-col gap-3 mb-5 sm:flex-row sm:items-start sm:justify-between">
       <div className="min-w-0">
         <h1 className="text-xl font-bold tracking-tight">{title}</h1>
         {description && <p className="text-sm text-muted-foreground mt-0.5 max-w-2xl">{description}</p>}
         {/* CI3 panel-heading accent — a slim theme-coloured rail under the page title */}
         <div className="h-[3px] w-16 rounded-full mt-2" style={{ background: "linear-gradient(90deg, var(--theme-primary), var(--theme-accent))" }} />
       </div>
-      {actions && <div className="flex items-center gap-2 flex-wrap">{actions}</div>}
+      {actions && <div className="flex min-w-0 max-w-full items-center gap-2 flex-wrap">{actions}</div>}
     </div>
   );
 }

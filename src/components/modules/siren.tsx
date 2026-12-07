@@ -689,7 +689,7 @@ export function Siren() {
         title="Siren &amp; Bells"
         description="The complete electronic school bell — day profiles, campus zones, period bells, AI-generated voice announcements that play on every device, spoken PA in Ghanaian languages, an AI Emergency Command that SMS-alerts every staff member, and an AI that builds the timetable from a plain-English description."
         actions={
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap min-w-0 max-w-full">
             <Badge variant="outline" className="gap-1"><MapPin className="size-3" /> This device: {deviceZone}</Badge>
             <Badge variant="outline" className="gap-1">Day: {activeProfile}{data.term?.name ? ` · ${data.term.name}` : ""}</Badge>
             <Badge className={cn("gap-1 text-white", playing ? "bg-amber-600" : "bg-emerald-600")}>

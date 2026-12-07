@@ -263,7 +263,7 @@ export function Settings() {
               </CardContent>
             </Card>
 
-            <Card className="lg:row-span-2">
+            <Card className="min-w-0 lg:row-span-2">
               <CardHeader className="pb-3"><CardTitle className="text-base flex items-center gap-2"><ReceiptText className="size-4" /> Branding &amp; receipts</CardTitle></CardHeader>
               <CardContent className="space-y-4">
                 {/* logo */}
@@ -273,8 +273,8 @@ export function Settings() {
                   </div>
                   <div className="min-w-0 flex-1">
                     <Label className="text-xs">School logo (receipt letterheads)</Label>
-                    <div className="flex items-center gap-2 mt-1.5">
-                      <Input type="file" accept="image/*" className="h-8 w-44 text-xs file:mr-1.5 file:h-6 file:px-2 file:text-xs"
+                    <div className="flex flex-wrap items-center gap-2 mt-1.5">
+                      <Input type="file" accept="image/*" className="h-8 w-44 max-w-full text-xs file:mr-1.5 file:h-6 file:px-2 file:text-xs"
                         onChange={async (e) => { const f = e.target.files?.[0]; if (!f) return; try { setBranding({ ...branding, logoUrl: await imageToDataUrl(f, 256, 256) }); } catch (err: any) { toast({ title: "Skipped", description: err.message, variant: "destructive" }); } }} />
                       {branding.logoUrl && <Button size="sm" variant="ghost" className="h-8 text-xs text-muted-foreground" onClick={() => setBranding({ ...branding, logoUrl: null })}>Remove</Button>}
                     </div>
@@ -287,8 +287,8 @@ export function Settings() {
                   </div>
                   <div className="min-w-0 flex-1">
                     <Label className="text-xs">Head-teacher / bursar signature (receipts)</Label>
-                    <div className="flex items-center gap-2 mt-1.5">
-                      <Input type="file" accept="image/*" className="h-8 w-44 text-xs file:mr-1.5 file:h-6 file:px-2 file:text-xs"
+                    <div className="flex flex-wrap items-center gap-2 mt-1.5">
+                      <Input type="file" accept="image/*" className="h-8 w-44 max-w-full text-xs file:mr-1.5 file:h-6 file:px-2 file:text-xs"
                         onChange={async (e) => { const f = e.target.files?.[0]; if (!f) return; try { setBranding({ ...branding, signatureUrl: await imageToDataUrl(f, 320, 120) }); } catch (err: any) { toast({ title: "Skipped", description: err.message, variant: "destructive" }); } }} />
                       {branding.signatureUrl && <Button size="sm" variant="ghost" className="h-8 text-xs text-muted-foreground" onClick={() => setBranding({ ...branding, signatureUrl: null })}>Remove</Button>}
                     </div>
@@ -301,8 +301,8 @@ export function Settings() {
                   </div>
                   <div className="min-w-0 flex-1">
                     <Label className="text-xs">SSNIT logo (Tier 1 / Tier 2 statutory reports)</Label>
-                    <div className="flex items-center gap-2 mt-1.5">
-                      <Input type="file" accept="image/*" className="h-8 w-44 text-xs file:mr-1.5 file:h-6 file:px-2 file:text-xs"
+                    <div className="flex flex-wrap items-center gap-2 mt-1.5">
+                      <Input type="file" accept="image/*" className="h-8 w-44 max-w-full text-xs file:mr-1.5 file:h-6 file:px-2 file:text-xs"
                         onChange={async (e) => { const f = e.target.files?.[0]; if (!f) return; try { setBranding({ ...branding, ssnitLogoUrl: await imageToDataUrl(f, 256, 256) }); } catch (err: any) { toast({ title: "Skipped", description: err.message, variant: "destructive" }); } }} />
                       {branding.ssnitLogoUrl && <Button size="sm" variant="ghost" className="h-8 text-xs text-muted-foreground" onClick={() => setBranding({ ...branding, ssnitLogoUrl: null })}>Remove</Button>}
                     </div>
@@ -326,7 +326,7 @@ export function Settings() {
                 {/* wave 47 — CI3 terminal_report_style + creche_exam_template parity:
                     default marksheet print template + early-years template */}
                 <div className="grid gap-3 sm:grid-cols-2">
-                  <div className="space-y-1.5">
+                  <div className="space-y-1.5 min-w-0">
                     <Label>Default marksheet template</Label>
                     <Select value={branding.marksheetStyle} onValueChange={(v) => setBranding({ ...branding, marksheetStyle: v })}>
                       <SelectTrigger><SelectValue /></SelectTrigger>
@@ -338,7 +338,7 @@ export function Settings() {
                     </Select>
                     <p className="text-[11px] text-muted-foreground">Terminal report sheets open in this template (Results → Marksheet still offers per-print overrides).</p>
                   </div>
-                  <div className="space-y-1.5">
+                  <div className="space-y-1.5 min-w-0">
                     <Label>Early-years template</Label>
                     <Select value={branding.crecheStyle} onValueChange={(v) => setBranding({ ...branding, crecheStyle: v })}>
                       <SelectTrigger><SelectValue /></SelectTrigger>
@@ -474,7 +474,7 @@ export function Settings() {
               </div>
               {/* wave 47 — CI3 terminal_report_style + creche_exam_template parity */}
               <div className="grid gap-3 sm:grid-cols-2">
-                <div className="space-y-1.5">
+                <div className="space-y-1.5 min-w-0">
                   <Label>Default marksheet template</Label>
                   <Select value={branding.marksheetStyle} onValueChange={(v) => setBranding({ ...branding, marksheetStyle: v })}>
                     <SelectTrigger><SelectValue /></SelectTrigger>
@@ -486,7 +486,7 @@ export function Settings() {
                   </Select>
                   <p className="text-[11px] text-muted-foreground">Terminal report sheets open in this template.</p>
                 </div>
-                <div className="space-y-1.5">
+                <div className="space-y-1.5 min-w-0">
                   <Label>Early-years template</Label>
                   <Select value={branding.crecheStyle} onValueChange={(v) => setBranding({ ...branding, crecheStyle: v })}>
                     <SelectTrigger><SelectValue /></SelectTrigger>
