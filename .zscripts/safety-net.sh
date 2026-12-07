@@ -12,6 +12,7 @@
 #      many waves old, gated by a post-reset verification pass)
 #   6. .env sandbox baseline (recycles revert it to the scaffold stub)
 #   7. dev server up on :3000
+#   8. type-safety gate: full tsc with the dev server paused (wave 104)
 #
 # Appends a one-line REPORT to .zscripts/safety-net.log (git-ignored via *.log).
 set -u
@@ -256,7 +257,23 @@ if ! pgrep -f "watchdog-loop.sh" >/dev/null 2>&1; then
   echo "watchdog loop started"
 fi
 
-echo "REPORT $(date '+%F %T') PG=$PG DEPS=$DEPS SEEDED=$SEEDED BK=$BK COMMIT=$COMMIT PUSH=$PUSH LOCAL=$LOCAL ORIGIN=$ORIGIN SERVER=$SERVER"
+# --- 7. type-safety gate (wave 104) ----------------------------------------------------
+# Full-project tsc that pauses the dev server for a clean run (running both
+# together gets OOM-killed and the failure mode is invisible — exactly how
+# 71 type errors accumulated under "tsc clean" claims through waves 96-103).
+# Report-only here (never DEGRADEDs the health verdict): the cron message
+# surfaces TSC=drift(N) so drift is caught at the next run, not silently.
+TSC_STATUS=skipped
+if [ -x "$ROOT/.zscripts/typecheck.sh" ]; then
+  TSC_LINE="$(bash "$ROOT/.zscripts/typecheck.sh" 2>/dev/null | head -1)"
+  case "$TSC_LINE" in
+    TSC=ok) TSC_STATUS=ok ;;
+    TSC=fail*) TSC_STATUS="drift($(echo "$TSC_LINE" | sed 's/TSC=fail (\([0-9]*\).*/\1/'))" ;;
+    TSC=oom*) TSC_STATUS=oom ;;
+  esac
+fi
+
+echo "REPORT $(date '+%F %T') PG=$PG DEPS=$DEPS SEEDED=$SEEDED BK=$BK COMMIT=$COMMIT PUSH=$PUSH LOCAL=$LOCAL ORIGIN=$ORIGIN SERVER=$SERVER TSC=$TSC_STATUS"
 # full health = the cron contract: PG up, dev server up, push ok, backup ok,
 # git in sync. (wave 87 fix: the old verdict ignored BK and PUSH, so a failed
 # backup or failed push still printed OK.)
