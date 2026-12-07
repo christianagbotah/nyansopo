@@ -269,7 +269,7 @@ function CensusBody({ census: c, onExport, live }: { census: Census; onExport: (
 
       {/* Enrolment by level + facilities */}
       <div className="grid gap-4 lg:grid-cols-2">
-        <Card>
+        <Card className="min-w-0">
           <CardHeader className="flex-row items-center justify-between">
             <CardTitle className="text-base">Enrolment by level</CardTitle>
             <Badge variant="secondary">{e.totals.total} learners</Badge>
@@ -297,7 +297,7 @@ function CensusBody({ census: c, onExport, live }: { census: Census; onExport: (
           </CardContent>
         </Card>
 
-        <Card>
+        <Card className="min-w-0">
           <CardHeader><CardTitle className="text-base">Facilities</CardTitle></CardHeader>
           <CardContent>
             <div className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
@@ -404,9 +404,9 @@ function CensusBody({ census: c, onExport, live }: { census: Census; onExport: (
 
 function Field({ label, value }: { label: string; value: string | number | null | undefined }) {
   return (
-    <div className="flex items-baseline justify-between gap-3 border-b border-dashed pb-1">
+    <div className="flex items-baseline justify-between gap-3 border-b border-dashed pb-1 min-w-0">
       <span className="text-xs uppercase tracking-wide text-muted-foreground whitespace-nowrap">{label}</span>
-      <span className="font-medium text-right truncate">{value == null || value === "" ? "—" : value}</span>
+      <span className="font-medium text-right truncate min-w-0">{value == null || value === "" ? "—" : value}</span>
     </div>
   );
 }

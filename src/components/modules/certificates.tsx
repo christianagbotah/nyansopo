@@ -388,7 +388,7 @@ export function Certificates() {
         <TabsContent value="formats" className="space-y-4">
           <div className="grid gap-4 md:grid-cols-2">
             {DOC_TYPES.map((t) => (
-              <Card key={t}>
+              <Card key={t} className="min-w-0">
                 <CardHeader className="pb-2">
                   <CardTitle className="text-base flex items-center gap-2">
                     {t === "LEAVING_CERT" ? <Award className="size-4 text-amber-600" /> : t === "TESTIMONIAL" ? <ScrollText className="size-4 text-emerald-600" /> : t === "ADMISSION_LETTER" ? <BookOpen className="size-4 text-teal-600" /> : <Send className="size-4 text-stone-500" />}
@@ -398,7 +398,7 @@ export function Certificates() {
                 </CardHeader>
                 <CardContent>
                   <p className="text-xs text-muted-foreground leading-relaxed mb-3">{TYPE_META[t].blurb}</p>
-                  <div className="rounded-lg border bg-white text-[9px] leading-snug text-stone-800 overflow-hidden pointer-events-none select-none" style={{ minHeight: 150 }}>
+                  <div className="rounded-lg border bg-white text-[9px] leading-snug text-stone-800 overflow-x-auto pointer-events-none select-none" style={{ minHeight: 150 }}>
                     <DocumentSheet doc={sampleFor(t, data)} school={data?.school ?? null} sample />
                   </div>
                   <Button size="sm" variant="outline" className="mt-3 gap-1.5" onClick={() => setPrintDoc(sampleFor(t, data))}><Printer className="size-3.5" /> Print sample</Button>
