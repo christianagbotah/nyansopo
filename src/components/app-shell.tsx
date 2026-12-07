@@ -1384,8 +1384,11 @@ export function AppShell() {
       <SirenTicker schoolId={canAny(session?.permissions, ["siren.manage"]) ? currentSchoolId : null} />
 
       {/* wave 63 — Ask Nyansapo: the school-wide AI copilot on every page
-          (open state lives in the store so any surface can summon it) */}
-      <AiCopilot />
+          (open state lives in the store so any surface can summon it).
+          Not rendered while the AI Center module is on screen — the module
+          IS the copilot's full-page form; the floating panel only covered
+          it (wave 105). */}
+      {module !== "ai" && <AiCopilot />}
 
       {/* Metro Start screen (iEduPro metro_menu parity) — colorful tile grid of
           every module the session may open, with live search. Conditionally

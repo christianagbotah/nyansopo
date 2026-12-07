@@ -102,7 +102,7 @@ const MODULE_LABELS: Record<string, string> = {
 const cedi = (ghs: number | undefined | null) => fmtCedi(Math.round((ghs ?? 0) * 100));
 
 export function AiCopilot() {
-  const { currentSchoolId, aiOpen, setAiOpen, setModule } = useStore();
+  const { currentSchoolId, aiOpen, setAiOpen, setModule, module } = useStore();
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
@@ -114,6 +114,13 @@ export function AiCopilot() {
   const finalTextRef = useRef("");
   const sendRef = useRef<(text?: string) => void>(() => {});
   const open = aiOpen;
+
+  // the AI Center module (module === "ai") IS the copilot's full-page form —
+  // the floating panel would only cover it, so entering that module closes
+  // the floating panel (and the shell stops rendering it there entirely)
+  useEffect(() => {
+    if (module === "ai" && open) setAiOpen(false);
+  }, [module, open, setAiOpen]);
 
   // feature-detect Web Speech after mount (never during SSR)
   useEffect(() => {
