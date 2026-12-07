@@ -1,10 +1,12 @@
 "use client";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useStore } from "@/lib/store";
 import { LANDING_MODULE } from "@/lib/rbac";
 import { Landing } from "@/components/landing";
 import { Login } from "@/components/login";
 import { AppShell } from "@/components/app-shell";
+import { BrandWord } from "@/components/brand";
+import { Loader2 } from "lucide-react";
 import { apiGet } from "@/lib/api";
 
 // every module a signed-in session can deep-link to (?module=…) — the app-shell
@@ -22,6 +24,14 @@ const DEEPLINK_MODULES = [
 
 export default function Home() {
   const { session, screen, setSchools, setScreen, setModule } = useStore();
+  // hydration gate: zustand persist rehydrates from localStorage synchronously
+  // at store creation, so the first CLIENT render already holds a persisted
+  // session while the server rendered the landing — React then sees two
+  // different trees and logs a hydration mismatch on every signed-in reload.
+  // Render one stable boot screen for the server AND the first client paint,
+  // then swap in the real tree after mount (no mismatch, no landing flash).
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => { setMounted(true); }, []);
 
   // If a persisted session exists, re-hydrate school scope + deep link (?module=…&tab=…&class=…)
   useEffect(() => {
@@ -50,6 +60,21 @@ export default function Home() {
     }
   }, [session?.id]);
 
+  if (!mounted) {
+    // identical on server + first client paint (no browser reads) — the boot
+    // frame between SSR and the hydrated tree, kept brand-stable on purpose
+    return (
+      <div className="min-h-dvh grid place-items-center bg-background" role="status" aria-label="Loading Nyansapo">
+        <div className="flex flex-col items-center gap-4">
+          <BrandWord />
+          <div className="flex items-center gap-2 text-sm text-muted-foreground">
+            <Loader2 className="size-4 animate-spin" aria-hidden />
+            <span>Opening your school&rsquo;s workspace…</span>
+          </div>
+        </div>
+      </div>
+    );
+  }
   if (session) return <AppShell />;
   if (screen === "login") return <Login />;
   return <Landing />;
