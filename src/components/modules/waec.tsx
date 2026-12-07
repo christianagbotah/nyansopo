@@ -504,7 +504,7 @@ export function Waec() {
             <FormField label="Centre number (digits)" required hint="From your WAEC registration"><Input value={form.centreNumber} onChange={(e) => setForm({ ...form, centreNumber: e.target.value.replace(/\D/g, "") })} placeholder="5021406" inputMode="numeric" /></FormField>
             <FormField label="Centre name" required><Input value={form.centreName} onChange={(e) => setForm({ ...form, centreName: e.target.value })} placeholder="Golden Excellence Academy Basic School" /></FormField>
             <FormField label="Registration fee (GH₵)" hint="Billed per candidate on demand"><Input type="number" min={0} step="0.01" value={form.regFee} onChange={(e) => setForm({ ...form, regFee: Number(e.target.value) })} /></FormField>
-            <FormField label="Note" span><Input value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} placeholder="e.g. entries close 30 November" /></FormField>
+            <FormField label="Note" span={3}><Input value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} placeholder="e.g. entries close 30 November" /></FormField>
           </FormGrid>
           <DialogFooter>
             {form.id && (

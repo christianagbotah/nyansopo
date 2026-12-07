@@ -163,29 +163,30 @@ export async function waNumberFor(db: PrismaClient, studentId: string | null | u
   return fallbackPhone;
 }
 
-export type NotifyOutcome = {
+export type NotifyOutcome = Awaited<ReturnType<typeof sendWhatsApp>> & {
   channel: "WHATSAPP" | "SMS";
-  message: Awaited<ReturnType<typeof sendWhatsApp>>;
 };
 
 /** The routing seam every automated guardian notification rides.
  *  WhatsApp-first when the school switched it on AND prefers it AND the number
  *  is WhatsApp-reachable; SMS is the universal fallback — a receipt never
- *  silently dies because one channel hiccuped. Returns the winning message. */
+ *  silently dies because one channel hiccuped. Returns the winning message
+ *  row (same shape as sendSms/sendWhatsApp, so callers read .status directly)
+ *  with the winning channel attached for history/telemetry. */
 export async function notifyGuardian(args: WhatsAppSendArgs): Promise<NotifyOutcome> {
   const setting = await args.db.smsSetting.findUnique({ where: { schoolId: args.schoolId } });
   const waOn = !!setting?.waEnabled && !!setting?.waPreferred;
   if (waOn) {
     const waNumber = await waNumberFor(args.db, args.studentId, args.recipientPhone);
     const waMsg = await sendWhatsApp({ ...args, recipientPhone: waNumber });
-    if (waMsg.status !== "FAILED") return { channel: "WHATSAPP", message: waMsg };
+    if (waMsg.status !== "FAILED") return { ...waMsg, channel: "WHATSAPP" };
     // WhatsApp failed (off at provider, bad number, network) → SMS fallback.
     // Import lazily to avoid the circular import (sms.ts pulls whatsapp.ts).
     const { sendSms } = await import("@/lib/sms");
     const smsMsg = await sendSms({ ...args, body: args.body });
-    return { channel: "SMS", message: smsMsg };
+    return { ...smsMsg, channel: "SMS" };
   }
   const { sendSms } = await import("@/lib/sms");
   const message = await sendSms(args);
-  return { channel: "SMS", message };
+  return { ...message, channel: "SMS" };
 }

@@ -145,7 +145,9 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   }
 
   if (action === "register-bulk") {
-    const studentIds = [...new Set((Array.isArray(body.studentIds) ? body.studentIds : []).map(String))].filter(Boolean);
+    const studentIds = [...new Set<string>(
+      (Array.isArray(body.studentIds) ? body.studentIds : []).map(String),
+    )].filter(Boolean);
     if (!studentIds.length) return NextResponse.json({ error: "Select at least one learner" }, { status: 400 });
     const enrolled = await db.enrollment.findMany({
       where: { schoolId, studentId: { in: studentIds }, status: "ACTIVE" },
@@ -233,7 +235,14 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     if (!offering.length) offering = (await db.subject.findMany({ where: { schoolId, isCore: true }, orderBy: { name: "asc" }, take: 10, select: { name: true, code: true, isCore: true } })).map((s) => ({ subject: s }));
     if (!offering.length) return NextResponse.json({ error: "No subject offering found for that class yet — add subjects manually" }, { status: 400 });
     const seen = new Set<string>();
-    const list = offering.map((o) => o.subject).filter((s) => (seen.has(s.name.toUpperCase()) ? false : seen.add(s.name.toUpperCase())));
+    const list = offering
+      .flatMap((o) => (o.subject ? [o.subject] : [])) // optional timetable-slot relation — skip empty slots
+      .filter((s) => {
+        const key = s.name.toUpperCase();
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      });
     await db.waecSubjectEntry.deleteMany({ where: { candidacyId: row.id } });
     for (const [i, s] of list.entries()) await db.waecSubjectEntry.create({ data: { candidacyId: row.id, subjectName: s.name, subjectCode: s.code, isCore: s.isCore, sortOrder: i } });
     await audit({ schoolId, actor, action: "UPDATE", entityType: "WaecCandidacy", entityId: row.id, entityLabel: `${row.student.lastName} ${row.student.firstName}`, summary: `Copied ${list.length} class subject(s) into WAEC entries for ${row.student.lastName} ${row.student.firstName}`, req });

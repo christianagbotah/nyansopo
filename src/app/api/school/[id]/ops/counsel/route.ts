@@ -272,7 +272,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
         sessions: sess.length, avgDaysToResolve: avgDays,
       },
       categories, bySeverity, byStatus, trend: buckets,
-      referredOut: referredOut.slice(0, 10).map((c) => ({ caseNo: c.caseNo, title: c.title, to: c.referredExternal ?? "—", studentName: c.studentName, at: c.updatedAt })),
+      referredOut: referredOut.slice(0, 10).map((c) => ({ caseNo: c.caseNo, title: c.title, to: c.referredExternal ?? "—", studentName: `${c.student?.firstName ?? ""} ${c.student?.lastName ?? ""}`.trim() || "—", at: c.updatedAt })),
       counsellors: [...perCounsellor.entries()].map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count).slice(0, 8),
     });
   }
@@ -425,7 +425,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
           category: "COUNSEL",
           sentByName: actorName,
         });
-        sms = { status: msg.status, provider: msg.provider };
+        sms = { status: msg.status, provider: msg.provider ?? undefined };
       }
     }
     return NextResponse.json({ ok: true, row: toRow(created), sms });

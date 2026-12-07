@@ -145,7 +145,7 @@ export async function flushQueue(opts?: { force?: boolean }): Promise<{ synced: 
     });
     if (res.status === 403) {
       const body = await res.json().catch(() => ({}));
-      return { synced: 0, failed: ops.length, conflicts: 0, messages: [body.error ?? "Flush rejected — this device is revoked"] };
+      return { synced: 0, failed: ops.length, conflicts: 0, held: 0, messages: [body.error ?? "Flush rejected — this device is revoked"] };
     }
     const body = await res.json();
     if (body.deviceCode && body.deviceCode !== deviceCode) {

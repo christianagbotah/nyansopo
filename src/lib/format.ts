@@ -24,8 +24,9 @@ export const fmtDateTime = (d: string | Date | null | undefined) => {
   return new Date(d).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 };
 
-/** relative time — "3 min ago" / "2 days ago" (sync & activity surfaces) */
-export const fmtAgo = (d: string | Date | null | undefined) => {
+/** relative time — "3 min ago" / "2 days ago" (sync & activity surfaces).
+ * Accepts epoch-ms numbers too (offline queue timestamps are Date.now() ints). */
+export const fmtAgo = (d: string | Date | number | null | undefined) => {
   if (!d) return "—";
   const ms = Date.now() - new Date(d).getTime();
   const mins = Math.floor(ms / 60_000);
@@ -35,7 +36,7 @@ export const fmtAgo = (d: string | Date | null | undefined) => {
   if (hours < 24) return `${hours} hr${hours > 1 ? "s" : ""} ago`;
   const days = Math.floor(hours / 24);
   if (days < 30) return `${days} day${days > 1 ? "s" : ""} ago`;
-  return fmtDate(d);
+  return fmtDate(d instanceof Date ? d : new Date(d));
 };
 
 export const PAYMENT_LABELS: Record<string, string> = {

@@ -583,4 +583,4 @@ export function parseHubtelCallback(payload: any): { reference: string | null; t
   return { reference, transactionId, status: "PENDING", amountCents: null };
 }
 
-export { MOMO_LABEL, fmtGH, isSimulatedRequest };
+export { MOMO_LABEL, fmtGH };

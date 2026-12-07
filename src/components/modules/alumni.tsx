@@ -299,7 +299,9 @@ export function Alumni() {
   const doGraduateTerminal = async () => {
     setBusy(true);
     try {
-      const { status, body } = await postGraduate(false);
+      const res = await postGraduate(false);
+      if (!res) { setTermConfirm(false); return; }
+      const { status, body } = res;
       if (status === 422 && body.error === "CLEARANCE_REQUIRED") {
         setClearance(body);
       } else if (!String(status).startsWith("2")) {
@@ -321,7 +323,9 @@ export function Alumni() {
   const doGraduateWithArrears = async () => {
     setBusy(true);
     try {
-      const { status, body } = await postGraduate(true);
+      const res = await postGraduate(true);
+      if (!res) return;
+      const { status, body } = res;
       if (!String(status).startsWith("2")) throw new Error(body.error ?? `Request failed (${status})`);
       setTermResult(body);
       setTermPicked(new Set());

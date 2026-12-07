@@ -384,7 +384,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
     const created = await db.$transaction(async (tx) => {
       if (body.replace) await tx.sirenSchedule.deleteMany({ where: { schoolId, profile } });
-      const rows = [];
+      const rows: { id: string }[] = [];
       for (const r of clean) {
         rows.push(await tx.sirenSchedule.create({
           data: { schoolId, profile, label: r.label!, time: r.time!, sound: r.sound!, durationSec: r.durationSec, daysJson: JSON.stringify(r.days), note: r.note, repeatEveryMin: r.repeatEveryMin, endTime: r.endTime, volume: r.volume, fadeIn: r.fadeIn },
