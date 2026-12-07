@@ -631,7 +631,7 @@ export function Fees() {
                     <div className="font-medium text-sm">{inv.student} <span className="text-muted-foreground font-normal">· {inv.classroom}</span></div>
                     <div className="text-xs text-muted-foreground">{inv.guardianPhone} · due {fmtDate(inv.dueDate)}</div>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
                     <span className="font-semibold text-destructive tabular-nums">{fmtCedi(inv.balance)}</span>
                     <StatusBadge status={inv.status} />
                     <Button size="sm" variant="outline" className="h-7 gap-1" onClick={() => setPayFor(inv)}><Wallet className="size-3.5" /> Receive</Button>
