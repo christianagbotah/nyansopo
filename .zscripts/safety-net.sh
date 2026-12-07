@@ -7,7 +7,9 @@
 #   3. prisma db push + reseed chain (if DB is empty)
 #   4. cold-snapshot backup of the cluster -> backups/latest-cluster.tar.gz
 #      (git-tracked, so GitHub always holds a restorable copy of live data)
-#   5. git add -A + daily safety-net commit + push (idempotent)
+#   5. git add -A + daily safety-net commit + push (idempotent; includes
+#      stale-git rescue when a recycle rewinds .git — even a deep rollback
+#      many waves old, gated by a post-reset verification pass)
 #   6. .env sandbox baseline (recycles revert it to the scaffold stub)
 #   7. dev server up on :3000
 #
@@ -145,6 +147,50 @@ else
          && git push origin main >/dev/null 2>&1; then
         PUSH=ok
         echo "--- stale-git rescue done: HEAD=$(git rev-parse --short HEAD) ---"
+      fi
+    fi
+  elif git rev-parse --verify origin/main >/dev/null 2>&1 \
+     && git merge-base --is-ancestor HEAD origin/main 2>/dev/null \
+     && [ "$(git rev-parse HEAD 2>/dev/null)" != "$(git rev-parse origin/main 2>/dev/null)" ]; then
+    # deep-rollback variant (observed 2026-12-07: .git rewound ~143 commits to
+    # wave-62 while the working tree kept the full wave-103 state — every file
+    # created by the intervening waves shows as UNTRACKED vs the stale lineage,
+    # so the zero-untracked guards above withhold and the rescue needed manual
+    # intervention). Safe when HEAD is purely BEHIND origin/main (ancestor ⇒ no
+    # unpushed local commits exist by definition) and every untracked path
+    # (backups/ aside) is a path origin/main tracks — i.e. later-wave files
+    # present on disk, not genuinely new local work. The mixed reset never
+    # touches the working tree; the post-reset status gate is the hard safety
+    # check (any non-runtime divergence reverts via ORIG_HEAD and escalates).
+    rescue_ok=yes
+    while IFS= read -r p; do
+      case "$p" in backups/*) continue ;; esac
+      if ! git cat-file -e "origin/main:$p" 2>/dev/null; then
+        echo "--- stale-git rescue withheld: untracked '$p' is not on origin/main (genuine new work?) ---"
+        rescue_ok=no
+        break
+      fi
+    done < <(git ls-files --others --exclude-standard 2>/dev/null)
+    if [ "$rescue_ok" = yes ]; then
+      if git reset origin/main >/dev/null 2>&1; then
+        gate_ok=yes
+        while IFS= read -r p; do
+          case "$p" in backups/*|.zscripts/dev.pid) continue ;; esac
+          echo "--- stale-git rescue reverted: '$p' diverges from origin/main after re-point (operator attention needed) ---"
+          gate_ok=no
+          break
+        done < <(git status --porcelain 2>/dev/null | cut -c4-)
+        if [ "$gate_ok" = yes ]; then
+          echo "--- stale-git rescue: deep rollback re-pointed onto origin/main (tree verified post-reset) ---"
+          if git add -A >/dev/null 2>&1 \
+             && git commit -m "chore(auto): daily safety-net commit $(date +%F) (rescued onto origin history)" >/dev/null 2>&1 \
+             && git push origin main >/dev/null 2>&1; then
+            PUSH=ok
+            echo "--- stale-git rescue done: HEAD=$(git rev-parse --short HEAD) ---"
+          fi
+        else
+          git reset ORIG_HEAD >/dev/null 2>&1 || true
+        fi
       fi
     fi
   fi
