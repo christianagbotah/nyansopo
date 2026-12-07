@@ -245,6 +245,26 @@ export function Fees() {
     );
   }
 
+  /* wave 105 — the LEARNER-level statement of account (every term invoice,
+     payment and the running balance on one private page). The token is
+     get-or-created server-side on first copy; rotated links stop resolving. */
+  async function copyStatementLink(inv: { id: string; studentId: string; student: string }) {
+    if (!currentSchoolId) return;
+    try {
+      const res = await apiPost<{ url: string | null; configured: boolean }>(`/api/school/${currentSchoolId}/ops/statement`, { action: "link", studentId: inv.studentId });
+      if (!res.url) {
+        toast({ title: "Statement links not configured", description: "Set PUBLIC_APP_BASE_URL on the server to share private statement links.", variant: "destructive" });
+        return;
+      }
+      navigator.clipboard?.writeText(res.url).then(
+        () => toast({ title: "Statement link copied", description: `Live statement of account for ${inv.student} — every term invoice, payment and balance on one page.` }),
+        () => toast({ title: "Copy this link", description: res.url as string }),
+      );
+    } catch (e: any) {
+      toast({ title: "Could not prepare the statement link", description: e.message, variant: "destructive" });
+    }
+  }
+
   const load = (t?: string) => {
     if (!currentSchoolId) return;
     apiGet<FeeData>(`/api/school/${currentSchoolId}/fees${t ? `?termId=${t}` : ""}`)
@@ -615,6 +635,7 @@ export function Fees() {
                     <span className="font-semibold text-destructive tabular-nums">{fmtCedi(inv.balance)}</span>
                     <StatusBadge status={inv.status} />
                     <Button size="sm" variant="outline" className="h-7 gap-1" onClick={() => setPayFor(inv)}><Wallet className="size-3.5" /> Receive</Button>
+                    <Button size="sm" variant="outline" className="h-7 gap-1" onClick={() => copyStatementLink(inv)} aria-label={`Copy the private statement link for ${inv.student}`}><Link2 className="size-3.5" /> Link</Button>
                     <Button size="sm" variant="ghost" className="h-7 gap-1 text-destructive" onClick={() => setFlagFor(inv)}><Flag className="size-3.5" /> Flag</Button>
                   </div>
                 </div>
@@ -3495,7 +3516,7 @@ function CreatePlanDialog({ eligible, busy, onClose, onCreate }: {
    edits, then sends through the school's SMS channel (category
    ARREARS — credits & history handled by sendSms server-side). */
 type OutreachFamily = { studentId: string; name: string; classroom: string | null; balance: number; dueDate: string | null; guardianPhone: string };
-type OutreachDraft = { studentId: string; name: string; classroom: string; guardianPhone: string; balanceCents: number; daysOverdue: number | null; body: string; source: string };
+type OutreachDraft = { studentId: string; name: string; classroom: string; guardianPhone: string; balanceCents: number; daysOverdue: number | null; body: string; source: string; statementUrl: string | null };
 
 function AiOutreachDialog({ open, onOpenChange, schoolId, termId, families, onDone }: {
   open: boolean;
@@ -3511,6 +3532,9 @@ function AiOutreachDialog({ open, onOpenChange, schoolId, termId, families, onDo
   const [bodies, setBodies] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /* wave 105 — ride each family's live statement-of-account link inside the
+     one-SMS budget (the server shrinks the draft to make room) */
+  const [withLinks, setWithLinks] = useState(true);
 
   /* fresh session each time the dialog opens — top 10 balances pre-selected */
   useEffect(() => {
@@ -3520,6 +3544,7 @@ function AiOutreachDialog({ open, onOpenChange, schoolId, termId, families, onDo
       setBodies({});
       setError(null);
       setChecked(new Set(families.slice(0, 10).map((f) => f.studentId)));
+      setWithLinks(true);
     }
   }, [open, families]);
 
@@ -3538,9 +3563,17 @@ function AiOutreachDialog({ open, onOpenChange, schoolId, termId, families, onDo
         action: "draft",
         studentIds: families.filter((f) => checked.has(f.studentId)).map((f) => f.studentId),
         termId: termId ?? undefined,
+        includeStatementLink: withLinks,
       });
-      setRows(res.drafts ?? []);
-      setBodies(Object.fromEntries((res.drafts ?? []).map((d) => [d.studentId, d.body])));
+      const drafts = res.drafts ?? [];
+      setRows(drafts);
+      /* the link line is appended into the EDITABLE body — the bursar sees
+         exactly what will send (and can strip it per family); the server
+         already shortened the draft so body + link stays one SMS segment */
+      setBodies(Object.fromEntries(drafts.map((d) => [
+        d.studentId,
+        withLinks && d.statementUrl ? `${d.body}\nStatement: ${d.statementUrl}` : d.body,
+      ])));
       setStep("review");
     } catch (e: any) { setError(e.message ?? "Drafting failed — try again."); }
     finally { setBusy(false); }
@@ -3597,6 +3630,12 @@ function AiOutreachDialog({ open, onOpenChange, schoolId, termId, families, onDo
                 <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={() => setChecked(new Set())}>Clear</Button>
               </div>
             </div>
+            <label className="flex items-start gap-2.5 rounded-lg border bg-muted/30 p-2.5 cursor-pointer">
+              <Checkbox checked={withLinks} onCheckedChange={(v) => setWithLinks(v === true)} aria-label="Attach statement links" className="mt-0.5" />
+              <span className="text-xs leading-snug text-muted-foreground">
+                <b className="text-foreground">Attach each family&apos;s statement link</b> — the message ends with a private link to the learner&apos;s live statement of account (all term invoices, payments and balance). Drafts are shortened so the link still fits one SMS segment.
+              </span>
+            </label>
             <div className="space-y-1.5 max-h-80 overflow-y-auto nice-scroll">
               {families.map((f) => {
                 const days = daysOverdueOf(f.dueDate);

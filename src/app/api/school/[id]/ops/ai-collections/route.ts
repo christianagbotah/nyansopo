@@ -12,10 +12,12 @@
 //     the credit-debit / history bookkeeping that entails.
 // ─────────────────────────────────────────────────────────────
 import { NextRequest, NextResponse } from "next/server";
+import { randomBytes } from "crypto";
 import { db } from "@/lib/db";
 import { opsAuth } from "@/lib/ops-auth";
 import { sendSms } from "@/lib/sms";
 import { rateLimit } from "@/lib/rate-limit";
+import { publicAppBase, publicStatementUrl } from "@/lib/urls";
 import { PAYMENT_LABELS } from "@/lib/format";
 
 const MAX_BATCH = 20; // families per call (both actions)
@@ -53,8 +55,9 @@ async function zai() {
 const ghs = (cents: number) => `GHS ${(cents / 100).toFixed(2)}`;
 
 /** Deterministic single-SMS reminder — composed ONLY from the verified
- *  numbers, progressively shortened until it fits 155 characters. */
-function templateDraft(f: FamilyFacts, schoolName: string): string {
+ *  numbers, progressively shortened until it fits the per-family budget
+ *  (the single-SMS cap minus the statement-link line when one rides along). */
+function templateDraft(f: FamilyFacts, schoolName: string, budget: number): string {
   const guardian = f.guardianName || "Parent";
   const school = schoolName || "the school";
   const bal = ghs(f.balanceCents);
@@ -64,11 +67,37 @@ function templateDraft(f: FamilyFacts, schoolName: string): string {
     `Dear ${guardian}, ${f.firstName}'s fee balance is ${bal}${overdue ? ` (${f.daysOverdue}d overdue)` : ""}. Kindly settle at the office or via MoMo. Thank you — ${school}.`,
     `Dear ${guardian}, ${f.firstName}'s fee balance is ${bal}. Kindly settle at the office or via MoMo. Thank you — ${school}.`,
     `Dear ${guardian}, kindly settle ${f.firstName}'s balance of ${bal} at the office or via MoMo. Thank you.`,
+    // compact variants — used when a statement link rides inside the budget
+    `Dear ${guardian}, kindly settle ${f.firstName}'s balance of ${bal} via MoMo or at the office.`,
+    `Kindly settle ${f.firstName}'s fees of ${bal} via MoMo or at the office — ${school}.`,
   ];
-  for (const c of candidates) if (c.length <= SINGLE_SMS) return c;
+  for (const c of candidates) if (c.length <= budget) return c;
   // pathological names/school — trim the shortest variant on a word boundary
   const last = candidates[candidates.length - 1];
-  return `${last.slice(0, SINGLE_SMS - 1).replace(/\s+\S*$/, "")}…`;
+  return `${last.slice(0, budget - 1).replace(/\s+\S*$/, "")}…`;
+}
+
+/** Get-or-create the learners' public statement tokens and return the
+ *  absolute /statement/{token} URL per learner — ONLY when the operator has
+ *  configured PUBLIC_APP_BASE_URL (an empty map = no links anywhere;
+ *  "no link" beats "broken link", the MoMo payment-link contract). Tokens
+ *  are unguessable 64-bit hexes, created once and reused forever. */
+async function ensureStatementLinks(studentIds: string[]): Promise<Map<string, string | null>> {
+  const out = new Map<string, string | null>();
+  if (!publicAppBase()) return out;
+  const students = await db.student.findMany({
+    where: { id: { in: studentIds } },
+    select: { id: true, statementToken: true },
+  });
+  for (const s of students) {
+    let token = s.statementToken;
+    if (!token) {
+      token = randomBytes(8).toString("hex");
+      await db.student.update({ where: { id: s.id }, data: { statementToken: token } });
+    }
+    out.set(s.id, publicStatementUrl(token as string));
+  }
+  return out;
 }
 
 /** Verified per-family billing facts (schoolId-scoped): name + class,
@@ -177,6 +206,17 @@ async function draftCampaign(schoolId: string, body: any) {
   const families = await loadFamilies(schoolId, studentIds, term?.id ?? null);
   if (!families.length) return NextResponse.json({ error: "No matching learners in this school" }, { status: 404 });
 
+  /* wave 105 — optional statement link: when the bursar opts in and the
+     public base URL is configured, every message carries the family's live
+     statement-of-account URL. The link rides INSIDE the one-SMS budget:
+     the AI (and the deterministic fallback) target 155 minus the link line,
+     so schools never pay double segments for the feature. */
+  const includeLinks = !!body?.includeStatementLink;
+  const statementUrls = includeLinks ? await ensureStatementLinks(families.map((f) => f.studentId)) : new Map<string, string | null>();
+  const anyUrl = [...statementUrls.values()].find((u): u is string => !!u) ?? null;
+  const linkLine = anyUrl ? `Statement: ${anyUrl}` : null;
+  const budget = linkLine ? Math.max(80, SINGLE_SMS - linkLine.length - 1) : SINGLE_SMS;
+
   const payload = {
     school: schoolName,
     term: term?.name ?? "the current term",
@@ -201,7 +241,7 @@ async function draftCampaign(schoolId: string, body: any) {
         {
           role: "system",
           content:
-            `You are the Nyansapo fee-collections assistant for a Ghanaian basic-school bursar (GES context, currency GHS). You write gentle fee-reminder SMS to parents/guardians from VERIFIED billing facts. Tone: warm, respectful, encouraging — Ghanaian politeness ("kindly", "we understand times are hard" where fitting) — never shaming, never demanding (never "pay up"). When a recent part-payment is given, acknowledge it kindly. Each SMS must be at most 155 characters (a single SMS), must offer payment at the school office or via MoMo, and may ONLY use the verified numbers given — never invent amounts, dates or names; restate them exactly. Reply with STRICT JSON only — no prose outside JSON: {"drafts": [{"studentId": "<id>", "body": "<SMS text>"}]} containing exactly one draft for every family in the input.`,
+            `You are the Nyansapo fee-collections assistant for a Ghanaian basic-school bursar (GES context, currency GHS). You write gentle fee-reminder SMS to parents/guardians from VERIFIED billing facts. Tone: warm, respectful, encouraging — Ghanaian politeness ("kindly", "we understand times are hard" where fitting) — never shaming, never demanding (never "pay up"). When a recent part-payment is given, acknowledge it kindly. Each SMS must be at most ${budget} characters (a single SMS segment${linkLine ? "; a statement link is appended after your text automatically — do NOT include any URL yourself" : ""}), must offer payment at the school office or via MoMo, and may ONLY use the verified numbers given — never invent amounts, dates or names; restate them exactly. Reply with STRICT JSON only — no prose outside JSON: {"drafts": [{"studentId": "<id>", "body": "<SMS text>"}]} containing exactly one draft for every family in the input.`,
         },
         { role: "user", content: JSON.stringify(payload) },
       ],
@@ -213,7 +253,7 @@ async function draftCampaign(schoolId: string, body: any) {
       for (const d of parsed.drafts) {
         const sid = String(d?.studentId ?? "");
         const text = typeof d?.body === "string" ? d.body.trim() : "";
-        if (sid && members.has(sid) && text && text.length <= SINGLE_SMS && !aiDrafts.has(sid)) aiDrafts.set(sid, text);
+        if (sid && members.has(sid) && text && text.length <= budget && !aiDrafts.has(sid)) aiDrafts.set(sid, text);
       }
     }
   } catch {
@@ -227,10 +267,11 @@ async function draftCampaign(schoolId: string, body: any) {
     guardianPhone: f.guardianPhone,
     balanceCents: f.balanceCents,
     daysOverdue: f.daysOverdue,
-    body: aiDrafts.get(f.studentId) ?? templateDraft(f, schoolName),
+    body: aiDrafts.get(f.studentId) ?? templateDraft(f, schoolName, budget),
     source: aiDrafts.has(f.studentId) ? "ai" : "template",
+    statementUrl: statementUrls.get(f.studentId) ?? null,
   }));
-  return NextResponse.json({ term: term ? { id: term.id, name: term.name } : null, schoolName, drafts });
+  return NextResponse.json({ term: term ? { id: term.id, name: term.name } : null, schoolName, drafts, linkLine });
 }
 
 /** Re-verify each learner + guardian phone, sanitize, and send via the

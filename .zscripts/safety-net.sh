@@ -225,6 +225,9 @@ if [ ! -f .env ] || { [ "$env_var_count" -eq 1 ] && grep -q '^DATABASE_URL=' .en
 DATABASE_URL=postgresql://nyansapo@127.0.0.1:5433/nyansapo?schema=public
 SESSION_SECRET=nyansapo-sandbox-demo-cookie-secret-never-use-in-production
 NEXT_PUBLIC_DEMO_MODE=1
+# guardian-facing public links (statement pages / payment links) — harmless
+# on localhost, REQUIRED in production deployments
+PUBLIC_APP_BASE_URL=http://localhost:3000
 EOF
   # a running dev server holds the stub env in memory — bounce it so the
   # restored baseline reaches the next compile

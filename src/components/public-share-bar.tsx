@@ -43,10 +43,11 @@ export function PublicShareBar({
   }
 
   function message() {
+    const ref = invoiceNo ? `invoice ${invoiceNo}, ` : "";
     const state = settled
       ? `statement — fully settled, medaase!`
       : `outstanding balance ${balanceLabel}`;
-    return `${schoolName}: fees statement for ${studentName} — invoice ${invoiceNo}, ${state}. View online: ${window.location.href}`;
+    return `${schoolName}: fees statement for ${studentName} — ${ref}${state}. View online: ${window.location.href}`;
   }
 
   function shareWhatsApp() {

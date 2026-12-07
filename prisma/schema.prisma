@@ -591,6 +591,7 @@ model Student {
   waecCandidacies        WaecCandidacy[]
   homeworkSubmissions    HomeworkSubmission[]
   counselCases           CounselCase[]
+  statementToken         String?                  @unique // public /statement/{token} access token — wave 105 (unguessable, get-or-create on first link share, rotate revokes)
 }
 
 model Enrollment {
