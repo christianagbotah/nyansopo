@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import { useStore } from "@/lib/store";
 import { LANDING_MODULE } from "@/lib/rbac";
 import { Landing } from "@/components/landing";
@@ -11,6 +11,8 @@ import { apiGet } from "@/lib/api";
 
 // every module a signed-in session can deep-link to (?module=…) — the app-shell
 // guard still resets out-of-scope modules for the role, so this is safe
+const subscribeNoop = () => () => {};
+
 const DEEPLINK_MODULES = [
   "dashboard", "students", "admissions", "fees", "attendance", "gradebook",
   "reports", "results", "exams", "branches", "ai", "association", "settings", "daily", "transport",
@@ -30,8 +32,9 @@ export default function Home() {
   // different trees and logs a hydration mismatch on every signed-in reload.
   // Render one stable boot screen for the server AND the first client paint,
   // then swap in the real tree after mount (no mismatch, no landing flash).
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => { setMounted(true); }, []);
+  // useSyncExternalStore: server snapshot false, client snapshot true — the
+  // lint-clean way to know "we're past hydration" (no setState-in-effect).
+  const mounted = useSyncExternalStore(subscribeNoop, () => true, () => false);
 
   // If a persisted session exists, re-hydrate school scope + deep link (?module=…&tab=…&class=…)
   useEffect(() => {
