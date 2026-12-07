@@ -5,6 +5,7 @@
 import { db as prisma } from "@/lib/db";
 import { notFound } from "next/navigation";
 import Link from "next/link";
+import { PublicShareBar } from "@/components/public-share-bar";
 
 export const dynamic = "force-dynamic";
 
@@ -31,10 +32,22 @@ export default async function PublicInvoicePage({ params }: { params: Promise<{ 
   const net = inv.totalCents - inv.discountCents;
   const balance = net - inv.paidCents;
   const statusLabel = balance <= 0 ? "SETTLED" : inv.status === "OVERDUE" ? "OVERDUE" : inv.paidCents > 0 ? "PART PAYMENT" : "AWAITING PAYMENT";
+  const studentName = `${inv.student.firstName} ${inv.student.lastName}`.trim();
+
+  /* print discipline: the action bar + footer links vanish on paper, the
+     card flattens to a clean A4 sheet, and the page keeps its own margins */
+  const printCss = `@media print {
+    .no-print { display: none !important; }
+    body { background: #fff !important; }
+    .print-flat { box-shadow: none !important; border-radius: 0 !important; }
+    .print-sheet { padding: 0 !important; }
+  }
+  @page { margin: 12mm; }`;
 
   return (
-    <div className="min-h-screen bg-secondary/40 py-6 px-3 sm:py-10" style={{ fontFamily: "system-ui, -apple-system, sans-serif" }}>
-      <div className="max-w-2xl mx-auto bg-white text-neutral-900 rounded-2xl shadow-xl overflow-hidden">
+    <div className="min-h-screen bg-secondary/40 py-6 px-3 sm:py-10 print-sheet" style={{ fontFamily: "system-ui, -apple-system, sans-serif" }}>
+      <style dangerouslySetInnerHTML={{ __html: printCss }} />
+      <div className="max-w-2xl mx-auto bg-white text-neutral-900 rounded-2xl shadow-xl overflow-hidden print-flat">
         {/* letterhead */}
         <div className="px-6 sm:px-8 pt-7 pb-5 border-b-2 border-neutral-800">
           <div className="flex items-center justify-between gap-3">
@@ -96,22 +109,20 @@ export default async function PublicInvoicePage({ params }: { params: Promise<{ 
             </tbody>
           </table>
 
-          {/* payments */}
+          {/* payments — flex rows (a 4-col table squeezed badly on 360px phones) */}
           {inv.payments.length > 0 && (
             <div>
               <div className="text-[10px] font-bold uppercase tracking-widest text-neutral-500 mb-1.5">Payments received</div>
-              <table className="w-full text-[12.5px]">
-                <tbody>
-                  {inv.payments.map((p) => (
-                    <tr key={p.id} className="border-t border-neutral-100">
-                      <td className="py-1.5 font-mono text-[11px] text-neutral-500">{p.receiptNo}</td>
-                      <td className="py-1.5 text-neutral-600">{new Date(p.paidAt).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}</td>
-                      <td className="py-1.5 text-neutral-600">{PAY_LABELS[p.method] ?? p.method}</td>
-                      <td className="py-1.5 text-right tabular-nums font-semibold text-emerald-700">{cedis(p.amountCents)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+              <div>
+                {inv.payments.map((p) => (
+                  <div key={p.id} className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 py-1.5 border-t border-neutral-100">
+                    <span className="font-mono text-[11px] text-neutral-500">{p.receiptNo}</span>
+                    <span className="text-[12.5px] text-neutral-600">{new Date(p.paidAt).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}</span>
+                    <span className="text-[12.5px] text-neutral-600">{PAY_LABELS[p.method] ?? p.method}</span>
+                    <span className="ml-auto tabular-nums text-[12.5px] font-semibold text-emerald-700">{cedis(p.amountCents)}</span>
+                  </div>
+                ))}
+              </div>
             </div>
           )}
 
@@ -139,7 +150,14 @@ export default async function PublicInvoicePage({ params }: { params: Promise<{ 
           </div>
         </div>
       </div>
-      <div className="max-w-2xl mx-auto mt-4 text-center">
+      <PublicShareBar
+        schoolName={inv.school.name}
+        studentName={studentName}
+        invoiceNo={inv.invoiceNo}
+        balanceLabel={cedis(Math.max(0, balance))}
+        settled={balance <= 0}
+      />
+      <div className="no-print max-w-2xl mx-auto mt-4 text-center">
         <Link href="/" className="text-xs text-neutral-500 hover:text-neutral-800 underline underline-offset-2">Powered by Nyansapo — school management for Ghana</Link>
       </div>
     </div>
