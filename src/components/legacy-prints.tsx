@@ -448,9 +448,14 @@ function billMath(b: LegacyBill) {
   const subtotalBeforeCredit = arrearsTotal + b.nextTermTotal;
   const showCredit = b.studentCredit > 0;
   const creditToApply = b.studentCredit;
-  const grandTotal = showCredit ? subtotalBeforeCredit - creditToApply : subtotalBeforeCredit;
+  /* a prepaid credit can exceed what the learner owes — the printed bill must
+     never demand a NEGATIVE amount: due clamps at zero and the excess is
+     shown as credit carried forward (was: "TOTAL AMOUNT DUE -20.00" on paper) */
+  const creditApplied = Math.min(creditToApply, subtotalBeforeCredit);
+  const creditCarried = Math.max(0, creditToApply - subtotalBeforeCredit);
+  const grandTotal = showCredit ? Math.max(0, subtotalBeforeCredit - creditToApply) : subtotalBeforeCredit;
   const nextSubtotal = b.nextTermItems.reduce((s, x) => s + x.gross, 0);
-  return { invoiceArrearsTotal, dailyFeeArrears, arrearsTotal, subtotalBeforeCredit, showCredit, creditToApply, grandTotal, nextSubtotal };
+  return { invoiceArrearsTotal, dailyFeeArrears, arrearsTotal, subtotalBeforeCredit, showCredit, creditToApply, creditApplied, creditCarried, grandTotal, nextSubtotal };
 }
 /* first phone only (PHP: preg_split('/[|\\/]/', $system_phone)) */
 const firstPhone = (phone: string) => phone.split(/[|/]/)[0]?.trim() ?? phone;
@@ -543,8 +548,10 @@ function BillFooterNote({ data, b, m }: { data: LegacyBillsData; b: LegacyBill; 
   const phone = firstPhone(data.school.phone);
   return (
     <div className="footer-note">
-      {m.showCredit && b.studentCredit > 0 && m.subtotalBeforeCredit > 0 ? (
-        <span><strong>Note:</strong> Your prepaid credit of {data.currency} {phpNum(Math.min(b.studentCredit, m.subtotalBeforeCredit))} has been applied to reduce your outstanding balance. Please settle at least 60% of the remaining amount before the next term begins. For inquiries, contact the accounts office on {phone}.</span>
+      {m.showCredit && b.studentCredit > 0 && m.subtotalBeforeCredit > 0 && m.grandTotal > 0 ? (
+        <span><strong>Note:</strong> Your prepaid credit of {data.currency} {phpNum(m.creditApplied)} has been applied to reduce your outstanding balance. Please settle at least 60% of the remaining amount before the next term begins. For inquiries, contact the accounts office on {phone}.</span>
+      ) : m.showCredit && m.grandTotal <= 0 && m.subtotalBeforeCredit > 0 ? (
+        <span><strong>Note:</strong> Your prepaid credit has fully settled this bill — nothing is due. Any excess credit is carried forward to future terms. For inquiries, contact the accounts office on {phone}.</span>
       ) : m.grandTotal > 0 ? (
         <span><strong>Note:</strong> Please settle at least 60% of the outstanding amount before the next term begins. For inquiries, contact the accounts office on {phone}.</span>
       ) : m.subtotalBeforeCredit > 0 ? (
@@ -720,7 +727,9 @@ ${BILL_BASE_CSS}
                 </>
               )}
 
-              {/* Grand total — credit-aware (creche_bill.php combined section) */}
+              {/* Grand total — credit-aware (creche_bill.php combined section);
+                  credit can exceed the subtotal, so the printed due clamps at
+                  zero and any excess prints as credit carried forward */}
               {m.showCredit ? (
                 <table className="bills-table" style={{ marginTop: 8 }}>
                   <tbody>
@@ -730,8 +739,14 @@ ${BILL_BASE_CSS}
                     </tr>
                     <tr className="credit-summary-green" style={{ background: "linear-gradient(135deg, #d4edda, #a8e6a0)", color: "#155724", fontWeight: "bold" }}>
                       <td><strong>LESS: Prepaid Credit Applied</strong></td>
-                      <td className="amount-cell" style={{ width: 95 }}><strong>- {phpNum(m.creditToApply)}</strong></td>
+                      <td className="amount-cell" style={{ width: 95 }}><strong>- {phpNum(m.creditApplied)}</strong></td>
                     </tr>
+                    {m.creditCarried > 0 && (
+                      <tr className="credit-summary-green" style={{ background: "linear-gradient(135deg, #d4edda, #a8e6a0)", color: "#155724", fontWeight: "bold" }}>
+                        <td><strong>Credit Balance Carried Forward</strong></td>
+                        <td className="amount-cell" style={{ width: 95 }}><strong>{phpNum(m.creditCarried)}</strong></td>
+                      </tr>
+                    )}
                     <tr className="grand-total-row">
                       <td><strong>TOTAL AMOUNT DUE</strong></td>
                       <td className="amount-cell" style={{ width: 95 }}><strong>{phpNum(m.grandTotal)}</strong></td>
@@ -918,8 +933,14 @@ ${BILL_BASE_CSS}
                     </tr>
                     <tr className="credit-summary-green" style={{ background: "linear-gradient(135deg, #d4edda, #a8e6a0)", color: "#155724", fontWeight: "bold" }}>
                       <td style={{ textAlign: "right" }}><strong>LESS: Prepaid Credit Applied:</strong></td>
-                      <td className="amount-cell"><strong>- {phpNum(m.creditToApply)}</strong></td>
+                      <td className="amount-cell"><strong>- {phpNum(m.creditApplied)}</strong></td>
                     </tr>
+                    {m.creditCarried > 0 && (
+                      <tr className="credit-summary-green" style={{ background: "linear-gradient(135deg, #d4edda, #a8e6a0)", color: "#155724", fontWeight: "bold" }}>
+                        <td style={{ textAlign: "right" }}><strong>Credit Balance Carried Forward:</strong></td>
+                        <td className="amount-cell"><strong>{phpNum(m.creditCarried)}</strong></td>
+                      </tr>
+                    )}
                     <tr className="grand-total-row">
                       <td style={{ textAlign: "right", fontSize: 11 }}><strong>TOTAL AMOUNT DUE:</strong></td>
                       <td className="amount-cell" style={{ fontSize: 11 }}><strong>{phpNum(m.grandTotal)}</strong></td>
