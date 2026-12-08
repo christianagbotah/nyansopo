@@ -123,7 +123,7 @@ export function LegacyTerminalReportSheet({ d }: { d: SheetData }) {
           <div className="school-info">{[d.school.town, d.school.region].filter(Boolean).join(", ")}</div>
           <div className="school-info">{d.school.phone ? `Tel: ${d.school.phone}` : ""}</div>
           <div className="report-title">TERMINAL REPORT CARD</div>
-          <div style={{ marginTop: 5 }}>Academic Year: {d.termName}</div>
+          <div style={{ marginTop: 5 }}>Term: {d.termName}</div>
         </div>
 
         {/* Student Information */}
@@ -167,8 +167,8 @@ export function LegacyTerminalReportSheet({ d }: { d: SheetData }) {
               return (
                 <tr key={i}>
                   <td className="subject-name">{r.subject}</td>
-                  <td>{(r.classScore ?? 0).toFixed(1)}</td>
-                  <td>{(r.examScore ?? 0).toFixed(1)}</td>
+                  <td>{r.classScore == null ? "—" : r.classScore.toFixed(1)}</td>
+                  <td>{r.examScore == null ? "—" : r.examScore.toFixed(1)}</td>
                   <td><strong>{r.total.toFixed(1)}</strong></td>
                   <td className={legacyGradeClass(grade)}><strong>{grade}</strong></td>
                   <td>{legacyRemark(r.total)}</td>
