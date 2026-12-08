@@ -5,6 +5,7 @@
    Styles: A5 standard · FORMAL (dotted-field bursar sheet) ·
            MODERN (gradient, total-bills section) · THERMAL (80mm) */
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { LogoMark, KenteStrip } from "@/components/brand";
 import { fmtCedi, fmtDateTime, PAYMENT_LABELS } from "@/lib/format";
@@ -635,7 +636,18 @@ export function ReceiptDocument({ data, copy = "ORIGINAL" }: { data: ReceiptData
 
 // ── dialog wrapper ────────────────────────────────────────────
 export function ReceiptDialog({ data, open, onOpenChange }: { data: ReceiptData | null; open: boolean; onOpenChange: (o: boolean) => void }) {
+  /* "Print copy" prints a DUPLICATE-marked sheet (guard copy for the bursar's
+     book) — the two buttons used to be identical window.print() calls */
+  const [copy, setCopy] = useState<string>("ORIGINAL");
   if (!data) return null;
+  function doPrint(asCopy: boolean) {
+    if (!asCopy) { window.print(); return; }
+    setCopy("DUPLICATE");
+    setTimeout(() => {
+      window.print();
+      setCopy("ORIGINAL");
+    }, 60);
+  }
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className={data.style === "THERMAL" ? "max-w-[360px]" : "max-w-[580px]"}>
@@ -647,15 +659,15 @@ export function ReceiptDialog({ data, open, onOpenChange }: { data: ReceiptData 
         </DialogHeader>
         <div className="max-h-[68vh] overflow-y-auto nice-scroll">
           <div className="print-area">
-            <ReceiptDocument data={data} />
+            <ReceiptDocument data={data} copy={copy} />
           </div>
         </div>
         <div className="no-print flex justify-end gap-2">
-          <Button size="sm" variant="outline" onClick={() => window.print()}>
-            <Printer className="size-4" /> Print
+          <Button size="sm" variant="outline" onClick={() => doPrint(false)}>
+            <Printer className="size-4" /> Print original
           </Button>
-          <Button size="sm" variant="outline" onClick={() => window.print()}>
-            <Copy className="size-4" /> Print copy
+          <Button size="sm" variant="outline" onClick={() => doPrint(true)}>
+            <Copy className="size-4" /> Print duplicate
           </Button>
         </div>
       </DialogContent>
