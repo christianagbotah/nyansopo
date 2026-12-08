@@ -176,23 +176,58 @@
 .nice-scroll::-webkit-scrollbar-thumb { background: var(--input); border-radius: 999px; }
 .nice-scroll::-webkit-scrollbar-track { background: transparent; }
 
-/* report card / receipt print styles */
+/* ══ Print engine (wave 105 — print-portal orchestrator) ════════════════
+   src/components/print-portal.tsx physically MOVES the active .print-area
+   nodes into a body-level .print-portal-root right before printing, so
+   sheets print as plain static flow — no fixed dialog ancestors, no scroll
+   clamps, no clipped headers. When the portal has content the rest of the
+   page is display:none; when it doesn't (public /invoice + /statement
+   routes, a plain Ctrl+P) the page prints naturally and nothing is hidden. */
 @media print {
-  body * { visibility: hidden; }
-  .print-area, .print-area * { visibility: visible; }
-  .print-area { position: absolute; inset: 0; width: 100%; box-shadow: none !important; border: none !important; }
-  .no-print { display: none !important; }
+  /* paper is always white — never print the app's cream canvas, and force
+     the light palette even when the app is in dark mode (paper ink must
+     stay dark-on-white) */
+  html, body { background: #fff !important; }
+  :root, .dark {
+    --background: #ffffff;
+    --foreground: #23190f;
+    --card: #ffffff;
+    --card-foreground: #23190f;
+    --popover: #ffffff;
+    --popover-foreground: #23190f;
+    --secondary: #f1e8d6;
+    --secondary-foreground: #57431f;
+    --muted: #f3eee1;
+    --muted-foreground: #7d7157;
+    --accent: #d9a521;
+    --accent-foreground: #3a2a00;
+    --destructive: #b42318;
+    --border: #d8cdb4;
+    --input: #e0d5bd;
+    --primary: #0e5f3f;
+    --primary-foreground: #fffdf4;
+  }
 
-  /* print-only roots: laid out as `hidden` on screen, revealed only on paper
-     (the reminder-letter sheets live inside a dialog without a screen preview) */
+  /* the staged portal IS the printed page */
+  body.print-portal-active > *:not(.print-portal-root) { display: none !important; }
+  .print-portal-root { display: block !important; }
+
+  .no-print { display: none !important; }
+  /* print-only roots: screen-hidden sheets (reminder-letter runs) */
   .print-only-root { display: block !important; }
 
+  /* staged sheets escape their dialog scroll clamps on paper */
+  .print-portal-root .print-area {
+    max-height: none !important;
+    overflow: visible !important;
+    box-shadow: none !important;
+  }
+  .print-portal-root .print-sheet { box-shadow: none !important; }
 
-  /* bulk printing: each sheet starts on its own page */
-  .print-sheet { page-break-after: always; break-after: page; }
-  .print-sheet:last-child { page-break-after: auto; break-after: auto; }
-  .print-page { page-break-before: always; break-before: page; }
-  .print-page:first-child { page-break-before: auto; break-before: auto; }
+  /* full-page document routes (public invoice/statement): the tinted
+     screen wrapper flattens to bare paper; the card goes edge-to-edge */
+  .print-flat-page { background: transparent !important; padding: 0 !important; min-height: 0 !important; }
+  .print-flat-page > * { box-shadow: none !important; border-radius: 0 !important; max-width: none !important; }
 
   /* the paper SIZE follows the print dialog's selection (A4, Letter, A5,
      Legal, thermal rolls…) — only margins are forced, so the same sheet
@@ -204,23 +239,32 @@
      must survive printing (browsers drop backgrounds by default) */
   * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
 
-  /* the sheet fills the entire paper: its last block (kente footer /
-     signature row) is pinned to the bottom edge of the page instead of
-     hanging under the body — footer-to-the-floor, CI3 parity. Thermal
-     rolls keep their natural content height (paper is auto-length). */
-  .print-area > *:only-child:not(.thermal-sheet) {
-    min-height: 100%;
+  /* bulk printing: each sheet starts on its own page */
+  .print-sheet { page-break-after: always; break-after: page; }
+  .print-sheet:last-child { page-break-after: auto; break-after: auto; }
+  .print-page { page-break-before: always; break-before: page; }
+  .print-page:first-child { page-break-before: auto; break-before: auto; }
+
+  /* footer-to-the-floor: a single full-page sheet fills the paper with its
+     last block (kente strip, signature row) pinned to the bottom edge —
+     CI3 parity. Thermal rolls keep their natural height (auto-length
+     paper); the legacy CI3 receipt is a counter stub (natural height);
+     space-y bulk wrappers paginate their own sheets. The 2mm slack
+     defeats sub-pixel rounding that would spill a blank second page. */
+  .print-portal-root > .print-area:not([class*="space-y"]):not(:has(.thermal-sheet)):not(:has(.ci3-doc)) {
+    min-height: calc(100vh - 2mm);
     display: flex;
     flex-direction: column;
   }
-  .print-area > *:only-child:not(.thermal-sheet) > :last-child { margin-top: auto; }
-  /* the print-area itself is the sheet (single Card registers / reports) */
-  .print-area:not(:has(.print-sheet)):not([class*="space-y"]) {
-    min-height: 100%;
+  .print-portal-root > .print-area:not([class*="space-y"]):not(:has(.thermal-sheet)):not(:has(.ci3-doc)) > :only-child {
+    flex: 1;
     display: flex;
     flex-direction: column;
   }
-  .print-area:not(:has(.print-sheet)):not([class*="space-y"]) > :last-child { margin-top: auto; }
+  .print-portal-root > .print-area:not([class*="space-y"]):not(:has(.thermal-sheet)):not(:has(.ci3-doc)) > :last-child,
+  .print-portal-root > .print-area:not([class*="space-y"]):not(:has(.thermal-sheet)):not(:has(.ci3-doc)) > :only-child > :last-child {
+    margin-top: auto;
+  }
 }
 @media print {
   .a5-sheet { width: 148mm; }

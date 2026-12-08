@@ -271,13 +271,16 @@ export function LegacyReceiptDocument({ data }: { data: ReceiptData }) {
 .ci3-receipt .footer { margin-top: 8px; border-top: 1px solid #000; padding-top: 5px; text-align: center; font-size: 9px; }
 .ci3-receipt .signature-section { margin: 5px 0; font-size: 9px; }
 .ci3-receipt .signature-line { border-bottom: 1px dotted #000; height: 15px; margin: 2px 0; }
-.ci3-receipt .print-buttons { text-align: center; margin-top: 15px; width: 100%; }
+.ci3-receipt .print-buttons { display: none; } /* app dialogs carry their own print chrome — the legacy popup buttons never show */
 .ci3-receipt .btn { padding: 8px 15px; margin: 0 5px; border: none; cursor: pointer; font-size: 11px; border-radius: 3px; }
 .ci3-receipt .btn-print { background: #28a745; color: white; }
 .ci3-receipt .btn-back { background: #dc3545; color: white; }
 .ci3-receipt .watermark { position: absolute; font-size: 20px; transform: rotate(-35deg); color: #ddd; z-index: 0; top: 50%; left: 50%; transform-origin: center; pointer-events: none; }
 @media print {
-  .ci3-receipt { margin: 0; padding: 5mm; font-size: 10px; background: white; display: block; min-height: auto; }
+  /* wave 105 — natural-height counter stub: no min-height games, no extra
+     padding (the global @page margin frames the paper), block flow so the
+     80mm roll paper prints the receipt top-down with zero blank pages */
+  .ci3-receipt { margin: 0; padding: 0; font-size: 10px; background: white; display: block; min-height: auto; }
   .ci3-receipt .page-wrapper { display: block; }
   .ci3-receipt .receipt-container { max-width: 80mm; width: 80mm; margin: 0 auto; padding: 3mm; border: none; box-shadow: none; }
   .ci3-receipt .logo { max-height: 25px; }
@@ -293,7 +296,11 @@ export function LegacyReceiptDocument({ data }: { data: ReceiptData }) {
   .ci3-receipt .watermark { font-size: 15px; }
 }
 @media print and (min-width: 148mm) {
-  .ci3-receipt { font-size: 11px; padding: 15mm; display: flex; justify-content: center; align-items: flex-start; min-height: 100vh; background: white; }
+  /* full-size paper (A4/Letter): the receipt is enlarged to a 130mm stub,
+     centered horizontally, top-aligned. The old min-height:100vh +
+     padding:15mm overflowed the page box and spilled a blank second
+     sheet — wave 105 removed both; the page margin does the framing. */
+  .ci3-receipt { font-size: 11px; padding: 0; display: block; min-height: auto; background: white; }
   .ci3-receipt .page-wrapper { display: block; width: 100%; }
   .ci3-receipt .receipt-container { max-width: 130mm; width: 130mm; padding: 8mm; margin: 0 auto; box-shadow: none; border: 1px solid #ddd; }
   .ci3-receipt .logo { max-height: 40px; }

@@ -4,6 +4,7 @@ import dynamic from "next/dynamic";
 import { useStore, hasSchoolScope, isAssociationRole, ROLE_LABELS, ModuleId, NavTarget } from "@/lib/store";
 import { canModule, canAny, gateRole, ROLE_LEVELS, ROLE_LEVEL_LABELS } from "@/lib/rbac";
 import { apiGet } from "@/lib/api";
+import { PrintPortal } from "@/components/print-portal";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -1036,6 +1037,10 @@ export function AppShell() {
 
   return (
     <div className="min-h-screen flex flex-col bg-background">
+      {/* print engine — stages dialog print-areas into a body-level portal
+          right before printing (receipts, report cards, statements print as
+          clean paper instead of clipped dialog fragments) */}
+      <PrintPortal />
       {/* accessibility — keyboard users can jump straight to the module content */}
       <a href="#main-content" className="sr-only focus:not-sr-only focus:absolute focus:z-[100] focus:top-2 focus:left-2 focus:rounded-md focus:bg-primary focus:text-primary-foreground focus:px-3 focus:py-2 focus:text-sm focus:shadow-lg">
         Skip to main content
@@ -1168,8 +1173,10 @@ export function AppShell() {
               </Button>
             )}
 
-            {/* wave 63 — Ask Nyansapo copilot (summons the floating panel) */}
-            <Button size="sm" variant="ghost" className="size-8 p-0" title="Ask Nyansapo — AI copilot" onClick={() => setAiOpen(true)}>
+            {/* wave 63 — Ask Nyansapo copilot (summons the floating panel);
+                hidden below sm — the AI Assistant button beside it already
+                opens the same brain, and at 360px the top bar overflows */}
+            <Button size="sm" variant="ghost" className="size-8 p-0 hidden sm:inline-flex" title="Ask Nyansapo — AI copilot" onClick={() => setAiOpen(true)}>
               <Sparkles className="size-4.5 text-primary" />
             </Button>
 

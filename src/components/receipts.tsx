@@ -615,11 +615,15 @@ export function ReceiptDocument({ data, copy = "ORIGINAL" }: { data: ReceiptData
           </div>
         </div>
       </div>
-      <div className="bg-secondary/60 px-6 py-2 text-center text-[10px] text-muted-foreground flex items-center justify-between">
-        <span>Keep this receipt safe — required for any refund or query.</span>
-        <span className="font-semibold tracking-wider">{copy}</span>
+      {/* footer unit — mt-auto pins bar + kente strip to the paper's bottom
+          edge as one block when the sheet is stretched full-page in print */}
+      <div className="mt-auto">
+        <div className="bg-secondary/60 px-6 py-2 text-center text-[10px] text-muted-foreground flex items-center justify-between">
+          <span>Keep this receipt safe — required for any refund or query.</span>
+          <span className="font-semibold tracking-wider">{copy}</span>
+        </div>
+        <KenteStrip />
       </div>
-      <KenteStrip />
     </div>
   );
 }

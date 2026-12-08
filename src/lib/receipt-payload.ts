@@ -54,7 +54,7 @@ export async function invoicePaymentReceipt(db: PrismaClient, paymentId: string)
   const p = await db.payment.findUnique({
     where: { id: paymentId },
     include: {
-      student: true,
+      student: { include: { enrollments: { where: { status: "ACTIVE" }, select: { classroom: { select: { name: true } } }, take: 1 } } },
       invoice: { include: { items: true, student: true, term: { include: { academicYear: true } } } },
     },
   });
@@ -84,7 +84,9 @@ export async function invoicePaymentReceipt(db: PrismaClient, paymentId: string)
     student: {
       name: `${st.firstName} ${st.lastName}`,
       index: st.nyansapoIndex,
-      classroom: inv?.classroomName ?? null,
+      /* invoice snapshot first; older bills lack it → the learner's active
+         class rescues the receipt's "Class:" line from printing a bare dash */
+      classroom: inv?.classroomName ?? (st as NonNullable<typeof p.student>).enrollments?.[0]?.classroom?.name ?? null,
       guardian: st.guardianName,
     },
     invoice: inv
@@ -108,7 +110,10 @@ export async function invoicePaymentReceipt(db: PrismaClient, paymentId: string)
 
 /** Daily services counter receipt. paymentId must be category DAILY. */
 export async function dailyServicesReceipt(db: PrismaClient, paymentId: string) {
-  const p = await db.payment.findUnique({ where: { id: paymentId }, include: { student: true, dailyCharges: { include: { service: true } } } });
+  const p = await db.payment.findUnique({
+    where: { id: paymentId },
+    include: { student: { include: { enrollments: { where: { status: "ACTIVE" }, select: { classroom: { select: { name: true } } }, take: 1 } } }, dailyCharges: { include: { service: true } } },
+  });
   if (!p) throw new Error("Payment not found");
   if (!p.student) throw new Error("Payment has no linked learner");
   const school = await receiptSchool(db, p.schoolId);
@@ -129,6 +134,7 @@ export async function dailyServicesReceipt(db: PrismaClient, paymentId: string) 
     student: {
       name: `${p.student.firstName} ${p.student.lastName}`,
       index: p.student.nyansapoIndex,
+      classroom: p.student.enrollments[0]?.classroom?.name ?? null,
       guardian: p.student.guardianName,
     },
     services: Object.entries(byName).map(([name, v]) => ({ name, count: v.count, amount: v.amount })),
@@ -164,7 +170,10 @@ export async function transportFareReceipt(
   termLabel: string,
   fareCents: number,
 ) {
-  const p = await db.payment.findUnique({ where: { id: paymentId }, include: { student: true } });
+  const p = await db.payment.findUnique({
+    where: { id: paymentId },
+    include: { student: { include: { enrollments: { where: { status: "ACTIVE" }, select: { classroom: { select: { name: true } } }, take: 1 } } } },
+  });
   if (!p) throw new Error("Payment not found");
   if (!p.student) throw new Error("Payment has no linked learner");
   const school = await receiptSchool(db, p.schoolId);
@@ -175,7 +184,7 @@ export async function transportFareReceipt(
     method: p.method,
     reference: p.reference,
     cashier: p.receivedByName,
-    student: { name: `${p.student.firstName} ${p.student.lastName}`, index: p.student.nyansapoIndex, guardian: p.student.guardianName },
+    student: { name: `${p.student.firstName} ${p.student.lastName}`, index: p.student.nyansapoIndex, classroom: p.student.enrollments[0]?.classroom?.name ?? null, guardian: p.student.guardianName },
     transport: { route: route.name, vehicle: route.vehicleReg, term: termLabel, fare: fareCents },
     amount: p.amountCents,
     style: school.preferredStyle,
