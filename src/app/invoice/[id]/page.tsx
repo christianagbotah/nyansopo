@@ -40,16 +40,14 @@ export default async function PublicInvoicePage({ params }: { params: Promise<{ 
     .no-print { display: none !important; }
     body { background: #fff !important; }
     .print-flat { box-shadow: none !important; border-radius: 0 !important; }
-    .print-sheet { padding: 0 !important; }
-  }
-  @page { margin: 12mm; }`;
+  }`;
 
   return (
-    <div className="min-h-screen bg-secondary/40 py-6 px-3 sm:py-10 print-sheet" style={{ fontFamily: "system-ui, -apple-system, sans-serif" }}>
+    <div className="min-h-screen bg-secondary/40 py-6 px-3 sm:py-10 print-flat-page" style={{ fontFamily: "system-ui, -apple-system, sans-serif" }}>
       <style dangerouslySetInnerHTML={{ __html: printCss }} />
       <div className="max-w-2xl mx-auto bg-white text-neutral-900 rounded-2xl shadow-xl overflow-hidden print-flat">
         {/* letterhead */}
-        <div className="px-6 sm:px-8 pt-7 pb-5 border-b-2 border-neutral-800">
+        <div className="px-6 sm:px-8 pt-7 pb-5 border-b-2 border-neutral-800 print:px-2 print:pt-3 print:pb-2">
           <div className="flex items-center justify-between gap-3">
             <div>
               <div className="text-xl font-extrabold uppercase tracking-tight leading-tight">{inv.school.name}</div>
@@ -66,7 +64,7 @@ export default async function PublicInvoicePage({ params }: { params: Promise<{ 
           </div>
         </div>
 
-        <div className="px-6 sm:px-8 py-5 space-y-5">
+        <div className="px-6 sm:px-8 py-5 space-y-5 print:px-2 print:py-3 print:space-y-3">
           {/* meta */}
           <div className="grid grid-cols-2 gap-y-2 text-[13px]">
             <div className="col-span-2"><span className="text-neutral-500">Learner: </span><b className="uppercase">{inv.student.firstName} {inv.student.lastName}</b></div>

@@ -1258,7 +1258,7 @@ export function Results() {
                   />
                 </div>
               )}
-              <div className="print-area">
+              <div className="print-area overflow-x-auto nice-scroll">
                 {(tabDensity === "raw" || tabView === "legacy") && <style>{"@media print { @page { size: A4 landscape; margin: 8mm } }"}</style>}
                 {tabView === "legacy" ? (
                   <div className="overflow-x-auto">
@@ -1421,7 +1421,7 @@ export function Results() {
             </div>
           </DialogHeader>
           {detail ? (
-            <div className="print-area">
+            <div className="print-area overflow-x-auto nice-scroll">
               <ReportSheet
                 school={detail.school}
                 studentName={[detail.student.lastName, detail.student.firstName, detail.student.otherNames].filter(Boolean).join(" ")}
@@ -1470,7 +1470,7 @@ export function Results() {
               <Button size="sm" className="gap-1.5" onClick={() => window.print()} disabled={!data?.cards.length}><Printer className="size-4" /> Print all {data?.cards.length ?? 0}</Button>
             </div>
           </DialogHeader>
-          <div className="print-area space-y-5">
+          <div className="print-area space-y-5 overflow-x-auto nice-scroll">
             {(data?.cards ?? []).map((c) => (
               <ReportSheet
                 key={c.id}
@@ -1528,7 +1528,7 @@ export function Results() {
             </div>
           </DialogHeader>
           {sheet ? (
-            <div className="print-area">
+            <div className="print-area overflow-x-auto nice-scroll">
               <MarksheetSheet payload={sheet} style={sheetEffectiveStyle} billing={sheetBilling} grid={crecheGrid} />
             </div>
           ) : null}
@@ -1558,7 +1558,7 @@ export function Results() {
           {bulkSheets?.busy ? (
             <LoadingBlock label={`Ruling the class set… ${bulkSheets.done}/${bulkSheets.total}`} />
           ) : (
-            <div className="print-area space-y-5">
+            <div className="print-area space-y-5 overflow-x-auto nice-scroll">
               {(bulkSheets?.sheets ?? []).map((s) => (
                 <MarksheetSheet
                   key={s.student.id}
@@ -1615,7 +1615,7 @@ export function Results() {
               <Button size="sm" className="gap-1.5" onClick={() => window.print()} disabled={!board}><Printer className="size-4" /> Print</Button>
             </div>
           </DialogHeader>
-          <div className="print-area">
+          <div className="print-area overflow-x-auto nice-scroll">
             {board && meta && (
               <PromotionSheet
                 school={meta.school}
@@ -1705,7 +1705,7 @@ export function Results() {
             </div>
           </DialogHeader>
           {transcript ? (
-            <div className="print-area">
+            <div className="print-area overflow-x-auto nice-scroll">
               <TranscriptSheet payload={transcript} />
             </div>
           ) : (
@@ -1746,7 +1746,7 @@ export function Results() {
             )}
           </DialogHeader>
           {!packBusy && pack.length > 0 && (
-            <div className="print-area">
+            <div className="print-area overflow-x-auto nice-scroll">
               {pack.map((t) => (
                 <div key={t.student.id} className="print-sheet mb-6">
                   <TranscriptSheet payload={t} />
