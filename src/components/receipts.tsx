@@ -110,7 +110,7 @@ function ReceiptWatermark({ data }: { data: ReceiptData }) {
 }
 
 // ── 80mm thermal receipt (counter printers) ────────────────
-export function ThermalReceipt({ data }: { data: ReceiptData }) {
+export function ThermalReceipt({ data, copy = "ORIGINAL" }: { data: ReceiptData; copy?: string }) {
   const school = data.school;
   return (
     <div className="print-sheet thermal-sheet mx-auto bg-card text-card-foreground border shadow-sm overflow-hidden" style={{ width: "302px" }}>
@@ -165,6 +165,9 @@ export function ThermalReceipt({ data }: { data: ReceiptData }) {
           <div className="my-1 text-center border border-dashed py-0.5 text-[10px]">CREDIT: {fmtCedi(data.creditCreated)} — applied to future bills</div>
         ) : null}
         <div className="mt-2 text-center text-[10px]">
+          {/* copy marker rides above the thank-you — bursar's book duplicates
+              must be distinguishable from the ORIGINAL on every style */}
+          {copy !== "ORIGINAL" && <div className="font-bold tracking-widest">** {copy} — NOT VALID FOR CLAIMS **</div>}
           <div className="font-semibold">Thank you!</div>
           <div>Computer-generated receipt · {new Date().toLocaleDateString()}</div>
         </div>
@@ -174,11 +177,12 @@ export function ThermalReceipt({ data }: { data: ReceiptData }) {
 }
 
 // ── FORMAL BURSAR SHEET (A5 serif, dotted fields — iedupro style_2) ──
-export function FormalReceipt({ data }: { data: ReceiptData }) {
+export function FormalReceipt({ data, copy = "ORIGINAL" }: { data: ReceiptData; copy?: string }) {
   const school = data.school;
   const rows = receiptRows(data);
   const discount = data.invoice?.discount ?? 0;
   const isRefund = data.paymentType === "REFUND";
+  const isDup = copy !== "ORIGINAL";
   return (
     <div className="print-sheet a5-sheet mx-auto bg-card text-card-foreground rounded-xl border shadow-sm overflow-hidden relative">
       <ReceiptWatermark data={data} />
@@ -196,6 +200,7 @@ export function FormalReceipt({ data }: { data: ReceiptData }) {
             <div className="mt-2 inline-block rounded-md bg-foreground px-3 py-0.5 text-[10px] font-bold uppercase tracking-[0.18em] text-background">
               {isRefund ? "Official Refund Voucher" : "Official Receipt"}
             </div>
+            {isDup && <div className="mt-1 inline-block rounded-md border border-foreground/60 px-2 py-0.5 text-[9px] font-bold uppercase tracking-[0.18em]">{copy} — not valid for claims</div>}
           </div>
           <table className="w-auto text-[10px]">
 
@@ -315,7 +320,7 @@ export function FormalReceipt({ data }: { data: ReceiptData }) {
 }
 
 // ── MODERN GRADIENT SHEET (A5, total-bills section — iedupro style_3) ──
-export function ModernReceipt({ data }: { data: ReceiptData }) {
+export function ModernReceipt({ data, copy = "ORIGINAL" }: { data: ReceiptData; copy?: string }) {
   const school = data.school;
   const rows = receiptRows(data);
   const discount = data.invoice?.discount ?? 0;
@@ -398,17 +403,21 @@ export function ModernReceipt({ data }: { data: ReceiptData }) {
           <div className="border-t pt-1 text-right">{school.signatureUrl ? <img src={school.signatureUrl} alt="School stamp" className="h-10 object-contain object-right-bottom ml-auto -mt-1" /> : "School stamp"}</div>
         </div>
       </div>
-      <div className="bg-secondary/50 px-6 py-2 text-center text-[10px] text-muted-foreground">{school.name} · Computer-generated receipt · {new Date().toLocaleDateString()}</div>
+      <div className="bg-secondary/50 px-6 py-2 text-center text-[10px] text-muted-foreground flex items-center justify-between">
+        <span className="text-left">{school.name} · Computer-generated receipt</span>
+        <span className="font-semibold tracking-wider">{copy !== "ORIGINAL" ? copy : ""}</span>
+        <span className="text-right">{new Date().toLocaleDateString()}</span>
+      </div>
     </div>
   );
 }
 
 // ── the document ──────────────────────────────────────────────
 export function ReceiptDocument({ data, copy = "ORIGINAL" }: { data: ReceiptData; copy?: string }) {
-  if (data.style === "LEGACY") return <LegacyReceiptDocument data={data} />;
-  if (data.style === "THERMAL") return <ThermalReceipt data={data} />;
-  if (data.style === "FORMAL") return <FormalReceipt data={data} />;
-  if (data.style === "MODERN") return <ModernReceipt data={data} />;
+  if (data.style === "LEGACY") return <LegacyReceiptDocument data={data} copy={copy} />;
+  if (data.style === "THERMAL") return <ThermalReceipt data={data} copy={copy} />;
+  if (data.style === "FORMAL") return <FormalReceipt data={data} copy={copy} />;
+  if (data.style === "MODERN") return <ModernReceipt data={data} copy={copy} />;
   const school = data.school;
   return (
     <div className="print-sheet a5-sheet mx-auto bg-card text-card-foreground rounded-xl border shadow-sm overflow-hidden relative">

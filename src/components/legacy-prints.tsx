@@ -237,7 +237,7 @@ export function LegacyTerminalReportSheet({ d }: { d: SheetData }) {
    2. OFFICIAL RECEIPT — receipt.php (Courier New, 80mm + A4/A5 print modes)
    ════════════════════════════════════════════════════════════════════════ */
 
-export function LegacyReceiptDocument({ data }: { data: ReceiptData }) {
+export function LegacyReceiptDocument({ data, copy = "ORIGINAL" }: { data: ReceiptData; copy?: string }) {
   const s = data.school;
   const rows =
     data.type === "INVOICE_PAYMENT" && data.invoice ? data.invoice.items.map((it) => ({ label: it.name, amount: it.amount })) :
@@ -400,6 +400,9 @@ export function LegacyReceiptDocument({ data }: { data: ReceiptData }) {
 
           <div className="footer">
             {s.motto ? <div><strong>{s.motto}</strong></div> : null}
+            {/* copy marker: bursar's-book duplicates must be distinguishable
+                from the ORIGINAL on the legacy CI3 sheet too */}
+            {copy !== "ORIGINAL" ? <div style={{ marginTop: 3, fontWeight: "bold", letterSpacing: 2 }}>** {copy} — NOT VALID FOR CLAIMS **</div> : null}
             <div style={{ marginTop: 3 }}><strong>THANK YOU!</strong></div>
             <div style={{ fontSize: 6, marginTop: 2, color: "#666" }}>This is a computer generated receipt</div>
           </div>
