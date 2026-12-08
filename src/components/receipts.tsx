@@ -182,18 +182,22 @@ export function FormalReceipt({ data }: { data: ReceiptData }) {
     <div className="print-sheet a5-sheet mx-auto bg-card text-card-foreground rounded-xl border shadow-sm overflow-hidden relative">
       <ReceiptWatermark data={data} />
       <div className="px-7 py-6 font-serif">
-        {/* 3-column letterhead */}
-        <div className="grid grid-cols-[1fr_1.4fr_1fr] items-start gap-3">
+        {/* 3-column letterhead — the center column takes all leftover width
+            (the old 1.4fr fraction squeezed even "Golden Excellence Academy"
+            into a 3-line stack); the name wraps gracefully at text-base for
+            very long names instead of colliding with the meta table */}
+        <div className="grid grid-cols-[auto_1fr_auto] items-start gap-3">
           <LogoMark size={52} />
-          <div className="text-center leading-tight">
-            <div className="font-bold text-lg uppercase tracking-wide">{school.name}</div>
-            <div className="text-[11px]">{[school.town, school.region].filter(Boolean).join(", ")}</div>
-            <div className="text-[10px]">{school.phone ?? ""}{school.email ? ` · ${school.email}` : ""}</div>
+          <div className="text-center leading-tight min-w-0">
+            <div className="font-bold text-base uppercase tracking-normal text-balance">{school.name}</div>
+            <div className="text-[11px] truncate">{[school.town, school.region].filter(Boolean).join(", ")}</div>
+            <div className="text-[10px] truncate">{school.phone ?? ""}{school.email ? ` · ${school.email}` : ""}</div>
             <div className="mt-2 inline-block rounded-md bg-foreground px-3 py-0.5 text-[10px] font-bold uppercase tracking-[0.18em] text-background">
               {isRefund ? "Official Refund Voucher" : "Official Receipt"}
             </div>
           </div>
-          <table className="w-full text-[10px]">
+          <table className="w-auto text-[10px]">
+
             <tbody>
               <tr><td className="text-muted-foreground py-0.5">Receipt No.</td><td className="font-mono font-bold text-right">{data.receiptNo}</td></tr>
               <tr><td className="text-muted-foreground py-0.5">Date</td><td className="text-right">{fmtDateTime(data.date)}</td></tr>
@@ -361,9 +365,10 @@ export function ModernReceipt({ data }: { data: ReceiptData }) {
           </table>
         </div>
 
-        {/* receipt details grid */}
+        {/* receipt details grid — payer row spans both columns so long
+            guardian-of-learner names never orphan-wrap mid-name */}
         <div className="mt-4 grid grid-cols-2 gap-x-6 gap-y-2">
-          <div><span className="text-[10px] uppercase tracking-wider text-muted-foreground">Received from </span><span className="font-semibold">{data.student ? `${data.student.guardian ?? "Guardian"} (${data.student.name})` : (data.buyer ?? "Walk-in")}</span></div>
+          <div className="col-span-2"><span className="text-[10px] uppercase tracking-wider text-muted-foreground">Received from </span><span className="font-semibold">{data.student ? `${data.student.guardian ?? "Guardian"} (${data.student.name})` : (data.buyer ?? "Walk-in")}</span></div>
           <div><span className="text-[10px] uppercase tracking-wider text-muted-foreground">Class </span><span className="font-semibold">{data.student?.classroom ?? "—"}</span></div>
           <div><span className="text-[10px] uppercase tracking-wider text-muted-foreground">Paid on </span><span className="font-semibold">{fmtDateTime(data.date)}</span></div>
           <div><span className="text-[10px] uppercase tracking-wider text-muted-foreground">Method </span><span className="font-semibold">{PAYMENT_LABELS[data.method] ?? data.method}</span></div>
