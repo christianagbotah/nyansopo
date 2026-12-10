@@ -663,16 +663,16 @@ export function Dashboard() {
             <div className="flex items-center justify-between rounded-lg border border-orange-200 dark:border-orange-900 bg-orange-50 dark:bg-orange-950/40 p-3">
               <div className="flex items-center gap-2.5 text-sm">
                 <AlertTriangle className="size-4.5 text-orange-600" />
-                <span><b>{stats.riskHigh}</b> learners at HIGH/CRITICAL risk</span>
+                <span><b>{stats.riskHigh}</b> {stats.riskHigh === 1 ? "learner" : "learners"} at HIGH/CRITICAL risk</span>
               </div>
               <Button size="sm" variant="outline" onClick={() => setModule("ai")}>Open AI</Button>
             </div>
             <div className="flex items-center justify-between rounded-lg border p-3 text-sm">
-              <div className="flex items-center gap-2.5"><ArrowLeftRight className="size-4.5 text-primary" /> <span><b>{data.inquiries.length}</b> recent admission inquiries</span></div>
+              <div className="flex items-center gap-2.5"><ArrowLeftRight className="size-4.5 text-primary" /> <span><b>{data.inquiries.length}</b> recent admission {data.inquiries.length === 1 ? "inquiry" : "inquiries"}</span></div>
               <Button size="sm" variant="outline" onClick={() => setModule("admissions")}>Review</Button>
             </div>
             <div className="flex items-center justify-between rounded-lg border p-3 text-sm">
-              <div className="flex items-center gap-2.5"><Flag className="size-4.5 text-destructive" /> <span><b>{stats.flagged}</b> active defaulter flags</span></div>
+              <div className="flex items-center gap-2.5"><Flag className="size-4.5 text-destructive" /> <span><b>{stats.flagged}</b> active defaulter {stats.flagged === 1 ? "flag" : "flags"}</span></div>
               <Button size="sm" variant="outline" onClick={() => setModule("students")}>Manage</Button>
             </div>
           </CardContent>
