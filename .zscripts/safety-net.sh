@@ -38,6 +38,12 @@ if [ ! -s "$HOME/.git-credentials" ] && [ -n "${GH_TOKEN:-}" ]; then
 fi
 git config --global credential.helper store 2>/dev/null || true
 
+# --- 0b. sanitize the remote URL: sandbox recycles restore stale .git/config blobs
+#         with an expired token embedded in the remote URL; URL-embedded credentials
+#         override ~/.git-credentials and poison every push ("Invalid username or
+#         token"). The clean URL makes the credential store the single source. ------
+git remote set-url origin https://github.com/christianagbotah/nyansopo 2>/dev/null || true
+
 # --- 1. PostgreSQL ------------------------------------------------------------------
 if bash "$ROOT/.zscripts/pg-start.sh" | grep -q '^UP:'; then
   PG=up
