@@ -46,6 +46,13 @@ const nextConfig: NextConfig = {
        the 4 GB sandbox's real ceiling (2048 got cgroup-OOM-killed); the watchdog
        revives the server when long sessions push Turbopack past it. */
     turbopackMemoryLimit: 1664,
+    /* wave 109 experiment — persist the dev module graph to disk so restarts
+       restore from the cache instead of recompiling the whole app in memory
+       (the cold / compile is what pushes next-server to the ~2.9 GB steady
+       state the OOM killer loves). Restores are graceful (watchdog TERM),
+       so the wave-121 half-written-cache risk is mitigated; kill switch is
+       reverting this one line. */
+    turbopackFileSystemCacheForDev: true,
   },
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];

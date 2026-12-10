@@ -115,7 +115,7 @@ export function NotificationBell() {
       if (o && unread > 0) markAll();
     }}>
       <PopoverTrigger asChild>
-        <Button size="sm" variant="ghost" className="relative size-8 p-0" title="Notifications" aria-label={`Notifications${unread ? ` — ${unread} unread` : ""}`}>
+        <Button size="lg" variant="ghost" className="relative size-10 p-0" title="Notifications" aria-label={`Notifications${unread ? ` — ${unread} unread` : ""}`}>
           <Bell className="size-4.5" />
           {unread > 0 && (
             <span className={cn(
