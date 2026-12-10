@@ -1051,7 +1051,7 @@ export function AppShell() {
           {/* mobile nav */}
           <Sheet open={navOpen} onOpenChange={setNavOpen}>
             <SheetTrigger asChild>
-              <Button variant="ghost" size="icon" className="lg:hidden"><Menu className="size-5" /></Button>
+              <Button variant="ghost" size="lg" className="size-10 p-0 lg:hidden"><Menu className="size-5" /></Button>
             </SheetTrigger>
             <SheetContent side="left" className="p-0 w-72 bg-sidebar text-sidebar-foreground flex flex-col border-r-0">
               <SheetTitle className="sr-only">Navigation</SheetTitle>
@@ -1096,10 +1096,10 @@ export function AppShell() {
                 );
               })()
             ) : assocScope ? (
-              <div className="text-sm font-medium truncate">{session?.title ?? "Association Portal"}</div>
+              <div className="hidden sm:block text-sm font-medium truncate">{session?.title ?? "Association Portal"}</div>
             ) : (
               currentSchool && (
-                <div className="flex items-center gap-2 min-w-0">
+                <div className="hidden sm:flex items-center gap-2 min-w-0">
                   <span className="size-2.5 rounded-full shrink-0" style={{ background: currentSchool.logoColor }} />
                   <span className="text-sm font-medium truncate">{currentSchool.name}</span>
                   <Badge variant="outline" className="hidden md:inline-flex shrink-0">{currentSchool.curriculum}</Badge>
@@ -1119,7 +1119,7 @@ export function AppShell() {
             {/* offline / sync */}
             {online ? (
               queue.length > 0 ? (
-                <Button size="sm" variant="outline" className="gap-1.5 h-8" onClick={manualSync} disabled={syncing}>
+                <Button size="lg" variant="outline" className="gap-1.5" onClick={manualSync} disabled={syncing}>
                   <RefreshCcw className={cn("size-3.5", syncing && "animate-spin")} /> Sync {queue.length}
                 </Button>
               ) : (
@@ -1135,7 +1135,7 @@ export function AppShell() {
 
             {/* install PWA */}
             {installEvent && (
-              <Button size="sm" variant="outline" className="gap-1.5 h-8 text-xs" onClick={promptInstall}>
+              <Button size="lg" variant="outline" className="gap-1.5 text-xs w-10 p-0 sm:w-auto sm:px-3" onClick={promptInstall}>
                 <Download className="size-3.5" /> <span className="hidden sm:inline">Install app</span>
               </Button>
             )}
@@ -1145,8 +1145,8 @@ export function AppShell() {
 
             {/* command palette trigger (also Ctrl+K / ⌘K anywhere) */}
             <Button
-              size="sm" variant="outline"
-              className="gap-1.5 h-8 text-muted-foreground w-8 sm:w-auto sm:px-2.5"
+              size="lg" variant="outline"
+              className="gap-1.5 text-muted-foreground w-10 sm:w-auto sm:px-3"
               title="Search (Ctrl+K)"
               onClick={() => setPaletteOpen(true)}
             >
@@ -1157,8 +1157,8 @@ export function AppShell() {
 
             {/* Metro Start screen (iEduPro metro_menu parity) */}
             <Button
-              size="sm" variant="outline"
-              className="gap-1.5 h-8 px-2.5"
+              size="lg" variant="outline"
+              className="gap-1.5 w-10 p-0 sm:w-auto sm:px-3"
               title="Start menu — all modules (Esc to close)"
               onClick={() => setMetroOpen(true)}
             >
@@ -1168,7 +1168,7 @@ export function AppShell() {
 
             {/* AI quick open */}
             {canAny(session?.permissions, ["ai.use"]) && (
-              <Button size="sm" variant="ghost" className="size-8 p-0" title="AI Assistant" onClick={() => setModule("ai")}>
+              <Button size="lg" variant="ghost" className="size-10 p-0" title="AI Assistant" onClick={() => setModule("ai")}>
                 <MessageSquareText className="size-4.5" />
               </Button>
             )}
@@ -1176,12 +1176,12 @@ export function AppShell() {
             {/* wave 63 — Ask Nyansapo copilot (summons the floating panel);
                 hidden below sm — the AI Assistant button beside it already
                 opens the same brain, and at 360px the top bar overflows */}
-            <Button size="sm" variant="ghost" className="size-8 p-0 hidden sm:inline-flex" title="Ask Nyansapo — AI copilot" onClick={() => setAiOpen(true)}>
+            <Button size="lg" variant="ghost" className="size-10 p-0 hidden sm:inline-flex" title="Ask Nyansapo — AI copilot" onClick={() => setAiOpen(true)}>
               <Sparkles className="size-4.5 text-primary" />
             </Button>
 
             {/* theme */}
-            <Button size="sm" variant="ghost" className="size-8 p-0" onClick={toggleTheme} title="Toggle theme">
+            <Button size="lg" variant="ghost" className="size-10 p-0" onClick={toggleTheme} title="Toggle theme">
               {theme === "light" ? <Moon className="size-4.5" /> : <Sun className="size-4.5" />}
             </Button>
 
@@ -1189,7 +1189,7 @@ export function AppShell() {
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <button className="flex items-center gap-2 rounded-full pl-1 pr-2 py-1 hover:bg-secondary/70 transition-colors">
-                  <Avatar className="size-8">
+                  <Avatar className="size-9">
                     <AvatarFallback className="bg-primary text-primary-foreground text-xs font-semibold">{initials(session?.fullName ?? "?")}</AvatarFallback>
                   </Avatar>
                   <ChevronDown className="size-3.5 text-muted-foreground hidden sm:block" />

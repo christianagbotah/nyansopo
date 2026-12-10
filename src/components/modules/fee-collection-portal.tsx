@@ -832,6 +832,52 @@ export function FeeCollectionPortal({ online, canInvoice, onDone }: { online: bo
 
   return (
     <div className="space-y-4">
+      {/* ── toolbar FIRST (wave 109) — the cashier's primary action at thumb
+          height. With the KPI strip leading the page, the search box landed at
+          ~668px: below the fold on 640px-class Androids, so the collect flow
+          started off-screen. Search now opens the page; the KPI strip follows
+          and still pins at top-0 while the basket is worked. ── */}
+      <div className="rounded-xl border bg-card p-3 flex flex-wrap items-center gap-2">
+        <div className="relative flex-1 min-w-[240px]">
+          <Search className="size-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            ref={searchRef}
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && matches.length) pickStudent(matches[0]);
+              if (e.key === "Escape") { setQuery(""); setSearchOpen(false); }
+            }}
+            onFocus={() => matches.length && setSearchOpen(true)}
+            onBlur={() => setTimeout(() => setSearchOpen(false), 150)}
+            placeholder="Search learner by name, index or class…  (Esc to reset)"
+            className="pl-9 h-10 text-base font-medium"
+            aria-label="Search learner"
+          />
+          {searchOpen && query && (
+            <div className="absolute z-30 mt-1 w-full rounded-lg border bg-popover p-1 shadow-lg max-h-72 overflow-y-auto nice-scroll">
+              {matches.length ? matches.map((m) => (
+                <button key={m.id} className="w-full flex items-center justify-between gap-2 rounded-md px-2.5 py-2 text-left text-sm hover:bg-accent"
+                  onMouseDown={(e) => { e.preventDefault(); pickStudent(m); }}>
+                  <span className="font-medium truncate">{m.name}</span>
+                  <span className="text-xs text-muted-foreground shrink-0">{m.nyansapoIndex} · {m.classroom}</span>
+                </button>
+              )) : <div className="px-3 py-2 text-sm text-muted-foreground">No learners found</div>}
+            </div>
+          )}
+        </div>
+        {info && (
+          <Button variant="outline" size="sm" className="gap-1.5 h-9" onClick={resetForm}><X className="size-3.5" /> Change learner</Button>
+        )}
+        <Button variant="outline" size="sm" className="gap-1.5 h-9 relative" onClick={() => setHeldOpen(true)}>
+          <PauseCircle className="size-4 text-amber-500" /> Held
+          {held.length > 0 && <span className="absolute -top-1.5 -right-1.5 size-4.5 min-w-4.5 h-4.5 px-1 rounded-full bg-amber-500 text-white text-[10px] font-bold grid place-items-center">{held.length}</span>}
+        </Button>
+        <Button variant="outline" size="sm" className="gap-1.5 h-9" onClick={() => setCouponOpen(true)}>
+          <Ticket className="size-4 text-emerald-600" /> Print coupon
+        </Button>
+      </div>
+
       {/* ── KPI strip — today's takings per fee type + total, ALL on one row
           (CI3 dashboardCards: repeat(enabled+1, 1fr) — collapses to 2/3 cols
           on tablet/mobile) ── */}
@@ -873,48 +919,6 @@ export function FeeCollectionPortal({ online, canInvoice, onDone }: { online: bo
           </div>
         </div>
       )}
-
-      {/* ── toolbar: search + held + coupon ── */}
-      <div className="rounded-xl border bg-card p-3 flex flex-wrap items-center gap-2">
-        <div className="relative flex-1 min-w-[240px]">
-          <Search className="size-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            ref={searchRef}
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && matches.length) pickStudent(matches[0]);
-              if (e.key === "Escape") { setQuery(""); setSearchOpen(false); }
-            }}
-            onFocus={() => matches.length && setSearchOpen(true)}
-            onBlur={() => setTimeout(() => setSearchOpen(false), 150)}
-            placeholder="Search learner by name, index or class…  (Esc to reset)"
-            className="pl-9 h-10 text-base font-medium"
-            aria-label="Search learner"
-          />
-          {searchOpen && query && (
-            <div className="absolute z-30 mt-1 w-full rounded-lg border bg-popover p-1 shadow-lg max-h-72 overflow-y-auto nice-scroll">
-              {matches.length ? matches.map((m) => (
-                <button key={m.id} className="w-full flex items-center justify-between gap-2 rounded-md px-2.5 py-2 text-left text-sm hover:bg-accent"
-                  onMouseDown={(e) => { e.preventDefault(); pickStudent(m); }}>
-                  <span className="font-medium truncate">{m.name}</span>
-                  <span className="text-xs text-muted-foreground shrink-0">{m.nyansapoIndex} · {m.classroom}</span>
-                </button>
-              )) : <div className="px-3 py-2 text-sm text-muted-foreground">No learners found</div>}
-            </div>
-          )}
-        </div>
-        {info && (
-          <Button variant="outline" size="sm" className="gap-1.5 h-9" onClick={resetForm}><X className="size-3.5" /> Change learner</Button>
-        )}
-        <Button variant="outline" size="sm" className="gap-1.5 h-9 relative" onClick={() => setHeldOpen(true)}>
-          <PauseCircle className="size-4 text-amber-500" /> Held
-          {held.length > 0 && <span className="absolute -top-1.5 -right-1.5 size-4.5 min-w-4.5 h-4.5 px-1 rounded-full bg-amber-500 text-white text-[10px] font-bold grid place-items-center">{held.length}</span>}
-        </Button>
-        <Button variant="outline" size="sm" className="gap-1.5 h-9" onClick={() => setCouponOpen(true)}>
-          <Ticket className="size-4 text-emerald-600" /> Print coupon
-        </Button>
-      </div>
 
       {/* ── today's collections — school-wide feed with filter + row actions
           (CI3 L1119–1127, L2327–2452); memoised so filter typing never
