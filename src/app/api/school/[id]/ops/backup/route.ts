@@ -1,3 +1,4 @@
+import { tenantRoute } from "@/lib/tenant-route";
 import { NextRequest, NextResponse } from "next/server";
 import { spawn } from "node:child_process";
 import { createWriteStream, existsSync } from "node:fs";
@@ -123,7 +124,7 @@ async function diskUsageBytes(): Promise<number> {
 // ── GET /api/school/[id]/ops/backup ──
 // ?file=<filename> → stream that dump as an attachment (Content-Disposition).
 // otherwise → backup list (newest first) + disk usage + last backup time.
-export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function GET_impl(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id: schoolId } = await params;
   const auth = await opsAuth(req, schoolId, "GET", { perms: ["backup.manage"], strict: true });
   if (!auth.ok) return auth.res;
@@ -162,9 +163,10 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     lastBackupAt: rows[0]?.createdAt ?? null,
   });
 }
+export const GET = tenantRoute(GET_impl);
 
 // ── POST /api/school/[id]/ops/backup — action dispatch ──
-export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function POST_impl(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id: schoolId } = await params;
   const body = await req.json().catch(() => ({}));
   const action: string = body.action;
@@ -255,3 +257,4 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
   return NextResponse.json({ error: "Unknown action" }, { status: 400 });
 }
+export const POST = tenantRoute(POST_impl);

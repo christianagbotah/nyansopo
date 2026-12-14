@@ -1,3 +1,4 @@
+import { tenantRoute } from "@/lib/tenant-route";
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { opsAuth } from "@/lib/ops-auth";
@@ -39,7 +40,7 @@ function markQuestion(q: { type: string; correctOption: string; blankAnswers: st
   return submitted === q.correctOption; // MCQ: A | B | C | D
 }
 
-export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function GET_impl(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id: schoolId } = await params;
 
   // live monitor (staff): roster + attempt states for one exam
@@ -147,8 +148,9 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     }),
   });
 }
+export const GET = tenantRoute(GET_impl);
 
-export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function POST_impl(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id: schoolId } = await params;
   const body = await req.json().catch(() => ({}));
   const action: string = body.action;
@@ -314,3 +316,4 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
   return NextResponse.json({ error: "Unknown action" }, { status: 400 });
 }
+export const POST = tenantRoute(POST_impl);

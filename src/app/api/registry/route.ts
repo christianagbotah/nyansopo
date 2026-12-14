@@ -1,9 +1,10 @@
+import { tenantRoute } from "@/lib/tenant-route";
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getUser, isAssociation } from "@/lib/session";
 
 // GET /api/registry?q=... — cross-school student registry lookup (the "Nyansapo Index")
-export async function GET(req: NextRequest) {
+async function GET_impl(req: NextRequest) {
   const user = await getUser(req);
   if (!user) return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
   const q = (new URL(req.url).searchParams.get("q") ?? "").trim().toLowerCase();
@@ -59,6 +60,7 @@ export async function GET(req: NextRequest) {
     })),
   });
 }
+export const GET = tenantRoute(GET_impl);
 
 function cap(s: string) { return s.charAt(0).toUpperCase() + s.slice(1); }
 

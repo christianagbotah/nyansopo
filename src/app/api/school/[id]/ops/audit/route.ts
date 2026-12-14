@@ -1,3 +1,4 @@
+import { tenantRoute } from "@/lib/tenant-route";
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { opsAuth } from "@/lib/ops-auth";
@@ -32,7 +33,7 @@ const dayEnd = (v: unknown): Date | null => {
   return d ? new Date(d.getTime() + 24 * 3600 * 1000 - 1) : null;
 };
 
-export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function GET_impl(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id: schoolId } = await params;
   const auth = await opsAuth(req, schoolId, "GET", { perms: ["audit.view"] });
   if (!auth.ok) return auth.res;
@@ -132,3 +133,4 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     actions: ACTIONS,
   });
 }
+export const GET = tenantRoute(GET_impl);

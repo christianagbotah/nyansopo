@@ -3,17 +3,20 @@
   "version": "0.2.1",
   "private": true,
   "scripts": {
-    "dev": "DATABASE_URL='postgresql://nyansapo@127.0.0.1:5433/nyansapo?schema=public' AUTH_TRUST_HEADER=1 SESSION_SECRET='nyansapo-sandbox-dev-secret-01' NODE_OPTIONS='--max-old-space-size=1792' next dev -p 3000 2>&1 | tee dev.log",
+    "dev": "DATABASE_URL='postgresql://nyansapo@127.0.0.1:5433/nyansapo?schema=public' AUTH_TRUST_HEADER=1 SESSION_SECRET='nyansapo-sandbox-dev-secret-01' NEXT_PUBLIC_DEMO_MODE=1 NODE_OPTIONS='--max-old-space-size=1792' next dev -p 3000 2>&1 | tee dev.log",
     "build": "next build && cp -r .next/static .next/standalone/.next/ && cp -r public .next/standalone/",
-    "start": "DATABASE_URL='postgresql://nyansapo@127.0.0.1:5433/nyansapo?schema=public' NODE_ENV=production bun .next/standalone/server.js 2>&1 | tee server.log",
+    "start": "DATABASE_URL=\"${DATABASE_URL:-postgresql://nyansapo@127.0.0.1:5433/nyansapo?schema=public}\" CONTROL_DATABASE_URL=\"${CONTROL_DATABASE_URL:-postgresql://nyansapo@127.0.0.1:5433/nyansapo_control?schema=public}\" NODE_ENV=production bun .next/standalone/server.js 2>&1 | tee server.log",
     "lint": "eslint .",
     "db:push": "DATABASE_URL='postgresql://nyansapo@127.0.0.1:5433/nyansapo?schema=public' prisma db push --accept-data-loss",
     "db:generate": "DATABASE_URL='postgresql://nyansapo@127.0.0.1:5433/nyansapo?schema=public' prisma generate",
     "db:migrate": "DATABASE_URL='postgresql://nyansapo@127.0.0.1:5433/nyansapo?schema=public' prisma migrate dev",
+    "db:migrate:deploy": "DATABASE_URL=\"${DATABASE_URL:-postgresql://nyansapo@127.0.0.1:5433/nyansapo?schema=public}\" prisma migrate deploy",
+    "db:migrate:all": "bun scripts/migrate-all.mjs",
     "db:reset": "DATABASE_URL='postgresql://nyansapo@127.0.0.1:5433/nyansapo?schema=public' prisma migrate reset",
     "seed:rbac": "DATABASE_URL='postgresql://nyansapo@127.0.0.1:5433/nyansapo?schema=public' bun prisma/seed-rbac.ts",
     "seed:saas": "DATABASE_URL='postgresql://nyansapo@127.0.0.1:5433/nyansapo?schema=public' bun prisma/seed-saas.ts",
-    "check:prod": "bun scripts/check-prod.mjs"
+    "check:prod": "bun scripts/check-prod.mjs",
+    "seed:control": "bun prisma/seed-control.ts"
   },
   "dependencies": {
     "@capacitor/app": "^9.0.2",

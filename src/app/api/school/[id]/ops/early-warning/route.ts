@@ -1,3 +1,4 @@
+import { tenantRoute } from "@/lib/tenant-route";
 // ─────────────────────────────────────────────────────────────
 // EARLY-WARNING RADAR (wave 83) — the school's at-risk learners,
 // live. GET runs the deterministic multi-signal engine (fee arrears +
@@ -215,7 +216,7 @@ async function zai() {
   return ZAI.create();
 }
 
-export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function GET_impl(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const auth = await opsAuth(req, id, "GET", { perms: ["ai.use"] });
   if (!auth.ok) return auth.res;
@@ -226,8 +227,9 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     return NextResponse.json({ error: `Radar failed: ${e?.message ?? "unknown"}` }, { status: 500 });
   }
 }
+export const GET = tenantRoute(GET_impl);
 
-export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function POST_impl(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const auth = await opsAuth(req, id, "POST", { perms: ["ai.use"] });
   if (!auth.ok) return auth.res;
@@ -242,6 +244,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     return NextResponse.json({ error: `AI service error: ${e?.message ?? "unknown"}` }, { status: 500 });
   }
 }
+export const POST = tenantRoute(POST_impl);
 
 /** Cohort reading: patterns across the flagged learners + one concrete next
  *  action per learner. Grounded strictly in the engine's verified numbers. */

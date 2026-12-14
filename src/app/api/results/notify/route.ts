@@ -1,3 +1,4 @@
+import { tenantRoute } from "@/lib/tenant-route";
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { opsAuth } from "@/lib/ops-auth";
@@ -23,7 +24,7 @@ import { buildResultsNotify, sendResultsNotify, type NotifyChannel } from "@/lib
      (SmsMessage / EmailMessage rows).
    ───────────────────────────────────────────────────────────── */
 
-export async function POST(req: NextRequest) {
+async function POST_impl(req: NextRequest) {
   const body = await req.json().catch(() => ({}));
   const S = (v: unknown) => (typeof v === "string" ? v.trim() : "");
   const schoolId = S(body.schoolId);
@@ -104,3 +105,4 @@ export async function POST(req: NextRequest) {
     rule: built.rule ? { name: built.rule.name } : null,
   });
 }
+export const POST = tenantRoute(POST_impl);

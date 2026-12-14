@@ -378,7 +378,7 @@ type InstallPromptEvent = Event & {
 };
 
 export function AppShell() {
-  const { session, schools, currentSchoolId, setCurrentSchool, module, navTarget, cashierTab, setModule, online, queue, syncing, packAt, logout, setAiOpen } = useStore();
+  const { session, schools, currentSchoolId, setCurrentSchool, module, navTarget, cashierTab, setModule, online, queue, syncing, packAt, logout, setAiOpen, planModules, planName, planStatus } = useStore();
   const [theme, setTheme] = useState<"light" | "dark">(() => {
     if (typeof window === "undefined") return "light";
     return ((localStorage.getItem("theme") as "light" | "dark") ?? "light");
@@ -709,6 +709,10 @@ export function AppShell() {
     for (const item of SCHOOL_NAV) {
       if (item.id === "branches") continue;
       if (!canModule(gatingRole, session?.permissions, item.id)) continue;
+      // wave 111 · package scope — modules the school's SaaS plan does not
+      // unlock stay out of the navigation entirely (demo/platform sessions
+      // carry no plan and see everything)
+      if (planModules && !planModules.includes(item.id)) continue;
       const enriched: NavItem = { ...item };
       if (item.id === "students" && classGroups.length) enriched.children = studentChildren;
       if (item.id === "classes" && classGroups.length) enriched.children = classChildren;
@@ -738,10 +742,24 @@ export function AppShell() {
     // proprietor branch console
     if (isGroupOwner) {
       const idx = items.findIndex((i) => i.id === "reports");
-      if (idx >= 0) items.splice(idx + 1, 0, { id: "branches", label: "Branch Console", icon: Building2, section: "Academic" });
-      // wave 90 — platform-operator surfaces (SaaS billing + provider API keys)
-      items.push({ id: "billing", label: "Platform Billing", icon: CreditCard, section: "Support" });
-      items.push({ id: "providers", label: "Provider Settings", icon: KeyRound, section: "Support" });
+      // wave 112 · package scope — proprietor surfaces follow the plan too:
+      // Branch Console is a Growth/Association feature (multi-school), Billing
+      // ships with every package (an owner must always see their subscription),
+      // Provider Settings (payment/DNS API keys) is Growth and up. planModules
+      // is null for demo/platform sessions — they keep everything.
+      if ((!planModules || planModules.includes("branches")) && idx >= 0)
+        items.splice(idx + 1, 0, { id: "branches", label: "Branch Console", icon: Building2, section: "Academic" });
+    }
+    // wave 113 — the platform operator's surfaces: Platform Billing (school
+    // subscriptions + the control-plane Operator console) and Provider Settings
+    // belong to the deployment's operator, not to any school's staff ladder —
+    // rbac.canModule already admits SYSTEM_ADMIN, but the items were only ever
+    // pushed for GROUP_OWNER, so the operator could not reach their own console.
+    if (isGroupOwner || session?.role === "SYSTEM_ADMIN") {
+      if (!planModules || planModules.includes("billing"))
+        items.push({ id: "billing", label: "Platform Billing", icon: CreditCard, section: "Support" });
+      if (!planModules || planModules.includes("providers"))
+        items.push({ id: "providers", label: "Provider Settings", icon: KeyRound, section: "Support" });
     }
     // wave 91 — setup & data import for every school admin (auto-opens after signup)
     if (["GROUP_OWNER", "SUPER_ADMIN", "SCHOOL_ADMIN"].includes(session?.role ?? "")) {
@@ -753,7 +771,7 @@ export function AppShell() {
     // wave 87 — learners get their grouped portal menu too (deep-linked tabs)
     if (canModule(gatingRole, session?.permissions, "campus")) items.push(...STUDENT_MENU);
     return items;
-  }, [assocScope, isGroupOwner, session?.role, session?.permissions, classrooms]);
+  }, [assocScope, isGroupOwner, session?.role, session?.permissions, classrooms, planModules]);
 
   /* guard: never sit on a module outside the role's reach (deep links, stale store) */
   useEffect(() => {
@@ -1010,7 +1028,7 @@ export function AppShell() {
        Access, a teacher lost Finance). Tiles stay permission-filtered and a
        section only drops when it has nothing to show. */
     const staffSections = defs
-      .map((d) => ({ title: d.title, tiles: d.tiles.filter((t) => t.when !== false).map(tileOut) }))
+      .map((d) => ({ title: d.title, tiles: d.tiles.filter((t) => t.when !== false && (!planModules || planModules.includes(t.module))).map(tileOut) }))
       .filter((d) => d.tiles.length > 0);
     const parentSections = parentDefs
       .map((d) => ({ title: d.title, tiles: d.tiles.map(tileOut) }))
@@ -1019,7 +1037,7 @@ export function AppShell() {
       .map((d) => ({ title: d.title, tiles: d.tiles.map(tileOut) }))
       .filter((d) => d.tiles.length > 0);
     return [...staffSections, ...parentSections, ...studentSections];
-  }, [gatingRole, session?.permissions]);
+  }, [gatingRole, session?.permissions, planModules]);
 
   // plain function — the React compiler memoizes it; a manual useCallback here
   // tripped preserve-manual-memoization (navItems is already memoized above)
@@ -1166,8 +1184,9 @@ export function AppShell() {
               <span className="hidden sm:inline text-xs font-medium">Start</span>
             </Button>
 
-            {/* AI quick open */}
-            {canAny(session?.permissions, ["ai.use"]) && (
+            {/* AI quick open — wave 112: AI is a Growth-tier module; the
+                package scope gates the launcher alongside the permission */}
+            {canAny(session?.permissions, ["ai.use"]) && (!planModules || planModules.includes("ai")) && (
               <Button size="lg" variant="ghost" className="size-10 p-0" title="AI Assistant" onClick={() => setModule("ai")}>
                 <MessageSquareText className="size-4.5" />
               </Button>
@@ -1176,9 +1195,11 @@ export function AppShell() {
             {/* wave 63 — Ask Nyansapo copilot (summons the floating panel);
                 hidden below sm — the AI Assistant button beside it already
                 opens the same brain, and at 360px the top bar overflows */}
-            <Button size="lg" variant="ghost" className="size-10 p-0 hidden sm:inline-flex" title="Ask Nyansapo — AI copilot" onClick={() => setAiOpen(true)}>
-              <Sparkles className="size-4.5 text-primary" />
-            </Button>
+            {canAny(session?.permissions, ["ai.use"]) && (!planModules || planModules.includes("ai")) && (
+              <Button size="lg" variant="ghost" className="size-10 p-0 hidden sm:inline-flex" title="Ask Nyansapo — AI copilot" onClick={() => setAiOpen(true)}>
+                <Sparkles className="size-4.5 text-primary" />
+              </Button>
+            )}
 
             {/* theme */}
             <Button size="lg" variant="ghost" className="size-10 p-0" onClick={toggleTheme} title="Toggle theme">
@@ -1387,15 +1408,27 @@ export function AppShell() {
       />
 
       {/* wave 55 — the machine is the school bell: fire timetabled siren rings
-          from any page while a siren-enabled user is signed in */}
-      <SirenTicker schoolId={canAny(session?.permissions, ["siren.manage"]) ? currentSchoolId : null} />
+          from any page while a siren-enabled user is signed in. wave 113 —
+          plan-aware: the ticker polls /ops/siren, which the package contract
+          now gates server-side, so schools without the siren module don't
+          mount a poller that can only ever 403 (planModules null = main-DB
+          sessions, everything unlocked). */}
+      <SirenTicker
+        schoolId={
+          canAny(session?.permissions, ["siren.manage"]) && (!planModules || planModules.includes("siren"))
+            ? currentSchoolId
+            : null
+        }
+      />
 
       {/* wave 63 — Ask Nyansapo: the school-wide AI copilot on every page
           (open state lives in the store so any surface can summon it).
           Not rendered while the AI Center module is on screen — the module
           IS the copilot's full-page form; the floating panel only covered
           it (wave 105). */}
-      {module !== "ai" && <AiCopilot />}
+      {/* wave 112 — the floating copilot is part of the AI module: hidden on
+          packages that do not include it (Starter) */}
+      {module !== "ai" && (!planModules || planModules.includes("ai")) && <AiCopilot />}
 
       {/* Metro Start screen (iEduPro metro_menu parity) — colorful tile grid of
           every module the session may open, with live search. Conditionally

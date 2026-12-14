@@ -366,6 +366,10 @@ export const LANDING_MODULE: Record<string, string> = {
   NON_TEACHING: "staffhub",
   PARENT: "portal",
   STUDENT: "campus",
+  // wave 113 — the platform operator owns no school (schoolIds is empty, so
+  // every ops API rightly refuses); their working surface is Platform Billing
+  // with the control-plane Operator console.
+  SYSTEM_ADMIN: "billing",
 };
 
 /** Back-office roles that see the school dashboard (not portal-only roles). */

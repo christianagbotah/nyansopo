@@ -2,6 +2,8 @@
 // ── Wave 91 · Self-service signup — choose a package, no payment upfront ──
 // A proprietor creates account + school in one flow and lands inside a
 // full-featured trial. The trial clock + enforcement live in lib/saas.ts.
+// Wave 113: `initialPlanCode` lets the landing's pricing cards open the
+// wizard with that package already selected.
 import { useEffect, useState } from "react";
 import { apiGet, apiPost } from "@/lib/api";
 import { useStore, type ModuleId } from "@/lib/store";
@@ -12,16 +14,18 @@ import { toast } from "@/hooks/use-toast";
 import { CheckCircle2, ArrowLeft, ArrowRight, Rocket } from "lucide-react";
 
 type Plan = { id: string; code: string; name: string; description: string; pricePerStudentPerTermCents: number; trialDays: number; features: string[] };
+type PlansPayload = { plans: Plan[]; term?: string; trialEndsAt?: string | null };
 
 const REGIONS = [
   "Greater Accra", "Ashanti", "Eastern", "Central", "Western", "Western North", "Volta", "Oti",
   "Northern", "Savannah", "North East", "Upper East", "Upper West", "Bono", "Bono East", "Ahafo",
 ];
 
-export function SignupWizard({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
+export function SignupWizard({ open, onOpenChange, initialPlanCode }: { open: boolean; onOpenChange: (o: boolean) => void; initialPlanCode?: string }) {
   const { setSession, setSchools, setModule } = useStore();
   const [step, setStep] = useState(0);
   const [plans, setPlans] = useState<Plan[]>([]);
+  const [trialEndsAt, setTrialEndsAt] = useState<Date | null>(null);
   const [planId, setPlanId] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -51,10 +55,18 @@ export function SignupWizard({ open, onOpenChange }: { open: boolean; onOpenChan
 
   useEffect(() => {
     if (!open) return;
-    apiGet<{ plans: Plan[] }>("/api/public/plans")
-      .then((d) => { setPlans(d.plans); setPlanId((p) => p || d.plans[0]?.id || ""); })
+    apiGet<PlansPayload>("/api/public/plans")
+      .then((d) => {
+        setPlans(d.plans);
+        setTrialEndsAt(d.trialEndsAt ? new Date(d.trialEndsAt) : null);
+        setPlanId((prev) => {
+          if (prev) return prev;
+          const wanted = d.plans.find((p) => p.code === initialPlanCode);
+          return wanted?.id ?? d.plans[0]?.id ?? "";
+        });
+      })
       .catch(() => setPlans([{ id: "", code: "trial", name: "Free trial", description: "Full access during your trial", pricePerStudentPerTermCents: 0, trialDays: 30, features: [] }]));
-  }, [open]);
+  }, [open, initialPlanCode]);
 
   async function submit() {
     setBusy(true);
@@ -128,7 +140,7 @@ export function SignupWizard({ open, onOpenChange }: { open: boolean; onOpenChan
                 </button>
               ))}
             </div>
-            <p className="text-xs text-muted-foreground">You start on a <strong>{plans.find((p) => p.id === planId)?.trialDays ?? 30}-day free trial</strong>. When it ends, the system becomes read-only until payment — your data is never deleted.</p>
+            <p className="text-xs text-muted-foreground">Your school gets its <strong>own private database</strong> and a <strong>free trial{trialEndsAt ? ` until ${trialEndsAt.toLocaleDateString("en-GH", { day: "numeric", month: "short", year: "numeric" })} (end of the current school term)` : " running to the end of the current school term"}</strong>. When it ends, the system becomes read-only until you subscribe — your data is never deleted.</p>
             <div className="flex justify-between">
               <Button variant="outline" className="min-h-11" onClick={() => setStep(0)}><ArrowLeft className="mr-1 size-4" /> Back</Button>
               <Button className="min-h-11" disabled={busy || !planId} onClick={submit}>{busy ? "Creating your school…" : "Start free trial"}</Button>

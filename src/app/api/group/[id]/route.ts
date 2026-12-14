@@ -1,9 +1,10 @@
+import { tenantRoute } from "@/lib/tenant-route";
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getUser } from "@/lib/session";
 
 // GET /api/group/[id] — multi-branch console for proprietors
-export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function GET_impl(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const user = await getUser(req);
   if (!user) return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
@@ -32,3 +33,4 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
   }
   return NextResponse.json({ group: { id: group.id, name: group.name, proprietorName: group.proprietorName }, branches });
 }
+export const GET = tenantRoute(GET_impl);

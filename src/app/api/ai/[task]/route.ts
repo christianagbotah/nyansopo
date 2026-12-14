@@ -1,6 +1,8 @@
+import { tenantRoute } from "@/lib/tenant-route";
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getUser, canOperateSchool } from "@/lib/session";
+import { moduleGate } from "@/lib/module-gate";
 import { CURRICULUM_META } from "@/lib/grading";
 import { schoolCurricula, frameworkGrade } from "@/lib/curricula";
 
@@ -136,10 +138,14 @@ async function noteIndicatorStatements(indicatorIds: string | null): Promise<str
 
 // POST /api/ai/[task]  — chat | remark | insights |
 //                         lesson-note-generate | lesson-note-refine | curriculum-suggest
-export async function POST(req: NextRequest, { params }: { params: Promise<{ task: string }> }) {
+async function POST_impl(req: NextRequest, { params }: { params: Promise<{ task: string }> }) {
   const { task } = await params;
   const user = await getUser(req);
   if (!user) return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
+  // wave 113 — every AI runner task is a Growth-package feature; Starter
+  // tenants keep the deterministic fallbacks their modules already ship.
+  const gate = await moduleGate(req, user.role, "ai");
+  if (gate) return gate;
   const body = await req.json();
 
   try {
@@ -543,3 +549,4 @@ Return STRICT JSON only — no markdown fences, no commentary. Exact shape:
     return NextResponse.json({ error: `AI service error: ${e?.message ?? "unknown"}` }, { status: 500 });
   }
 }
+export const POST = tenantRoute(POST_impl);

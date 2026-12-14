@@ -1,3 +1,4 @@
+import { tenantRoute } from "@/lib/tenant-route";
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { opsAuth } from "@/lib/ops-auth";
@@ -118,7 +119,7 @@ function monthsAgo(n: number): Date {
 }
 
 // ── GET /api/school/[id]/ops/health — board | list | roster | profile | screenings | screening | analytics ──
-export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function GET_impl(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id: schoolId } = await params;
   const auth = await opsAuth(req, schoolId, "GET", { perms: ["health.view"] });
   if (!auth.ok) return auth.res;
@@ -503,9 +504,10 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     categories: { complaints: COMPLAINT_CATEGORIES },
   });
 }
+export const GET = tenantRoute(GET_impl);
 
 // ── POST /api/school/[id]/ops/health — create | update | notify | screening-create | screening-record | screening-complete | screening-reopen ──
-export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function POST_impl(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id: schoolId } = await params;
   const body = await req.json().catch(() => ({}));
   const action: string = body.action;
@@ -744,3 +746,4 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
   return bad("Unknown action");
 }
+export const POST = tenantRoute(POST_impl);

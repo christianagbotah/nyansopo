@@ -1,3 +1,4 @@
+import { tenantRoute } from "@/lib/tenant-route";
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { opsAuth } from "@/lib/ops-auth";
@@ -15,7 +16,7 @@ import { opsAuth } from "@/lib/ops-auth";
    (e.g. early-years cards compiled by the creche generator).
    ───────────────────────────────────────────────────────────── */
 
-export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function GET_impl(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const schoolId = new URL(req.url).searchParams.get("schoolId") ?? "";
   if (!schoolId) return NextResponse.json({ error: "schoolId is required" }, { status: 400 });
@@ -105,3 +106,4 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     legacyResults: card.results,
   });
 }
+export const GET = tenantRoute(GET_impl);

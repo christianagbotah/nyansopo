@@ -1,3 +1,4 @@
+import { tenantRoute } from "@/lib/tenant-route";
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { opsAuth } from "@/lib/ops-auth";
@@ -134,7 +135,7 @@ async function computeCensus(schoolId: string) {
   };
 }
 
-export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function GET_impl(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id: schoolId } = await params;
   const auth = await opsAuth(req, schoolId, "GET", { perms: ["emis.manage"] });
   if (!auth.ok) return auth.res;
@@ -154,8 +155,9 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
   if (!census) return NextResponse.json({ error: "School not found" }, { status: 404 });
   return NextResponse.json({ filed, census });
 }
+export const GET = tenantRoute(GET_impl);
 
-export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function POST_impl(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id: schoolId } = await params;
   const auth = await opsAuth(req, schoolId, "POST", { perms: ["emis.manage"] });
   if (!auth.ok) return auth.res;
@@ -194,3 +196,4 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
   return NextResponse.json({ error: `Unknown action: ${action}` }, { status: 400 });
 }
+export const POST = tenantRoute(POST_impl);

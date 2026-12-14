@@ -1,3 +1,4 @@
+import { tenantRoute } from "@/lib/tenant-route";
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
@@ -15,7 +16,7 @@ const bad = (error: string, status = 400) => NextResponse.json({ error }, { stat
 const CONTACT_LIMIT = 5;
 const CONTACT_WINDOW_MS = 10 * 60 * 1000;
 
-export async function POST(req: NextRequest, { params }: { params: Promise<{ code: string }> }) {
+async function POST_impl(req: NextRequest, { params }: { params: Promise<{ code: string }> }) {
   const { code } = await params;
 
   const rl = rateLimit(`site-contact:${clientIp(req)}`, CONTACT_LIMIT, CONTACT_WINDOW_MS);
@@ -60,3 +61,4 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ cod
 
   return NextResponse.json({ ok: true, id: row.id });
 }
+export const POST = tenantRoute(POST_impl);

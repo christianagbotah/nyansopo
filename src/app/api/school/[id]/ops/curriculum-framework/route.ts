@@ -1,3 +1,4 @@
+import { tenantRoute } from "@/lib/tenant-route";
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { opsAuth } from "@/lib/ops-auth";
@@ -22,7 +23,7 @@ async function canonicalSubjectName(schoolId: string, subjectName: string): Prom
   return hit?.name ?? subjectName.trim();
 }
 
-export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function GET_impl(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id: schoolId } = await params;
   const auth = await opsAuth(req, schoolId, "GET", { perms: ["curriculum.view"] });
   if (!auth.ok) return auth.res;
@@ -74,8 +75,9 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
   });
   return NextResponse.json({ curriculum, subjectName: canonical, gradeLevel, strands });
 }
+export const GET = tenantRoute(GET_impl);
 
-export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function POST_impl(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id: schoolId } = await params;
   const auth = await opsAuth(req, schoolId, "POST", { perms: ["curriculum.review", "settings.manage", "curriculum.view"] });
   if (!auth.ok) return auth.res;
@@ -235,3 +237,4 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     return NextResponse.json({ error: e?.message ?? "Framework operation failed" }, { status: 500 });
   }
 }
+export const POST = tenantRoute(POST_impl);

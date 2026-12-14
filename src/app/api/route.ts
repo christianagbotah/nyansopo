@@ -1,3 +1,4 @@
+import { tenantRoute } from "@/lib/tenant-route";
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 
@@ -8,7 +9,7 @@ import { db } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
 
-export async function GET() {
+async function GET_impl() {
   const started = Date.now();
   let dbOk = false;
   try {
@@ -26,3 +27,4 @@ export async function GET() {
   };
   return NextResponse.json(body, { status: dbOk ? 200 : 503 });
 }
+export const GET = tenantRoute(GET_impl);

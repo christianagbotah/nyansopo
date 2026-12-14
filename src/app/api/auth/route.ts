@@ -1,10 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
 import { db } from "@/lib/db";
 import { effectivePermissions, parseRolePerms, landingFor, ROLE_LEVELS } from "@/lib/rbac";
 import { audit } from "@/lib/audit";
 import { hashPassword, isHashed, verifyPassword } from "@/lib/password";
 import { mintSessionToken, SESSION_COOKIE, SESSION_TTL_S } from "@/lib/session-token";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
+import { resolveTenantByEmail, enterTenantSession } from "@/lib/tenant";
+import { parseJsonBody } from "@/lib/api-helpers";
 
 /* ── Wave 82 · Login hardening ──────────────────────────────────────────
  * POST: IP rate-limited (10 attempts / 5 min), password verified via scrypt
@@ -32,9 +35,31 @@ export async function POST(req: NextRequest) {
     );
   }
 
+  // zod gate: malformed JSON or non-string fields now 400 instead of 500
+  const LoginBody = z.object({
+    email: z.string().transform((s) => s.trim().toLowerCase()),
+    password: z.string(),
+  });
+  const parsed = await parseJsonBody(req, LoginBody);
+  if (!parsed.ok) return parsed.res;
+
   try {
-    const { email, password } = await req.json();
-    const cleanEmail = (email || "").trim().toLowerCase();
+    const { email: cleanEmail, password } = parsed.data;
+    // ── wave 111 · SaaS login routing ── whose database holds this account?
+    // The control plane's email→tenant index answers; customer-school emails
+    // route the request into the school's own database before the user row is
+    // even loaded (every subsequent `db` call — lookup, password migration,
+    // audit — lands there). Unknown emails fall through to the main database
+    // exactly as before: platform staff, association officers, demo accounts.
+    const resolved = await resolveTenantByEmail(cleanEmail).catch(() => null);
+    let tenantId: string | null = null;
+    if (resolved?.tenant) {
+      if (resolved.tenant.status === "SUSPENDED") {
+        return NextResponse.json({ error: "Your school's Nyansapo account is suspended. Contact support." }, { status: 403 });
+      }
+      tenantId = resolved.tenant.id;
+      enterTenantSession(resolved.tenant);
+    }
     const user = await db.user.findUnique({
       where: { email: cleanEmail },
       include: { associationNode: true, school: true, schoolGroup: { include: { schools: true } } },
@@ -97,7 +122,7 @@ export async function POST(req: NextRequest) {
         studentId: user.studentId ?? null,
       },
     });
-    res.cookies.set(SESSION_COOKIE, mintSessionToken(user.id), {
+    res.cookies.set(SESSION_COOKIE, mintSessionToken(user.id, tenantId), {
       httpOnly: true,
       sameSite: "lax",
       secure: secureCookies(req),

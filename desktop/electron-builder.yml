@@ -6,6 +6,7 @@ directories:
 files:
   - main.js
   - preload.js
+  - app-origin.txt
   - build/icon.png
 linux:
   category: Education

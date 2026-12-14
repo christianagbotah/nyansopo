@@ -1,3 +1,4 @@
+import { tenantRoute } from "@/lib/tenant-route";
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { opsAuth } from "@/lib/ops-auth";
@@ -26,7 +27,7 @@ const slugifyRole = (label: string) =>
   label.trim().toUpperCase().replace(/[^A-Z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 32) || "CUSTOM_ROLE";
 
 // ── GET /api/school/[id]/ops/rbac — users, roles & permission state ──
-export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function GET_impl(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id: schoolId } = await params;
   const auth = await opsAuth(req, schoolId, "GET", { perms: ["rbac.manage"] });
   if (!auth.ok) return auth.res;
@@ -112,9 +113,10 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     protectedRoles: PROTECTED_ROLES,
   });
 }
+export const GET = tenantRoute(GET_impl);
 
 // ── POST /api/school/[id]/ops/rbac — accounts, per-user perms, role configs ──
-export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function POST_impl(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id: schoolId } = await params;
   const body = await req.json().catch(() => ({}));
   const action: string = body.action;
@@ -271,3 +273,4 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
   return NextResponse.json({ error: "Unknown action" }, { status: 400 });
 }
+export const POST = tenantRoute(POST_impl);

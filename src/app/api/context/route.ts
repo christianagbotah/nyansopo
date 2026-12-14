@@ -1,8 +1,11 @@
+import { tenantRoute } from "@/lib/tenant-route";
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getUser } from "@/lib/session";
+import { resolveSessionTenant } from "@/lib/tenant";
+import { planForTenant } from "@/lib/tenant";
 
-export async function GET(req: NextRequest) {
+async function GET_impl(req: NextRequest) {
   const user = await getUser(req);
   if (!user) return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
 
@@ -11,6 +14,18 @@ export async function GET(req: NextRequest) {
     where: user.schoolIds.length ? { id: { in: user.schoolIds } } : undefined,
     orderBy: { name: "asc" },
   });
+
+  // ── wave 111 · the session's SaaS plan scope ── resolved as an explicit
+  // VALUE from the session cookie (ambient context does not survive the
+  // getUser→handler boundary — see lib/tenant.ts). Customer-school sessions
+  // carry the package that gates the modules; platform/demo sessions have no
+  // tenant and unlock everything.
+  const st = await resolveSessionTenant(req).catch(() => null);
+  let plan: { code: string; name: string; modules: string[]; status: string; maxStudents: number | null } | null = null;
+  if (st) {
+    const p = await planForTenant(st.tenant.planCode).catch(() => null);
+    if (p) plan = { code: p.code, name: p.name, modules: p.moduleCodes, status: st.tenant.status, maxStudents: p.maxStudents };
+  }
 
   return NextResponse.json({
     user: {
@@ -26,5 +41,8 @@ export async function GET(req: NextRequest) {
       logoColor: s.logoColor, phone: s.phone, email: s.email,
     })),
     associationTree: nodes.map((n) => ({ id: n.id, code: n.code, name: n.name, level: n.level, parentId: n.parentId, leadName: n.leadName, leadTitle: n.leadTitle, region: n.region })),
+    plan,
+    tenant: st ? { name: st.tenant.name, slug: st.tenant.slug } : null,
   });
 }
+export const GET = tenantRoute(GET_impl);

@@ -1,3 +1,4 @@
+import { tenantRoute } from "@/lib/tenant-route";
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { opsAuth } from "@/lib/ops-auth";
@@ -25,7 +26,7 @@ function absoluteLink(req: NextRequest, request: { checkoutUrl: string | null; c
 // ── GET /api/school/[id]/ops/payments — module payload ─────────
 // requests list (with learner + applied receipt), 7-day stats, provider
 // status, and the Hubtel setup card values.
-export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function GET_impl(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id: schoolId } = await params;
   const auth = await opsAuth(req, schoolId, "GET", { perms: ["fees.view", "fees.collect"] });
   if (!auth.ok) return auth.res;
@@ -97,9 +98,10 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     })),
   });
 }
+export const GET = tenantRoute(GET_impl);
 
 // ── POST — actions ─────────────────────────────────────────────
-export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function POST_impl(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id: schoolId } = await params;
   const auth = await opsAuth(req, schoolId, "POST", { perms: ["fees.collect", "daily.collect"] });
   if (!auth.ok) return auth.res;
@@ -240,3 +242,4 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
   return NextResponse.json({ error: "Unknown action" }, { status: 400 });
 }
+export const POST = tenantRoute(POST_impl);

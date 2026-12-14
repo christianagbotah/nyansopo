@@ -1,3 +1,4 @@
+import { tenantRoute } from "@/lib/tenant-route";
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { opsAuth } from "@/lib/ops-auth";
@@ -55,7 +56,7 @@ function fallbackRemark(i: DraftInput): string {
   return `${parts.join(", ")}. ${closing}`;
 }
 
-export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function POST_impl(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id: schoolId } = await params;
   const auth = await opsAuth(req, schoolId, "POST", { perms: ["reports.view"] });
   if (!auth.ok) return auth.res;
@@ -119,3 +120,4 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
   return NextResponse.json({ remark, source: remark === fallbackRemark(i) ? "template" : "ai" });
 }
+export const POST = tenantRoute(POST_impl);

@@ -1,0 +1,77 @@
+// Nyansapo — SaaS control plane (wave 111)
+//
+// Database-per-school tenancy: every customer school gets its OWN physical
+// database (nyansapo_t_<slug>, cloned from nyansapo_template), while this
+// control database is the platform's single source of truth for:
+//
+//   · Plan   — the packages a proprietor picks from; each carries the module
+//              allowlist (which parts of the app the package unlocks), the
+//              ₵/student/term price and the trial length (one GES term).
+//   · Tenant — one row per customer database: slug, dbName, lifecycle status
+//              (TRIALING → ACTIVE → PAST_DUE/EXPIRED…), plan, admin contact.
+//              The platform demo database (kind=DEMO, dbName=nyansapo) is a
+//              tenant row too, so every login resolves through the same path.
+//   · UserIndex — email → tenant map that routes sign-in: a login first asks
+//              this index whose database holds the account, then authenticates
+//              inside that database. The platform's own staff (association
+//              officers, demo users not indexed) fall through to the main DB.
+//
+// The tenant databases share prisma/schema.prisma unchanged — the app is the
+// same program pointed at different databases, which is what makes template
+// cloning instant and migrations mechanical.
+
+generator client {
+  provider = "prisma-client-js"
+  output   = "../src/generated/control"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("CONTROL_DATABASE_URL")
+}
+
+model Plan {
+  id                          String   @id @default(cuid())
+  code                        String   @unique // starter | growth | flagship
+  name                        String
+  description                 String   @default("")
+  pricePerStudentPerTermCents Int      @default(0) // GHS pesewas × enrolled students × term
+  moduleCodes                 String   @default("[]") // JSON string[] — module ids this package unlocks
+  maxStudents                 Int? // null = unlimited
+  trialDays                   Int      @default(90) // fallback; signups trial to the END of the current GES term
+  features                    String   @default("[]") // JSON string[] — bullet list for the plan card
+  active                      Boolean  @default(true)
+  sortOrder                   Int      @default(0)
+  createdAt                   DateTime @default(now())
+  updatedAt                   DateTime @updatedAt
+}
+
+model Tenant {
+  id         String   @id @default(cuid())
+  slug       String   @unique
+  name       String // customer school name (or "Nyansapo Platform Demo")
+  dbName     String   @unique // nyansapo_t_<slug> — or "nyansapo" for the platform demo
+  kind       String   @default("SCHOOL") // SCHOOL | DEMO
+  status     String   @default("TRIALING") // TRIALING | ACTIVE | PAST_DUE | EXPIRED | CANCELLED | SUSPENDED
+  planCode   String
+  adminName  String
+  adminEmail String
+  adminPhone String?
+  town       String?
+  region     String?
+  trialStart DateTime?
+  trialEnd   DateTime?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  indexEntries UserIndex[]
+}
+
+model UserIndex {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  tenantId  String
+  tenant    Tenant   @relation(fields: [tenantId], references: [id])
+  userId    String? // the user's id inside the tenant database
+  role      String?
+  createdAt DateTime @default(now())
+}

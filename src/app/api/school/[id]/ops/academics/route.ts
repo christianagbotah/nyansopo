@@ -1,3 +1,4 @@
+import { tenantRoute } from "@/lib/tenant-route";
 import { NextRequest, NextResponse } from "next/server";
 import { sortClassrooms } from "@/lib/classes";
 import { db } from "@/lib/db";
@@ -180,7 +181,7 @@ async function buildMarksSms(schoolId: string, classroomId: string, assessmentId
 }
 
 // ── GET /api/school/[id]/ops/academics ──────────────────────────
-export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function GET_impl(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id: schoolId } = await params;
   const auth = await opsAuth(req, schoolId, "GET", { perms: ["gradebook.view", "reports.view", "settings.manage", "sms.view"] });
   if (!auth.ok) return auth.res;
@@ -500,9 +501,10 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     grades: grades.map((g) => ({ id: g.id, name: g.name, gradePoint: g.gradePoint, gradePointNumeric: g.gradePointNumeric, markFrom: g.markFrom, markUpto: g.markUpto, comment: g.comment })),
   });
 }
+export const GET = tenantRoute(GET_impl);
 
 // ── POST /api/school/[id]/ops/academics ─────────────────────────
-export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function POST_impl(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id: schoolId } = await params;
   const body = await req.json().catch(() => ({}));
   const action: string = body.action;
@@ -1072,3 +1074,4 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
   return NextResponse.json({ error: "Unknown action" }, { status: 400 });
 }
+export const POST = tenantRoute(POST_impl);

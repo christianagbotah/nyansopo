@@ -1,3 +1,4 @@
+import { tenantRoute } from "@/lib/tenant-route";
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { opsAuth } from "@/lib/ops-auth";
@@ -22,7 +23,7 @@ const bad = (error: string, status = 400) => NextResponse.json({ error }, { stat
 
 type SeatEntry = { seat: number; studentId: string; name: string; indexNo: string; className: string };
 
-export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function GET_impl(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id: schoolId } = await params;
   const auth = await opsAuth(req, schoolId, "GET", { perms: ["exams.online"] });
   if (!auth.ok) return auth.res;
@@ -54,8 +55,9 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     classrooms: classrooms.map((c) => ({ id: c.id, name: c.name, candidates: c._count.enrollments })),
   });
 }
+export const GET = tenantRoute(GET_impl);
 
-export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function POST_impl(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id: schoolId } = await params;
   const auth = await opsAuth(req, schoolId, "POST", { perms: ["exams.online"] });
   if (!auth.ok) return auth.res;
@@ -175,3 +177,4 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
   return bad("Unknown action");
 }
+export const POST = tenantRoute(POST_impl);

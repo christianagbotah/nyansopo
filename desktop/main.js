@@ -3,9 +3,22 @@ const path = require('path');
 const fs = require('fs');
 
 // The shell wraps the hosted Nyansapo server — the same app, auth and
-// offline service worker as the browser/PWA. Point it at any deployment:
-//   NYANSAPO_SERVER_URL=https://your-host nyansapo-desktop
-const SERVER_URL = process.env.NYANSAPO_SERVER_URL || 'http://localhost:3000';
+// offline service worker as the browser/PWA. Resolution order:
+//   1. NYANSAPO_SERVER_URL env (dev / power users)
+//   2. desktop/app-origin.txt (bundled default for packaged installers —
+//      written by the release workflow so tags ship the production origin)
+//   3. http://localhost:3000 (local dev against the sandbox dev server)
+function bundledOrigin() {
+  try {
+    const f = path.join(__dirname, 'app-origin.txt');
+    if (fs.existsSync(f)) {
+      const v = fs.readFileSync(f, 'utf8').trim();
+      if (/^https?:\/\//i.test(v)) return v;
+    }
+  } catch { /* fall through */ }
+  return null;
+}
+const SERVER_URL = process.env.NYANSAPO_SERVER_URL || bundledOrigin() || 'http://localhost:3000';
 
 const MIN_W = 960, MIN_H = 600, DEF_W = 1280, DEF_H = 800;
 let win = null;

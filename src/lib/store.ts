@@ -58,8 +58,15 @@ type Store = {
   lastSyncAt: number | null;
   packAt: number | null; // newest offline data-pack section served/stored (wave 40)
   aiOpen: boolean;
+  // wave 111 · SaaS plan scope — the module allowlist the school's package
+  // unlocks (null = platform/demo session: every module). The shell filters
+  // both the sidebar and the metro tiles through it.
+  planModules: string[] | null;
+  planName: string | null;
+  planStatus: string | null;
   // actions
   setSession: (u: SessionUser | null) => void;
+  setPlan: (p: { modules: string[] | null; name: string | null; status: string | null } | null) => void;
   setSchools: (s: SchoolLite[]) => void;
   setCurrentSchool: (id: string | null) => void;
   setScreen: (s: "landing" | "login" | "app") => void;
@@ -93,7 +100,11 @@ export const useStore = create<Store>()(
       lastSyncAt: null,
       packAt: null,
       aiOpen: false,
+      planModules: null,
+      planName: null,
+      planStatus: null,
       setSession: (u) => set({ session: u, screen: u ? "app" : "landing" }),
+      setPlan: (p) => set({ planModules: p?.modules ?? null, planName: p?.name ?? null, planStatus: p?.status ?? null }),
       setSchools: (s) => {
         set({ schools: s });
         set((st) => {
@@ -121,7 +132,7 @@ export const useStore = create<Store>()(
         // client can't clear it itself). Fire-and-forget; local state clears
         // regardless so sign-out never waits on the network.
         try { fetch("/api/auth", { method: "DELETE" }).catch(() => {}); } catch { /* ignore */ }
-        set({ session: null, schools: [], currentSchoolId: null, screen: "landing", module: "dashboard", navTarget: null, cashierTab: "collect", queue: [], packAt: null });
+        set({ session: null, schools: [], currentSchoolId: null, screen: "landing", module: "dashboard", navTarget: null, cashierTab: "collect", queue: [], packAt: null, planModules: null, planName: null, planStatus: null });
       },
     }),
     {

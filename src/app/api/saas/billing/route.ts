@@ -1,3 +1,4 @@
+import { tenantRoute } from "@/lib/tenant-route";
 import { NextRequest, NextResponse } from "next/server";
 import { platformAuth } from "@/lib/platform-auth";
 import { createTermInvoice, SAAS_CHANNELS, type SaasChannel } from "@/lib/saas";
@@ -15,7 +16,7 @@ export const dynamic = "force-dynamic";
 // invoice ledger and the platform's financial summary; a parent/teacher account
 // must never see it (was an unauthenticated GET — closed in the
 // production-readiness audit).
-export async function GET(req: NextRequest) {
+async function GET_impl(req: NextRequest) {
   const auth = await platformAuth(req);
   if (!auth.ok) return auth.res;
 
@@ -37,8 +38,9 @@ export async function GET(req: NextRequest) {
   const schoolNames = new Map(subscriptions.map((s) => [s.schoolId, s.school.name]));
   return NextResponse.json({ plans, subscriptions, invoices, summary, schoolNames: Object.fromEntries(schoolNames), channels: SAAS_CHANNELS });
 }
+export const GET = tenantRoute(GET_impl);
 
-export async function POST(req: NextRequest) {
+async function POST_impl(req: NextRequest) {
   const auth = await platformAuth(req);
   if (!auth.ok) return auth.res;
   const body = await req.json().catch(() => ({}));
@@ -158,3 +160,4 @@ export async function POST(req: NextRequest) {
 
   return NextResponse.json({ error: `Unknown action: ${action}` }, { status: 400 });
 }
+export const POST = tenantRoute(POST_impl);

@@ -1,3 +1,4 @@
+import { tenantRoute } from "@/lib/tenant-route";
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { opsAuth } from "@/lib/ops-auth";
@@ -27,7 +28,7 @@ const bucketOf = (days: number) => (days <= 30 ? 0 : days <= 60 ? 1 : days <= 90
 const BUCKET_LABELS = ["Current (0–30 days)", "31–60 days", "61–90 days", "Over 90 days"];
 const BUCKET_RANGES = ["0–30", "31–60", "61–90", "90+"];
 
-export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function GET_impl(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id: schoolId } = await params;
   const auth = await opsAuth(req, schoolId, "GET", { perms: ["fees.view", "cashier.reports", "daily.collect"] });
   if (!auth.ok) return auth.res;
@@ -167,6 +168,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     },
   });
 }
+export const GET = tenantRoute(GET_impl);
 
 const DEFAULT_TEMPLATE = `Dear {{parent_name}},
 
@@ -182,7 +184,7 @@ Yours faithfully,
 Management
 {{school_name}}`;
 
-export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function POST_impl(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id: schoolId } = await params;
   const auth = await opsAuth(req, schoolId, "POST", { perms: ["fees.manage"] });
   if (!auth.ok) return auth.res;
@@ -252,3 +254,4 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
   return NextResponse.json({ error: "Unknown action" }, { status: 400 });
 }
+export const POST = tenantRoute(POST_impl);

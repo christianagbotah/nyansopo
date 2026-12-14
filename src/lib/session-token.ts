@@ -42,15 +42,24 @@ function secret(): Buffer {
   return cachedSecret;
 }
 
-/** Mint a signed token for a user id. Format: `<uid>.<expMs>.<hmac-b64url>`. */
-export function mintSessionToken(userId: string): string {
-  const body = `${userId}.${Date.now() + TTL_MS}`;
+/** Mint a signed token for a user id, optionally scoped to a SaaS tenant
+ *  (wave 111 — database-per-school). Format: `<uid>.<expMs>.<hmac-b64url>` or,
+ *  when a tenant rides along, `<uid>~<tid>.<expMs>.<hmac-b64url>`. The `~`
+ *  separator is safe: user ids are cuids and tenant ids are cuids — neither
+ *  contains a tilde — and legacy tokens (no tenant) keep minting/verifying
+ *  unchanged, so existing sessions survive the upgrade. */
+export function mintSessionToken(userId: string, tenantId?: string | null): string {
+  const subject = tenantId ? `${userId}~${tenantId}` : userId;
+  const body = `${subject}.${Date.now() + TTL_MS}`;
   const sig = createHmac("sha256", secret()).update(body).digest("base64url");
   return `${body}.${sig}`;
 }
 
-/** Verify a token's signature + expiry; return the user id or null. */
-export function verifySessionToken(token: string | undefined | null): string | null {
+export type SessionClaims = { userId: string; tenantId: string | null };
+
+/** Verify a token's signature + expiry; return the user id (+ tenant id when
+ *  present) or null. */
+export function verifySessionToken(token: string | undefined | null): SessionClaims | null {
   if (!token) return null;
   const sigAt = token.lastIndexOf(".");
   if (sigAt <= 0) return null;
@@ -60,10 +69,14 @@ export function verifySessionToken(token: string | undefined | null): string | n
   const a = Buffer.from(sig);
   const b = Buffer.from(expected);
   if (a.length !== b.length || !timingSafeEqual(a, b)) return null;
-  const uidEnd = body.indexOf(".");
-  if (uidEnd <= 0) return null;
-  const uid = body.slice(0, uidEnd);
-  const exp = Number(body.slice(uidEnd + 1));
+  const subjectEnd = body.indexOf(".");
+  if (subjectEnd <= 0) return null;
+  const subject = body.slice(0, subjectEnd);
+  const exp = Number(body.slice(subjectEnd + 1));
   if (!Number.isFinite(exp) || exp < Date.now()) return null;
-  return uid || null;
+  const tilde = subject.indexOf("~");
+  const userId = tilde > 0 ? subject.slice(0, tilde) : subject;
+  const tenantId = tilde > 0 ? subject.slice(tilde + 1) : null;
+  if (!userId) return null;
+  return { userId, tenantId };
 }

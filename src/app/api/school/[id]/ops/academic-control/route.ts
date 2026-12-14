@@ -1,3 +1,4 @@
+import { tenantRoute } from "@/lib/tenant-route";
 import { NextRequest, NextResponse } from "next/server";
 import { sortClassrooms } from "@/lib/classes";
 import { db } from "@/lib/db";
@@ -12,7 +13,7 @@ import { opsAuth } from "@/lib/ops-auth";
 
 const UNLOCK_ROLES = new Set(["SUPER_ADMIN", "GROUP_OWNER", "SCHOOL_ADMIN"]);
 
-export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function GET_impl(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id: schoolId } = await params;
   const auth = await opsAuth(req, schoolId, "GET", { perms: ["reports.view"] });
   if (!auth.ok) return auth.res;
@@ -90,8 +91,9 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     audit,
   });
 }
+export const GET = tenantRoute(GET_impl);
 
-export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function POST_impl(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id: schoolId } = await params;
   const body = await req.json().catch(() => ({}));
   const action: string = body.action;
@@ -151,3 +153,4 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   if ("error" in result && (result as any).error) return NextResponse.json({ error: (result as any).error }, { status: 400 });
   return NextResponse.json({ status: (result as any).status });
 }
+export const POST = tenantRoute(POST_impl);

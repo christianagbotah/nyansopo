@@ -1,3 +1,4 @@
+import { tenantRoute } from "@/lib/tenant-route";
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { opsAuth } from "@/lib/ops-auth";
@@ -40,7 +41,7 @@ const BECE_CORE_CODES = new Set(["ENG", "MAT", "SCI", "SOS"]);
 /** Attendance statuses that count as a day attended (LATE = came). */
 const ATTENDED = new Set(["PRESENT", "LATE", "BUSY"]);
 
-export async function POST(req: NextRequest) {
+async function POST_impl(req: NextRequest) {
   const body = await req.json().catch(() => ({}));
   const S = (v: unknown) => (typeof v === "string" ? v.trim() : "");
   const schoolId = S(body.schoolId);
@@ -282,3 +283,4 @@ export async function POST(req: NextRequest) {
     ...summary,
   });
 }
+export const POST = tenantRoute(POST_impl);

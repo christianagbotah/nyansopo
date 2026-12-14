@@ -1,9 +1,10 @@
+import { tenantRoute } from "@/lib/tenant-route";
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getUser, isAssociation } from "@/lib/session";
 
 // GET /api/association/[resource]
-export async function GET(req: NextRequest, { params }: { params: Promise<{ resource: string }> }) {
+async function GET_impl(req: NextRequest, { params }: { params: Promise<{ resource: string }> }) {
   const { resource } = await params;
   const user = await getUser(req);
   if (!user) return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
@@ -75,9 +76,10 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ reso
       return NextResponse.json({ error: "Unknown resource" }, { status: 404 });
   }
 }
+export const GET = tenantRoute(GET_impl);
 
 // POST /api/association/[resource] — validate school, verify flag, announce
-export async function POST(req: NextRequest, { params }: { params: Promise<{ resource: string }> }) {
+async function POST_impl(req: NextRequest, { params }: { params: Promise<{ resource: string }> }) {
   const { resource } = await params;
   const user = await getUser(req);
   if (!user) return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
@@ -101,3 +103,4 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ res
   }
   return NextResponse.json({ error: "Unknown resource" }, { status: 404 });
 }
+export const POST = tenantRoute(POST_impl);

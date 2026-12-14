@@ -1,0 +1,25 @@
+# Keep the build context lean — the image only needs source + configs.
+node_modules
+.next
+.git
+.gitignore
+backups
+agent-ctx
+db
+dev.log
+server.log
+dev.pid
+mobile
+desktop
+upload
+.zscripts
+scripts/pg
+scripts/iedupro*
+scripts/ci3app
+skills
+examples
+*.md
+!README.md
+.env
+.env.production
+Caddyfile

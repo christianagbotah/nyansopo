@@ -1,3 +1,4 @@
+import { tenantRoute } from "@/lib/tenant-route";
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { opsAuth } from "@/lib/ops-auth";
@@ -80,7 +81,7 @@ const csvResponse = (filename: string, header: (string | number)[], rows: (strin
 /* ══════════════════════════════════════════════════════════════
    GET — module payload, per-bank txns, recon workspace, reports
    ══════════════════════════════════════════════════════════════ */
-export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function GET_impl(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id: schoolId } = await params;
   const url = new URL(req.url);
   const q = (k: string) => url.searchParams.get(k) ?? undefined;
@@ -349,11 +350,12 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     },
   });
 }
+export const GET = tenantRoute(GET_impl);
 
 /* ══════════════════════════════════════════════════════════════
    POST — action dispatch (all actions need accounts.manage)
    ══════════════════════════════════════════════════════════════ */
-export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function POST_impl(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id: schoolId } = await params;
   const body = await req.json().catch(() => ({}));
   const action: string = body.action ?? "";
@@ -700,3 +702,4 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
   return bad("Unknown action");
 }
+export const POST = tenantRoute(POST_impl);

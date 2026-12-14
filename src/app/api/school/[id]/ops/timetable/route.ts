@@ -1,3 +1,4 @@
+import { tenantRoute } from "@/lib/tenant-route";
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { opsAuth } from "@/lib/ops-auth";
@@ -43,7 +44,7 @@ type SlotRow = {
   dayOfWeek: number; startMinute: number; endMinute: number; notes: string | null;
 };
 
-export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function GET_impl(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id: schoolId } = await params;
   const auth = await opsAuth(req, schoolId, "GET", { perms: ["classes.view"] });
   if (!auth.ok) return auth.res;
@@ -214,8 +215,9 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     attendanceMarked: attendance.length > 0,
   });
 }
+export const GET = tenantRoute(GET_impl);
 
-export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function POST_impl(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id: schoolId } = await params;
   const auth = await opsAuth(req, schoolId, "POST", { perms: ["classes.manage"] });
   if (!auth.ok) return auth.res;
@@ -335,3 +337,4 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
   return bad("Unknown action");
 }
+export const POST = tenantRoute(POST_impl);

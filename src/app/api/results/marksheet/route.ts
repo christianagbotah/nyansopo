@@ -1,3 +1,4 @@
+import { tenantRoute } from "@/lib/tenant-route";
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { opsAuth } from "@/lib/ops-auth";
@@ -31,7 +32,7 @@ import { opsAuth } from "@/lib/ops-auth";
 
 const ATTENDED = new Set(["PRESENT", "LATE", "BUSY"]);
 
-export async function GET(req: NextRequest) {
+async function GET_impl(req: NextRequest) {
   const url = new URL(req.url);
   const q = (k: string) => url.searchParams.get(k) ?? "";
   const schoolId = q("schoolId");
@@ -169,10 +170,11 @@ export async function GET(req: NextRequest) {
     suggestedHead,
   });
 }
+export const GET = tenantRoute(GET_impl);
 
 function round2(n: number) { return Math.round(n * 100) / 100; }
 
-export async function POST(req: NextRequest) {
+async function POST_impl(req: NextRequest) {
   const body = await req.json().catch(() => ({}));
   const S = (v: unknown) => (typeof v === "string" ? v.trim() : "");
   const action = S(body.action) || "save";
@@ -284,3 +286,4 @@ export async function POST(req: NextRequest) {
     termName: card.term.name,
   });
 }
+export const POST = tenantRoute(POST_impl);

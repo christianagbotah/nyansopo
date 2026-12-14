@@ -2,6 +2,8 @@ import { db } from "@/lib/db";
 import { NextRequest } from "next/server";
 import { effectivePermissions, isBackofficeRole, parseRolePerms, landingFor, ROLE_LEVELS, LANDING_MODULE } from "@/lib/rbac";
 import { SESSION_COOKIE, verifySessionToken } from "@/lib/session-token";
+import { control } from "@/lib/control";
+import { enterTenantSession } from "@/lib/tenant";
 
 export type SessionUser = {
   id: string; email: string; fullName: string; phone: string | null;
@@ -31,7 +33,8 @@ export async function getUser(req: NextRequest): Promise<(SessionUser & { nodeId
   // therefore forgeable — is trusted only on servers that explicitly opt
   // in with AUTH_TRUST_HEADER=1 (the sandbox dev script), so existing demo
   // sessions survive the migration; production never sets the flag.
-  let userId = verifySessionToken(req.cookies?.get(SESSION_COOKIE)?.value);
+  const claims = verifySessionToken(req.cookies?.get(SESSION_COOKIE)?.value);
+  let userId = claims?.userId ?? null;
   // wave 90: the trust-header fallback is additionally refused under
   // NODE_ENV=production unless the operator explicitly re-enables it
   // (ALLOW_INSECURE_TRUST_HEADER=1) for legacy deployments.
@@ -42,6 +45,18 @@ export async function getUser(req: NextRequest): Promise<(SessionUser & { nodeId
     userId = req.headers.get("x-user-id");
   }
   if (!userId) return null;
+  // ── wave 111 · database-per-school routing ── a session that carries a
+  // tenant claim enters the request's tenancy context FIRST: from here on
+  // every `db` call in this request — user lookup, role configs, and the
+  // route handler's own work — lands in the school's own database. A tenant
+  // whose account the platform suspended cannot authenticate at all; other
+  // statuses (trial elapsed, past due) keep read access per the wave-91
+  // soft-enforcement philosophy (writes are refused by opsAuth instead).
+  if (claims?.tenantId) {
+    const tenantRow = await control.tenant.findUnique({ where: { id: claims.tenantId } });
+    if (!tenantRow || tenantRow.status === "SUSPENDED") return null;
+    enterTenantSession(tenantRow as never);
+  }
   const u = await db.user.findUnique({
     where: { id: userId },
     include: { associationNode: true, school: true, schoolGroup: { include: { schools: true } } },

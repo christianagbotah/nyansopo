@@ -1,3 +1,4 @@
+import { tenantRoute } from "@/lib/tenant-route";
 import { NextRequest, NextResponse } from "next/server";
 import { sortClassrooms } from "@/lib/classes";
 import { db } from "@/lib/db";
@@ -23,7 +24,7 @@ const VALID_STATUSES = new Set(["PRESENT", "LATE", "ABSENT", "SICK", "SICK_HOME"
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 // ── GET /api/school/[id]/ops/attendance ───────────────────────
-export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function GET_impl(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id: schoolId } = await params;
   const auth = await opsAuth(req, schoolId, "GET", { perms: ["attendance.view"] });
   if (!auth.ok) return auth.res;
@@ -313,9 +314,10 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     ...(fees ? { fees } : {}),
   });
 }
+export const GET = tenantRoute(GET_impl);
 
 // ── POST /api/school/[id]/ops/attendance ──────────────────────
-export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function POST_impl(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id: schoolId } = await params;
   const auth = await opsAuth(req, schoolId, "POST", { perms: ["attendance.take"] });
   if (!auth.ok) return auth.res;
@@ -461,3 +463,4 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     receipts,
   });
 }
+export const POST = tenantRoute(POST_impl);

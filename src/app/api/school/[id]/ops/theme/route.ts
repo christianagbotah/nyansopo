@@ -1,3 +1,4 @@
+import { tenantRoute } from "@/lib/tenant-route";
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getUser, canOperateSchool } from "@/lib/session";
@@ -15,7 +16,7 @@ function safeParse(v: string): unknown {
   try { return JSON.parse(v); } catch { return null; }
 }
 
-export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function GET_impl(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const user = await getUser(req);
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const { id } = await params;
@@ -24,8 +25,9 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
   const theme = normalizeTheme(row ? safeParse(row.value) : null) ?? DEFAULT_THEME;
   return NextResponse.json({ theme });
 }
+export const GET = tenantRoute(GET_impl);
 
-export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function POST_impl(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const user = await getUser(req);
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const { id } = await params;
@@ -56,3 +58,4 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   });
   return NextResponse.json({ theme, message: `Theme applied — ${theme.name}` });
 }
+export const POST = tenantRoute(POST_impl);

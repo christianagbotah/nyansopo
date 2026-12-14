@@ -1,3 +1,4 @@
+import { tenantRoute } from "@/lib/tenant-route";
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { opsAuth } from "@/lib/ops-auth";
@@ -14,7 +15,7 @@ import { opsAuth } from "@/lib/ops-auth";
    Defaults to the school's current term when termId is omitted.
    ───────────────────────────────────────────────────────────── */
 
-export async function GET(req: NextRequest) {
+async function GET_impl(req: NextRequest) {
   const url = new URL(req.url);
   const q = (k: string) => url.searchParams.get(k) ?? "";
   const schoolId = q("schoolId");
@@ -127,3 +128,4 @@ export async function GET(req: NextRequest) {
     results,
   });
 }
+export const GET = tenantRoute(GET_impl);

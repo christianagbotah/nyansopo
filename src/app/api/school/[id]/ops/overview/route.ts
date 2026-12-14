@@ -1,3 +1,4 @@
+import { tenantRoute } from "@/lib/tenant-route";
 import { NextRequest, NextResponse } from "next/server";
 import { sortClassrooms } from "@/lib/classes";
 import { db } from "@/lib/db";
@@ -19,7 +20,7 @@ function methodLegs(p: { method: string; amountCents: number; splitJson: unknown
 // extras: per-service "received today" cards, unpaid daily-fee balances,
 // learner distribution (classroom gender bands) and, for staff-linked callers,
 // their class-teacher "my classes" grid data.
-export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function GET_impl(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id: schoolId } = await params;
   const auth = await opsAuth(req, schoolId, "GET");
   if (!auth.ok) return auth.res;
@@ -253,3 +254,4 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
 
   return NextResponse.json({ daily, payroll, inventory, sms, transport, dailyToday, dailyTodayByMethod, incomeToday, dailyArrearsCents, classroomBands, myClasses });
 }
+export const GET = tenantRoute(GET_impl);

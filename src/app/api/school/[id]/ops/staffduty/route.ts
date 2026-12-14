@@ -1,3 +1,4 @@
+import { tenantRoute } from "@/lib/tenant-route";
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { opsAuth } from "@/lib/ops-auth";
@@ -86,7 +87,7 @@ async function staffAtSchool(schoolId: string, staffId: string | null) {
 }
 
 // ── GET /api/school/[id]/ops/staffduty — board | register | leaves | duty | movements | analytics | profile ──
-export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function GET_impl(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id: schoolId } = await params;
   const auth = await opsAuth(req, schoolId, "GET", { perms: ["staffduty.view"] });
   if (!auth.ok) return auth.res;
@@ -349,9 +350,10 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
 
   return bad("Unknown action", 400);
 }
+export const GET = tenantRoute(GET_impl);
 
 // ── POST /api/school/[id]/ops/staffduty ──
-export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function POST_impl(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id: schoolId } = await params;
   const auth = await opsAuth(req, schoolId, "POST", { perms: ["staffduty.manage"] });
   if (!auth.ok) return auth.res;
@@ -539,3 +541,4 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
   return bad("Unknown action", 400);
 }
+export const POST = tenantRoute(POST_impl);

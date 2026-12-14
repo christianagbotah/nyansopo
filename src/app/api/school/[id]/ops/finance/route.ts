@@ -1,3 +1,4 @@
+import { tenantRoute } from "@/lib/tenant-route";
 import { NextRequest, NextResponse } from "next/server";
 import { sortClassrooms } from "@/lib/classes";
 import { db } from "@/lib/db";
@@ -10,7 +11,7 @@ import { postExpense, voidForReference } from "@/lib/accounting";
    iedupro parity: Income & Revenue analytics, AR aging, expenditure dashboard.
    ?action= credits | credit-history | receivables | payables | income-expenditure
    (CI3 financial-statement parity); no action → the full dashboard payload. */
-export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function GET_impl(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id: schoolId } = await params;
   const url = new URL(req.url);
   const q = (k: string) => url.searchParams.get(k) ?? undefined;
@@ -746,9 +747,10 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     students: enrolled.map((e) => ({ id: e.studentId, name: `${e.student.firstName} ${e.student.lastName}`, classroom: e.classroom.name, guardianPhone: e.student.guardianPhone })),
   });
 }
+export const GET = tenantRoute(GET_impl);
 
 /* ── POST /api/school/[id]/ops/finance — ledger, terminal bills, expenses ── */
-export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function POST_impl(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id: schoolId } = await params;
   const body = await req.json().catch(() => ({}));
   const action: string = body.action;
@@ -1235,6 +1237,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
   return NextResponse.json({ error: "Unknown action" }, { status: 400 });
 }
+export const POST = tenantRoute(POST_impl);
 
 /* Credit balance for a learner = Σ signed StudentCredit.amountCents (one query).
  * Enforced everywhere: transfers / adjustments / daily-wallet conversions can

@@ -1,0 +1,69 @@
+# ── Nyansapo production stack ──────────────────────────────────────────────
+# Usage on the VPS:
+#   cp .env.production.example .env.production   # then fill secrets
+#   docker compose -f docker-compose.prod.yml up -d --build
+#
+# The app container migrates EVERY database on boot before serving traffic.
+# Data lives in the `pgdata` volume; snapshot backups with:
+#   docker compose -f docker-compose.prod.yml exec postgres \
+#     pg_dump -U nyansapo nyansapo > backups/$(date +%F).sql
+
+name: nyansapo
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: nyansapo
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env.production}
+      POSTGRES_DB: nyansapo
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U nyansapo -d nyansapo"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgresql://nyansapo:${POSTGRES_PASSWORD}@postgres:5432/nyansapo?schema=public&connection_limit=10
+      CONTROL_DATABASE_URL: postgresql://nyansapo:${POSTGRES_PASSWORD}@postgres:5432/nyansapo_control?schema=public&connection_limit=5
+      SESSION_SECRET: ${SESSION_SECRET:?set SESSION_SECRET in .env.production (openssl rand -base64 32)}
+      SETTINGS_SECRET: ${SETTINGS_SECRET:-}
+      PUBLIC_APP_BASE_URL: ${PUBLIC_APP_BASE_URL:-}
+      # trust-header auth is FORBIDDEN here — Caddy forwards real client IPs
+      # and the app derives them from proxy headers via its own plumbing.
+      AUTH_TRUST_HEADER: "0"
+    expose:
+      - "3000"
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      - app
+    environment:
+      NYANSAPO_DOMAIN: ${NYANSAPO_DOMAIN:-}
+      NYANSAPO_TENANT_SUFFIX: ${NYANSAPO_TENANT_SUFFIX:-}
+      CLOUDFLARE_API_TOKEN: ${CLOUDFLARE_API_TOKEN:-}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./docker/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    profiles: ["edge"] # enable with: docker compose --profile edge up -d
+
+volumes:
+  pgdata:
+  caddy_data:
+  caddy_config:

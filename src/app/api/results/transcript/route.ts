@@ -1,3 +1,4 @@
+import { tenantRoute } from "@/lib/tenant-route";
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { opsAuth } from "@/lib/ops-auth";
@@ -19,7 +20,7 @@ import { opsAuth } from "@/lib/ops-auth";
    the overall average of the term averages.
    ───────────────────────────────────────────────────────────── */
 
-export async function GET(req: NextRequest) {
+async function GET_impl(req: NextRequest) {
   const url = new URL(req.url);
   const schoolId = url.searchParams.get("schoolId") ?? "";
   const studentId = url.searchParams.get("studentId") ?? "";
@@ -167,3 +168,4 @@ export async function GET(req: NextRequest) {
     },
   });
 }
+export const GET = tenantRoute(GET_impl);

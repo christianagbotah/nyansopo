@@ -1,3 +1,4 @@
+import { tenantRoute } from "@/lib/tenant-route";
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { opsAuth } from "@/lib/ops-auth";
@@ -50,7 +51,7 @@ function validDraft(d: unknown): d is PaperDraft {
   return true;
 }
 
-export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function POST_impl(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id: schoolId } = await params;
   const auth = await opsAuth(req, schoolId, "POST", { perms: ["exams.online"] });
   if (!auth.ok) return auth.res;
@@ -181,3 +182,4 @@ ${draft.sectionB.length ? `<b>Section B answer guides:</b><ol>${draft.sectionB.m
 
   return bad("Unknown action");
 }
+export const POST = tenantRoute(POST_impl);

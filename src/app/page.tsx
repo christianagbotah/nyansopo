@@ -33,6 +33,8 @@ export default function Home() {
     apiGet<any>("/api/context")
       .then((ctx) => {
         setSchools(ctx.schools);
+        // wave 111 — the school's package scope drives module gating in the shell
+        useStore.getState().setPlan(ctx.plan ? { modules: ctx.plan.modules, name: ctx.plan.name, status: ctx.plan.status } : null);
         const role = ctx.user.role;
         if (role.startsWith("ASSOCIATION_")) setModule("association");
         // land on this role's portal (RBAC landing map) unless a valid deep link

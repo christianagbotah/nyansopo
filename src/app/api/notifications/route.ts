@@ -1,3 +1,4 @@
+import { tenantRoute } from "@/lib/tenant-route";
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getUser, canOperateSchool } from "@/lib/session";
@@ -11,7 +12,7 @@ export const dynamic = "force-dynamic";
 // the same unread count (the bell falls back to localStorage when offline).
 // Each item is permission-gated so teachers, bursars and admins only ever see
 // what their role can act on — clicking deep-links into the owning module.
-export async function GET(req: NextRequest) {
+async function GET_impl(req: NextRequest) {
   const user = await getUser(req);
   if (!user) return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
   const schoolId = req.nextUrl.searchParams.get("schoolId") ?? "";
@@ -431,11 +432,12 @@ export async function GET(req: NextRequest) {
   const readRow = await db.user.findUnique({ where: { id: user.id }, select: { notificationsLastReadAt: true } });
   return NextResponse.json({ items, lastReadAt: readRow?.notificationsLastReadAt ?? null });
 }
+export const GET = tenantRoute(GET_impl);
 
 // ── POST /api/notifications — persist the signed-in user's read baseline.
 // Body: { lastReadAt?: ISO string } (defaults to now). The bell posts this
 // whenever it marks items read so other devices start from the same point.
-export async function POST(req: NextRequest) {
+async function POST_impl(req: NextRequest) {
   const user = await getUser(req);
   if (!user) return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
   let body: { lastReadAt?: string } = {};
@@ -445,3 +447,4 @@ export async function POST(req: NextRequest) {
   const updated = await db.user.update({ where: { id: user.id }, data: { notificationsLastReadAt: parsed } });
   return NextResponse.json({ ok: true, lastReadAt: updated.notificationsLastReadAt });
 }
+export const POST = tenantRoute(POST_impl);

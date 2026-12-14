@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { motion, MotionConfig, useReducedMotion, type Variants } from "framer-motion";
 import { SignupWizard } from "@/components/signup";
 import { Button } from "@/components/ui/button";
@@ -7,10 +7,12 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { BrandWord, KenteStrip, LogoMark } from "@/components/brand";
 import { useStore } from "@/lib/store";
+import { apiGet } from "@/lib/api";
+import { MODULE_LABELS } from "@/lib/page-index";
 import {
   ArrowRight, Banknote, BookOpenCheck, BrainCircuit, CloudOff, GraduationCap, Handshake,
   MonitorSmartphone, Monitor, Smartphone, Network, RefreshCcw, ShieldCheck, Sparkles, Users, WifiOff, CheckCircle2,
-  UtensilsCrossed, Bus, Calculator, Package, Ticket,
+  UtensilsCrossed, Bus, Calculator, Package, Ticket, ChevronDown, Database, Hourglass,
 } from "lucide-react";
 
 const DEMO = [
@@ -26,6 +28,19 @@ const DEMO = [
 // the deployment opts in via NEXT_PUBLIC_DEMO_MODE=1 — a production VPS with
 // real schools never advertises working logins on its landing page.
 const DEMO_MODE = process.env.NEXT_PUBLIC_DEMO_MODE === "1";
+
+/* ── Wave 113 · public packages — “the packages and their allowed modules” ──
+ * The control plane's plan catalogue (₵/student/term + module allowlist) is
+ * public marketing data: the landing renders it as pricing cards so a
+ * proprietor sees exactly what each package unlocks BEFORE signing up. */
+type PublicPlan = {
+  id: string; code: string; name: string; description: string;
+  pricePerStudentPerTermCents: number; trialDays: number; maxStudents: number | null;
+  features: string[]; moduleCodes: string[]; moduleCount: number;
+};
+
+const moduleLabel = (id: string) =>
+  MODULE_LABELS[id] ?? id.replace(/(^|\s)\w/g, (c) => c.toUpperCase());
 
 const FEATURES = [
   { icon: Banknote, title: "Fees, Invoicing & Discounts", text: "Term billing in ₵ — tuition, exam, books, ICT, meals & transport items. MoMo receipts, payment plans, sibling & scholarship discounts, arrears chase-lists and defaulter flagging." },
@@ -82,24 +97,41 @@ const rowsStagger: Variants = {
 
 export function Landing() {
   const [signupOpen, setSignupOpen] = useState(false);
+  const [signupPlan, setSignupPlan] = useState<string | undefined>(undefined);
+  const [packages, setPackages] = useState<{ plans: PublicPlan[]; term: string } | null>(null);
+  const [showModules, setShowModules] = useState<string | null>(null);
   const setScreen = useStore((s) => s.setScreen);
   const prefersReduced = useReducedMotion();
+
+  useEffect(() => {
+    // plans are public — failures just leave the section hidden (a deployment
+    // without the control plane must still render a working landing)
+    apiGet<{ plans: PublicPlan[]; term: string }>("/api/public/plans")
+      .then(setPackages)
+      .catch(() => setPackages(null));
+  }, []);
+
+  const openSignup = (planCode?: string) => {
+    setSignupPlan(planCode);
+    setSignupOpen(true);
+  };
   return (
     <MotionConfig reducedMotion="user">
     <div className="min-h-screen flex flex-col bg-background">
-      <SignupWizard open={signupOpen} onOpenChange={setSignupOpen} />
+      <SignupWizard open={signupOpen} onOpenChange={setSignupOpen} initialPlanCode={signupPlan} />
       {/* nav */}
       <header className="sticky top-0 z-40 bg-background/85 backdrop-blur border-b border-border">
         <div className="mx-auto max-w-6xl px-4 sm:px-6 h-16 flex items-center justify-between">
           <BrandWord />
           <nav className="hidden lg:flex items-center gap-6 text-sm text-muted-foreground whitespace-nowrap">
             <a href="#features" className="hover:text-foreground">Features</a>
+            <a href="#packages" className="hover:text-foreground">Packages</a>
             <a href="#how" className="hover:text-foreground">How the knot works</a>
             <a href="#curricula" className="hover:text-foreground">Curricula</a>
             {DEMO_MODE && <a href="#demo" className="hover:text-foreground">Demo accounts</a>}
           </nav>
           <div className="flex items-center gap-2">
-            <Button onClick={() => setSignupOpen(true)} className="gap-1.5 whitespace-nowrap bg-[#0e5f3f] hover:bg-[#0c5236]">Start free trial</Button>
+            <Button onClick={() => openSignup()} className="gap-1.5 whitespace-nowrap bg-[#0e5f3f] hover:bg-[#0c5236]">Start free trial</Button>
             <Button variant="outline" className="hidden sm:inline-flex" onClick={() => setScreen("login")}>Sign in</Button>
             {DEMO_MODE && <Button onClick={() => setScreen("login")} className="hidden lg:inline-flex gap-1.5 whitespace-nowrap">Launch demo <ArrowRight className="size-4" /></Button>}
           </div>
@@ -125,7 +157,7 @@ export function Landing() {
                   the whole network knows.
                 </motion.p>
                 <motion.div variants={fadeRise} className="mt-8 flex flex-wrap gap-3">
-                  <Button size="lg" onClick={() => setSignupOpen(true)} className="bg-[#e5b83b] hover:bg-[#d9a521] text-[#20180a] gap-2">
+                  <Button size="lg" onClick={() => openSignup()} className="bg-[#e5b83b] hover:bg-[#d9a521] text-[#20180a] gap-2">
                     Create your school — free <ArrowRight className="size-4" />
                   </Button>
                   <Button size="lg" onClick={() => setScreen("login")} className="bg-[#d9a521]/40 hover:bg-[#d9a521]/60 border border-[#e5b83b]/50 text-white gap-2">
@@ -255,10 +287,85 @@ export function Landing() {
           </motion.div>
         </section>
 
+        {/* packages — the SaaS pricing cards (wave 113): every school gets its
+            own database, every package carries its allowed modules, and the
+            trial runs to the end of the current GES term */}
+        {packages && packages.plans.length > 0 && (
+        <section id="packages" className="bg-secondary/40 py-16">
+          <div className="mx-auto max-w-6xl px-4 sm:px-6">
+            <motion.div initial={{ opacity: 0, y: 14 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, margin: "-40px" }} transition={{ duration: 0.5, ease: "easeOut" }} className="text-center max-w-2xl mx-auto mb-10">
+              <Badge variant="secondary" className="mb-3">Simple, honest pricing</Badge>
+              <h2 className="text-3xl font-bold tracking-tight">Pick the package that fits your school</h2>
+              <p className="mt-3 text-muted-foreground">
+                Priced per student per term in Ghana cedis — no big upfront licences. Every school runs in its <strong>own private database</strong>, and your free trial runs to the <strong>end of the current term</strong> ({packages.term}).
+              </p>
+            </motion.div>
+            <motion.div variants={revealGrid} initial="hidden" whileInView="visible" viewport={{ once: true, margin: "-40px" }} className="grid md:grid-cols-3 gap-4 items-stretch">
+              {packages.plans.map((p) => {
+                const popular = p.code === "growth";
+                const expanded = showModules === p.code;
+                return (
+                  <motion.div key={p.code} variants={revealCard} className="h-full">
+                    <Card className={`relative h-full flex flex-col ${popular ? "border-primary shadow-lg" : ""}`}>
+                      {popular && <div className="absolute -top-3 left-1/2 -translate-x-1/2"><Badge className="bg-[#0e5f3f] hover:bg-[#0e5f3f]">Most popular</Badge></div>}
+                      <CardContent className="pt-6 pb-4 flex flex-col flex-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <h3 className="text-lg font-bold">{p.name}</h3>
+                          <Badge variant="outline" className="whitespace-nowrap">{p.moduleCount} modules</Badge>
+                        </div>
+                        <p className="mt-1 text-xs text-muted-foreground">{p.description}</p>
+                        <div className="mt-4">
+                          <span className="text-3xl font-bold">₵{(p.pricePerStudentPerTermCents / 100).toFixed(0)}</span>
+                          <span className="text-sm text-muted-foreground"> / student / term</span>
+                        </div>
+                        <ul className="mt-4 space-y-1.5 flex-1">
+                          {(p.features ?? []).slice(0, 5).map((f) => (
+                            <li key={f} className="flex items-start gap-1.5 text-sm"><CheckCircle2 className="mt-0.5 size-4 shrink-0 text-primary" />{f}</li>
+                          ))}
+                        </ul>
+                        {/* the allowed-modules matrix — exactly which parts of the
+                            app this package unlocks */}
+                        <button type="button" onClick={() => setShowModules(expanded ? null : p.code)}
+                          aria-expanded={expanded}
+                          className="mt-3 inline-flex min-h-9 items-center gap-1 text-xs font-medium text-primary hover:underline"
+                        >
+                          <ChevronDown className={`size-3.5 transition-transform ${expanded ? "rotate-180" : ""}`} />
+                          {expanded ? "Hide the modules" : `See all ${p.moduleCount} included modules`}
+                        </button>
+                        {expanded && (
+                          <div className="mt-2 flex flex-wrap gap-1.5" role="list" aria-label={`${p.name} included modules`}>
+                            {p.moduleCodes.map((m) => (
+                              <span key={m} role="listitem" className="rounded-full border bg-card px-2 py-0.5 text-[11px] leading-5 text-muted-foreground">{moduleLabel(m)}</span>
+                            ))}
+                          </div>
+                        )}
+                        <div className="mt-5">
+                          <Button className="w-full min-h-11 gap-1.5" variant={popular ? "default" : "outline"} onClick={() => openSignup(p.code)}>
+                            Start free trial <ArrowRight className="size-4" />
+                          </Button>
+                          <p className="mt-2 text-center text-xs text-muted-foreground flex items-center justify-center gap-1">
+                            <Hourglass className="size-3" /> free until term end{p.maxStudents ? ` · up to ${p.maxStudents} students` : ""}
+                          </p>
+                        </div>
+                      </CardContent>
+                    </Card>
+                  </motion.div>
+                );
+              })}
+            </motion.div>
+            <div className="mt-8 grid gap-3 sm:grid-cols-3 text-sm text-muted-foreground">
+              <div className="flex items-start gap-2 rounded-xl border bg-card p-4"><Database className="mt-0.5 size-4 shrink-0 text-primary" /><span><strong className="text-foreground">Your own database.</strong> Every school&apos;s records live isolated in a private database — never shared, exportable anytime.</span></div>
+              <div className="flex items-start gap-2 rounded-xl border bg-card p-4"><Hourglass className="mt-0.5 size-4 shrink-0 text-primary" /><span><strong className="text-foreground">Never locked out mid-term.</strong> If a term ends unpaid you keep read access — settle when fee money lands.</span></div>
+              <div className="flex items-start gap-2 rounded-xl border bg-card p-4"><Banknote className="mt-0.5 size-4 shrink-0 text-primary" /><span><strong className="text-foreground">Pay like you collect.</strong> MoMo, bank transfer or card — per term, priced per student.</span></div>
+            </div>
+          </div>
+        </section>
+        )}
+
         {/* demo accounts — marketing copy carries working credentials, so it
             only renders when the deployment opts into demo mode */}
         {DEMO_MODE && (
-        <section id="demo" className="bg-secondary/40 py-16">
+        <section id="demo" className="py-16">
           <div className="mx-auto max-w-6xl px-4 sm:px-6">
             <motion.div initial={{ opacity: 0, y: 14 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, margin: "-40px" }} transition={{ duration: 0.5, ease: "easeOut" }} className="text-center max-w-2xl mx-auto mb-10">
               <Badge variant="secondary" className="mb-3">Try it now</Badge>

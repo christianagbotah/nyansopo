@@ -1,3 +1,4 @@
+import { tenantRoute } from "@/lib/tenant-route";
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getUser, canOperateSchool } from "@/lib/session";
@@ -10,7 +11,7 @@ import { getUser, canOperateSchool } from "@/lib/session";
 //   2. wave 54 — public: assets carrying a publicToken (kind SITE, shown on
 //      the public school website /site/{code}) are served unauthenticated
 //      via ?t={publicToken} — immutable + publicly cacheable.
-export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function GET_impl(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   if (!/^[A-Za-z0-9]{20,}$/.test(id)) return NextResponse.json({ error: "Not found" }, { status: 404 });
 
@@ -46,3 +47,4 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     },
   });
 }
+export const GET = tenantRoute(GET_impl);

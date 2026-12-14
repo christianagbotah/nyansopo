@@ -1,3 +1,4 @@
+import { tenantRoute } from "@/lib/tenant-route";
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { opsAuth } from "@/lib/ops-auth";
@@ -42,7 +43,7 @@ import { isMilestoneStage, recordStageCompletion } from "@/lib/graduation";
 type Decision = "PROMOTED" | "PROBATION" | "REPEAT";
 const DECISIONS: Decision[] = ["PROMOTED", "PROBATION", "REPEAT"];
 
-export async function GET(req: NextRequest) {
+async function GET_impl(req: NextRequest) {
   const url = new URL(req.url);
   const q = (k: string) => url.searchParams.get(k) ?? "";
   const schoolId = q("schoolId");
@@ -128,8 +129,9 @@ export async function GET(req: NextRequest) {
     summary,
   });
 }
+export const GET = tenantRoute(GET_impl);
 
-export async function POST(req: NextRequest) {
+async function POST_impl(req: NextRequest) {
   const body = await req.json().catch(() => ({}));
   const S = (v: unknown) => (typeof v === "string" ? v.trim() : "");
   const schoolId = S(body.schoolId);
@@ -270,3 +272,4 @@ export async function POST(req: NextRequest) {
 
   return NextResponse.json({ error: "Unknown action — use decide or rollover" }, { status: 400 });
 }
+export const POST = tenantRoute(POST_impl);

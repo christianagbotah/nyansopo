@@ -1,3 +1,4 @@
+import { tenantRoute } from "@/lib/tenant-route";
 import { NextRequest, NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
@@ -234,7 +235,7 @@ async function createPaymentSafely(data: Prisma.PaymentUncheckedCreateInput): Pr
   }
 }
 
-export async function POST(req: NextRequest) {
+async function POST_impl(req: NextRequest) {
   const started = Date.now();
   const user = await getUser(req);
   if (!user) return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
@@ -670,3 +671,4 @@ export async function POST(req: NextRequest) {
 
   return NextResponse.json({ results, syncedAt: new Date().toISOString(), deviceCode, conflicts: conflictsFiled, ...(rcpGrant ? { lease: rcpGrant } : {}), ...(grants.length ? { leases: grants } : {}) });
 }
+export const POST = tenantRoute(POST_impl);

@@ -1,3 +1,4 @@
+import { tenantRoute } from "@/lib/tenant-route";
 import { NextRequest, NextResponse } from "next/server";
 import { sortClassrooms } from "@/lib/classes";
 import { db } from "@/lib/db";
@@ -5,7 +6,7 @@ import { opsAuth } from "@/lib/ops-auth";
 import { recalcDailySubsidies, recalcProfileApplications } from "@/lib/discounts";
 
 // ── GET /api/school/[id]/ops/discounts — catalog + profiles + applications ──
-export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function GET_impl(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id: schoolId } = await params;
 
   /* ── wave 37 — beneficiaries (legacy benefit_category / beneficiary_list
@@ -212,9 +213,10 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     classrooms: classrooms.map((c) => ({ id: c.id, name: c.name })),
   });
 }
+export const GET = tenantRoute(GET_impl);
 
 // ── POST /api/school/[id]/ops/discounts ──
-export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function POST_impl(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id: schoolId } = await params;
   const body = await req.json().catch(() => ({}));
   const action: string = body.action;
@@ -515,3 +517,4 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
   return NextResponse.json({ error: "Unknown action" }, { status: 400 });
 }
+export const POST = tenantRoute(POST_impl);

@@ -1,3 +1,4 @@
+import { tenantRoute } from "@/lib/tenant-route";
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { opsAuth } from "@/lib/ops-auth";
@@ -33,7 +34,7 @@ import { buildResultsNotify, resultsNotifyVars, RESULTS_NOTIFY_DEFAULT_BODY } fr
    response reports what was attempted so the UI can be honest.
    ───────────────────────────────────────────────────────────── */
 
-export async function POST(req: NextRequest) {
+async function POST_impl(req: NextRequest) {
   const body = await req.json().catch(() => ({}));
   const S = (v: unknown) => (typeof v === "string" ? v.trim() : "");
   const schoolId = S(body.schoolId);
@@ -147,3 +148,4 @@ export async function POST(req: NextRequest) {
     notified,
   });
 }
+export const POST = tenantRoute(POST_impl);

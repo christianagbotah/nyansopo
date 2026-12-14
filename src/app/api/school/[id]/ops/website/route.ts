@@ -1,3 +1,4 @@
+import { tenantRoute } from "@/lib/tenant-route";
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { opsAuth } from "@/lib/ops-auth";
@@ -63,7 +64,7 @@ function parseSlider(json: string): Slide[] {
   }
 }
 
-export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function GET_impl(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id: schoolId } = await params;
   const auth = await opsAuth(req, schoolId, "GET", { perms: ["website.manage"] });
   if (!auth.ok) return auth.res;
@@ -111,8 +112,9 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     unread: unreadCount,
   });
 }
+export const GET = tenantRoute(GET_impl);
 
-export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function POST_impl(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id: schoolId } = await params;
   const auth = await opsAuth(req, schoolId, "POST", { perms: ["website.manage"] });
   if (!auth.ok) return auth.res;
@@ -371,6 +373,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
   return bad(`Unknown action: ${action}`);
 }
+export const POST = tenantRoute(POST_impl);
 
 async function schoolCode(schoolId: string): Promise<string> {
   const s = await db.school.findUnique({ where: { id: schoolId }, select: { code: true } });

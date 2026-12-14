@@ -1,0 +1,103 @@
+name: Release — native installers
+
+# Tag-driven native builds. The sandbox cannot compile Android/Electron
+# artifacts, so releases are built here and attached to the GitHub release.
+#
+# Setup (once, by the owner):
+#   Repo variables:  NYANSAPO_APP_ORIGIN = https://<deployed-origin>
+#   Optional secrets for signed release APK (else debug APK is attached):
+#     ANDROID_KEYSTORE_B64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+env:
+  NYANSAPO_APP_ORIGIN: ${{ vars.NYANSAPO_APP_ORIGIN || 'https://app.lightworldtech.com' }}
+
+jobs:
+  desktop:
+    name: Desktop (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+          - os: windows-latest
+          - os: macos-latest
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Bundle the production origin into the installer
+        shell: bash
+        run: printf '%s' "$NYANSAPO_APP_ORIGIN" > app-origin.txt
+
+      - name: Build installers
+        run: npx --yes electron-builder --publish never
+
+      - name: Attach artifacts to release
+        uses: softprops/action-gh-release@v2
+        if: startsWith(github.ref, 'refs/tags/')
+        with:
+          files: |
+            desktop/release/*.exe
+            desktop/release/*.dmg
+            desktop/release/*.AppImage
+            desktop/release/*.deb
+          draft: true
+
+  android:
+    name: Android APK
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Install dependencies + generate web shell
+        run: bun install --frozen-lockfile
+
+      - name: Add Android platform (generated fresh per build)
+        run: |
+          bunx --bun cap add android || bunx --bun cap sync android
+          bunx --bun cap sync android
+
+      - name: Assemble APK
+        run: |
+          cd android
+          if [ -n "${{ secrets.ANDROID_KEYSTORE_B64 }}" ]; then
+            echo "Signing with release keystore (secrets provided)"
+            echo "${{ secrets.ANDROID_KEYSTORE_B64 }}" | base64 -d > keystore.jks
+            ./gradlew assembleRelease \
+              -Pandroid.injected.signing.store.file=$(pwd)/keystore.jks \
+              -Pandroid.injected.signing.store.password=${{ secrets.ANDROID_KEYSTORE_PASSWORD }} \
+              -Pandroid.injected.signing.key.alias=${{ secrets.ANDROID_KEY_ALIAS }} \
+              -Pandroid.injected.signing.key.password=${{ secrets.ANDROID_KEY_PASSWORD }}
+            cp app/build/outputs/apk/release/app-release.apk ../nyansapo-release.apk
+          else
+            ./gradlew assembleDebug
+            cp app/build/outputs/apk/debug/app-debug.apk ../nyansapo-debug.apk
+          fi
+
+      - name: Attach APK to release
+        uses: softprops/action-gh-release@v2
+        if: startsWith(github.ref, 'refs/tags/')
+        with:
+          files: nyansapo-*.apk
+          draft: true

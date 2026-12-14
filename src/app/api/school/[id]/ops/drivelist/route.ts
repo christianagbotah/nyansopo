@@ -1,3 +1,4 @@
+import { tenantRoute } from "@/lib/tenant-route";
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { opsAuth } from "@/lib/ops-auth";
@@ -25,7 +26,7 @@ import { sortClassrooms } from "@/lib/classes";
 
 type DebtRow = { studentId: string; amountCents: number };
 
-export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function GET_impl(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id: schoolId } = await params;
   const auth = await opsAuth(req, schoolId, "GET", { perms: ["fees.view", "cashier.reports", "daily.collect"] });
   if (!auth.ok) return auth.res;
@@ -155,3 +156,4 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     classroomFilter: classroomFilter ?? null,
   });
 }
+export const GET = tenantRoute(GET_impl);

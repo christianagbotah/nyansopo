@@ -1,3 +1,4 @@
+import { tenantRoute } from "@/lib/tenant-route";
 import { NextRequest, NextResponse } from "next/server";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -44,7 +45,7 @@ const ROLE_MAP: [RegExp, string][] = [
   [/assist/i, "ASSISTANT"], [/teacher|tutor|instructor/i, "TEACHER"],
 ];
 
-export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function POST_impl(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id: schoolId } = await params;
   const auth = await opsAuth(req, schoolId, "POST", { perms: ["students.manage"] });
   if (!auth.ok) return auth.res;
@@ -62,6 +63,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   }
   return run(schoolId, auth.user.fullName ?? auth.user.email, body);
 }
+export const POST = tenantRoute(POST_impl);
 
 // ── analyse ──────────────────────────────────────────────────────────────
 async function analyze(req: NextRequest, schoolId: string) {
@@ -232,7 +234,7 @@ async function run(schoolId: string, actorName: string, body: any) {
 }
 
 /** GET — fetch a saved analysis (mapping UI reload). */
-export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function GET_impl(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id: schoolId } = await params;
   const auth = await opsAuth(req, schoolId, "GET", { perms: ["students.manage"] });
   if (!auth.ok) return auth.res;
@@ -241,3 +243,4 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
   if (!saved) return NextResponse.json({ error: "Not found" }, { status: 404 });
   return NextResponse.json({ token, tables: saved });
 }
+export const GET = tenantRoute(GET_impl);

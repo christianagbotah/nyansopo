@@ -1,3 +1,4 @@
+import { tenantRoute } from "@/lib/tenant-route";
 import { NextRequest, NextResponse } from "next/server";
 import { platformAuth } from "@/lib/platform-auth";
 import { PROVIDER_SETTINGS, PROVIDER_KEYS } from "@/lib/provider-registry";
@@ -13,7 +14,7 @@ import { db } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
 
-export async function GET(req: NextRequest) {
+async function GET_impl(req: NextRequest) {
   const auth = await platformAuth(req);
   if (!auth.ok) return auth.res;
   const rows = await db.providerSetting.findMany();
@@ -34,8 +35,9 @@ export async function GET(req: NextRequest) {
   );
   return NextResponse.json({ settings });
 }
+export const GET = tenantRoute(GET_impl);
 
-export async function POST(req: NextRequest) {
+async function POST_impl(req: NextRequest) {
   const auth = await platformAuth(req);
   if (!auth.ok) return auth.res;
   const body = await req.json().catch(() => ({}));
@@ -89,3 +91,4 @@ export async function POST(req: NextRequest) {
 
   return NextResponse.json({ error: `Unknown action: ${action}` }, { status: 400 });
 }
+export const POST = tenantRoute(POST_impl);

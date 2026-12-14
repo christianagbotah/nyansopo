@@ -1,3 +1,4 @@
+import { tenantRoute } from "@/lib/tenant-route";
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getUser } from "@/lib/session";
@@ -12,7 +13,7 @@ import { hashPassword, verifyPassword } from "@/lib/password";
 //    Self-service portal data — strictly scoped to the signed-in account:
 //    parents see only their linked children, students only their own record,
 //    staff only their own profile & payslips. ──
-export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function GET_impl(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id: schoolId } = await params;
   const user = await getUser(req);
   if (!user) return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
@@ -568,6 +569,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
 
   return NextResponse.json({ error: "Unknown view" }, { status: 400 });
 }
+export const GET = tenantRoute(GET_impl);
 
 /** The staff a parent/learner may message (wave 40): the head (SCHOOL_ADMIN
  *  with messages.use), the bursar (ACCOUNTANT), and — for parents — the class
@@ -600,7 +602,7 @@ async function allowedMessagingContacts(schoolId: string, user: { role: string; 
 //    Learners and parents request library books for the learner's own record:
 //    a student may only request for themself, a parent only for their linked
 //    children. The librarian then accepts/rejects from the library module. ──
-export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function POST_impl(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id: schoolId } = await params;
   const user = await getUser(req);
   if (!user) return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
@@ -1117,3 +1119,4 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
   return NextResponse.json({ error: "Unknown action" }, { status: 400 });
 }
+export const POST = tenantRoute(POST_impl);

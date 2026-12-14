@@ -1,3 +1,4 @@
+import { tenantRoute } from "@/lib/tenant-route";
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { opsAuth } from "@/lib/ops-auth";
@@ -567,7 +568,7 @@ function fallbackAnswer(range: DateRange | null, data: FinanceData): string {
   return lines.join(" ");
 }
 
-export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function POST_impl(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id: schoolId } = await params;
   // read-only question → overview-level access (school staff / association oversight)
   const auth = await opsAuth(req, schoolId, "GET");
@@ -788,3 +789,4 @@ ${JSON.stringify(data)}`
     data,
   });
 }
+export const POST = tenantRoute(POST_impl);

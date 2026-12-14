@@ -1,3 +1,4 @@
+import { tenantRoute } from "@/lib/tenant-route";
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { opsAuth } from "@/lib/ops-auth";
@@ -42,7 +43,7 @@ const isoDay = (d: Date | string | null | undefined): string | null => {
   return isNaN(date.getTime()) ? null : date.toISOString().slice(0, 10);
 };
 
-export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function GET_impl(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id: schoolId } = await params;
   const auth = await opsAuth(req, schoolId, "GET", { perms: ["alumni.view"] });
   if (!auth.ok) return auth.res;
@@ -200,8 +201,9 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     certificateTypes: { stage: STAGE_CERT_TYPE },
   });
 }
+export const GET = tenantRoute(GET_impl);
 
-export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function POST_impl(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id: schoolId } = await params;
   const auth = await opsAuth(req, schoolId, "POST", { perms: ["alumni.manage"] });
   if (!auth.ok) return auth.res;
@@ -398,3 +400,4 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
   return bad("Unknown action — use recordStage, updateStage, revertStage or graduateTerminal");
 }
+export const POST = tenantRoute(POST_impl);

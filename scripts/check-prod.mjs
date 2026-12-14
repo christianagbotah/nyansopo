@@ -18,6 +18,9 @@ else ok("trust-header auth disabled");
 if (!process.env.DATABASE_URL?.startsWith("postgresql")) bad("DATABASE_URL must point at the production Postgres cluster");
 else ok("DATABASE_URL set");
 
+if (!process.env.CONTROL_DATABASE_URL?.startsWith("postgresql")) bad("CONTROL_DATABASE_URL must point at the production control-plane database (SaaS tenants/plans/subscriptions)");
+else ok("CONTROL_DATABASE_URL set");
+
 if (process.env.SETTINGS_SECRET && process.env.SETTINGS_SECRET.length >= 16) ok("SETTINGS_SECRET set (provider-key encryption)");
 else ok("SETTINGS_SECRET not set — provider keys encrypt with SESSION_SECRET-derived key (fine)");
 

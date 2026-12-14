@@ -1,3 +1,4 @@
+import { tenantRoute } from "@/lib/tenant-route";
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { opsAuth } from "@/lib/ops-auth";
@@ -217,7 +218,7 @@ const toEvent = (e: any) => ({
 });
 
 // ── GET /api/school/[id]/ops/frontoffice — my | board | live | visitors | appointments | calls | postal | events | analytics ──
-export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function GET_impl(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id: schoolId } = await params;
   const sp = req.nextUrl.searchParams;
   const action = sp.get("action") ?? "board";
@@ -550,9 +551,10 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
 
   return bad("Unknown action", 400);
 }
+export const GET = tenantRoute(GET_impl);
 
 // ── POST /api/school/[id]/ops/frontoffice ──
-export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function POST_impl(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id: schoolId } = await params;
 
   let body: any;
@@ -1013,3 +1015,4 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
   return bad("Unknown action", 400);
 }
+export const POST = tenantRoute(POST_impl);

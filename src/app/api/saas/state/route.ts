@@ -1,3 +1,4 @@
+import { tenantRoute } from "@/lib/tenant-route";
 import { NextRequest, NextResponse } from "next/server";
 import { getUser, canOperateSchool } from "@/lib/session";
 import { isPlatformRole } from "@/lib/platform-auth";
@@ -12,7 +13,7 @@ import { db } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
 
-export async function GET(req: NextRequest) {
+async function GET_impl(req: NextRequest) {
   const schoolId = req.nextUrl.searchParams.get("schoolId");
   if (!schoolId) return NextResponse.json({ error: "schoolId required" }, { status: 400 });
   const user = await getUser(req);
@@ -24,3 +25,4 @@ export async function GET(req: NextRequest) {
   const state = await getSubscriptionState(schoolId);
   return NextResponse.json({ state });
 }
+export const GET = tenantRoute(GET_impl);

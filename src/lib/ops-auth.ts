@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getUser, canOperateSchool } from "@/lib/session";
 import { canAny } from "@/lib/rbac";
+import { moduleGate } from "@/lib/module-gate";
 
 export type OpsAuth =
   | { ok: true; user: NonNullable<Awaited<ReturnType<typeof getUser>>>; schoolId: string }
@@ -67,6 +68,8 @@ export async function opsAuth(req: NextRequest, schoolId: string, mode: "GET" | 
         };
       }
     }
+    const gate = await moduleGate(req, user.role);
+    if (gate) return { ok: false, res: gate };
     return { ok: true, user, schoolId };
   }
 
@@ -74,5 +77,7 @@ export async function opsAuth(req: NextRequest, schoolId: string, mode: "GET" | 
     ? canOperate && hasPerms
     : (canOperate && hasPerms) || nodeView;
   if (!viewOk) return { ok: false, res: NextResponse.json({ error: "Forbidden" }, { status: 403 }) };
+  const gate = await moduleGate(req, user.role);
+  if (gate) return { ok: false, res: gate };
   return { ok: true, user, schoolId };
 }

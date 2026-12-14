@@ -1,3 +1,4 @@
+import { tenantRoute } from "@/lib/tenant-route";
 import { NextRequest, NextResponse } from "next/server";
 import { sortClassrooms } from "@/lib/classes";
 import { db } from "@/lib/db";
@@ -18,7 +19,7 @@ import { postPayment } from "@/lib/accounting";
 const C = (cedis: number) => Math.round(cedis * 100);
 
 // ── GET /api/school/[id]/[resource] ───────────────────────────
-export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string; resource: string }> }) {
+async function GET_impl(req: NextRequest, { params }: { params: Promise<{ id: string; resource: string }> }) {
   const { id: schoolId, resource } = await params;
   const user = await getUser(req);
   if (!user) return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
@@ -315,6 +316,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
       return NextResponse.json({ error: "Unknown resource" }, { status: 404 });
   }
 }
+export const GET = tenantRoute(GET_impl);
 
 async function siblingNodeIds(nodeId: string): Promise<string[]> {
   const all = await db.associationNode.findMany();
@@ -328,7 +330,7 @@ async function siblingNodeIds(nodeId: string): Promise<string[]> {
 }
 
 // ── POST /api/school/[id]/[resource] ──────────────────────────
-export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string; resource: string }> }) {
+async function POST_impl(req: NextRequest, { params }: { params: Promise<{ id: string; resource: string }> }) {
   const { id: schoolId, resource } = await params;
   const user = await getUser(req);
   if (!user) return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
@@ -1281,3 +1283,4 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   }
   return NextResponse.json({ error: `Unknown action ${resource}:${action}` }, { status: 400 });
 }
+export const POST = tenantRoute(POST_impl);

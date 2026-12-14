@@ -14,7 +14,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { toast } from "@/hooks/use-toast";
-import { School, CreditCard, Hourglass, ReceiptText, AlertTriangle, Banknote, Pencil, Play, CalendarClock, Ban, CheckCircle2 } from "lucide-react";
+import { School, CreditCard, Hourglass, ReceiptText, AlertTriangle, Banknote, Pencil, Play, CalendarClock, Ban, CheckCircle2, Building2, ShieldCheck, PauseCircle, ArrowUpCircle, Hourglass as HourglassIcon, RefreshCw } from "lucide-react";
 
 const cedi = (cents: number) => `₵${(cents / 100).toFixed(2)}`;
 const fmtDate = (d: string | Date | null | undefined) =>
@@ -24,6 +24,20 @@ type Plan = { id: string; code: string; name: string; description: string; price
 type Sub = { id: string; schoolId: string; status: string; currentPeriodEnd: string | null; graceUntil: string | null; plan: Plan; school: { id: string; name: string; code: string } };
 type Payment = { id: string; amountCents: number; channel: string; reference: string | null; paidAt: string; recordedByName: string | null };
 type Invoice = { id: string; number: string; schoolId: string; termLabel: string; studentCount: number; amountCents: number; status: string; dueAt: string | null; paidAt: string | null; note: string | null; payments: Payment[]; subscription: { plan: Plan } | null };
+
+/* wave 113 — the control-plane operator rows */
+type TenantRow = {
+  id: string; slug: string; name: string; dbName: string; kind: string; status: string;
+  planCode: string; planName: string; pricePerStudentPerTermCents: number;
+  adminName: string; adminEmail: string; adminPhone: string | null;
+  town: string | null; region: string | null; trialStart: string | null; trialEnd: string | null;
+  createdAt: string; users: number; trialEnded: boolean; daysLeft: number | null;
+};
+type OperatorData = {
+  tenants: TenantRow[];
+  plans: { code: string; name: string; pricePerStudentPerTermCents: number; moduleCount: number }[];
+  summary: { schools: number; trialing: number; trialEnded: number; active: number; suspended: number; expired: number; users: number };
+};
 
 const STATUS_TONE: Record<string, "default" | "secondary" | "destructive" | "outline"> = {
   TRIALING: "secondary", ACTIVE: "default", PAST_DUE: "destructive", EXPIRED: "destructive", CANCELLED: "outline",
@@ -43,13 +57,38 @@ export function SaasBilling() {
   const [payChannel, setPayChannel] = useState("MOMO");
   const [payRef, setPayRef] = useState("");
 
-  const { schools } = useStore();
+  // wave 113 — control-plane operator console (SYSTEM_ADMIN only)
+  const [operator, setOperator] = useState<OperatorData | null>(null);
+  const [setPlanFor, setSetPlanFor] = useState<TenantRow | null>(null);
+  const [nextPlanCode, setNextPlanCode] = useState("");
+
+  const { schools, session } = useStore();
+  const isPlatformOperator = session?.role === "SYSTEM_ADMIN";
+  const loadOperator = () => {
+    apiGet<OperatorData>("/api/platform/tenants")
+      .then(setOperator)
+      .catch((e) => toast({ title: "Operator load failed", description: e.message, variant: "destructive" }));
+  };
   const load = () => {
     apiGet<typeof data>("/api/saas/billing")
       .then(setData)
       .catch((e) => toast({ title: "Load failed", description: e.message, variant: "destructive" }));
+    if (isPlatformOperator) loadOperator();
   };
   useEffect(load, []);
+
+  async function opAct(body: any, okMsg: string) {
+    setBusy(true);
+    try {
+      await apiPost("/api/platform/tenants", body);
+      toast({ title: okMsg });
+      loadOperator();
+      return true;
+    } catch (e: any) {
+      toast({ title: "Action failed", description: e?.message, variant: "destructive" });
+      return false;
+    } finally { setBusy(false); }
+  }
 
   async function act(body: any, okMsg: string) {
     setBusy(true);
@@ -67,6 +106,7 @@ export function SaasBilling() {
   const subscribedSchoolIds = useMemo(() => new Set((data?.subscriptions ?? []).map((s) => s.schoolId)), [data]);
   if (!data) return <LoadingBlock label="Loading billing…" />;
   const s = data.summary;
+  const os = operator?.summary;
 
   return (
     <div>
@@ -80,6 +120,7 @@ export function SaasBilling() {
           <TabsTrigger value="plans">Plans</TabsTrigger>
           <TabsTrigger value="subscriptions">Subscriptions</TabsTrigger>
           <TabsTrigger value="invoices">Invoices</TabsTrigger>
+          {isPlatformOperator && <TabsTrigger value="operator">Operator</TabsTrigger>}
         </TabsList>
 
         {/* ── Overview ── */}
@@ -210,7 +251,107 @@ export function SaasBilling() {
             </table>
           </div>
         </TabsContent>
+        {/* ── Operator (wave 113 — the control-plane console, SYSTEM_ADMIN only) ── */}
+        {isPlatformOperator && (
+        <TabsContent value="operator" className="mt-4 space-y-4">
+          {os && (
+            <div className="grid gap-4 grid-cols-2 lg:grid-cols-4">
+              <StatCard icon={<Building2 className="size-4" />} label="Tenant schools" value={os.schools} sub={`${operator?.tenants.reduce((a, t) => a + t.users, 0) ?? 0} indexed users`} />
+              <StatCard icon={<Hourglass className="size-4" />} label="Trialing" value={os.trialing} tone={os.trialEnded > 0 ? "danger" : "primary"} sub={os.trialEnded > 0 ? `${os.trialEnded} past trial end` : "all in window"} />
+              <StatCard icon={<ShieldCheck className="size-4" />} label="Active (paying)" value={os.active} />
+              <StatCard icon={<PauseCircle className="size-4" />} label="Suspended / expired" value={os.suspended + os.expired} tone={os.suspended + os.expired > 0 ? "danger" : "default"} />
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-4">
+            <div className="min-w-0">
+              <h3 className="text-sm font-semibold">Trial-end sweep</h3>
+              <p className="text-xs text-muted-foreground">Materializes the platform ledger: TRIALING tenants past their trial end become EXPIRED (reads stay open; writes stay 402 per the school-side enforcement).</p>
+            </div>
+            <Button size="sm" className="min-h-10" disabled={busy} onClick={() => opAct({ action: "tenant.sweep" }, "Sweep complete")}>
+              <RefreshCw className="mr-1 size-4" /> Run sweep
+            </Button>
+          </div>
+
+          <div className="overflow-x-auto rounded-xl border">
+            <table className="w-full min-w-[880px] text-sm">
+              <thead className="bg-muted/50 text-left text-xs text-muted-foreground">
+                <tr>
+                  <th className="p-3 font-medium">School</th><th className="p-3 font-medium">Plan</th><th className="p-3 font-medium">Status</th>
+                  <th className="p-3 font-medium">Trial ends</th><th className="p-3 font-medium">Admin</th><th className="p-3 font-medium">Database</th><th className="p-3 font-medium">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(operator?.tenants ?? []).map((t) => (
+                  <tr key={t.id} className={`border-t ${t.kind === "DEMO" ? "bg-muted/20" : ""}`}>
+                    <td className="p-3 font-medium">
+                      {t.name}{t.kind === "DEMO" && <Badge variant="outline" className="ml-2">demo</Badge>}
+                      <div className="text-xs text-muted-foreground">{t.town ? `${t.town}${t.region ? " · " + t.region : ""}` : t.slug}</div>
+                    </td>
+                    <td className="p-3">{t.planName} <span className="text-xs text-muted-foreground">({cedi(t.pricePerStudentPerTermCents)}/st/term)</span></td>
+                    <td className="p-3">
+                      <Badge variant={STATUS_TONE[t.status] ?? "outline"}>{t.status.replace("_", " ")}</Badge>
+                      {t.trialEnded && <div className="mt-1 text-xs font-medium text-destructive">trial elapsed</div>}
+                    </td>
+                    <td className="p-3">{fmtDate(t.trialEnd)}{t.daysLeft !== null && t.status === "TRIALING" ? <div className="text-xs text-muted-foreground">{t.daysLeft <= 0 ? "elapsed" : `${t.daysLeft}d left`}</div> : null}</td>
+                    <td className="p-3">
+                      {t.adminName}
+                      <div className="text-xs text-muted-foreground">{t.adminEmail}{t.adminPhone ? ` · ${t.adminPhone}` : ""}</div>
+                    </td>
+                    <td className="p-3 font-mono text-xs text-muted-foreground">{t.dbName}<div className="normal-case">{t.users} user{t.users === 1 ? "" : "s"}</div></td>
+                    <td className="p-3">
+                      {t.kind === "SCHOOL" && (
+                      <div className="flex flex-wrap gap-1.5">
+                        {t.status !== "ACTIVE" && t.status !== "SUSPENDED" && (
+                          <Button size="sm" variant="outline" className="min-h-9" disabled={busy} onClick={() => opAct({ action: "tenant.activate", tenantId: t.id }, `${t.name} activated — one term of access`)}><Play className="mr-1 size-3.5" /> Activate</Button>
+                        )}
+                        {t.status === "TRIALING" && !t.trialEnded && (
+                          <Button size="sm" variant="outline" className="min-h-9" disabled={busy} onClick={() => opAct({ action: "tenant.extend-trial", tenantId: t.id, days: 30 }, "Trial extended by 30 days")}><HourglassIcon className="mr-1 size-3.5" /> +30d</Button>
+                        )}
+                        <Button size="sm" variant="outline" className="min-h-9" disabled={busy} onClick={() => { setSetPlanFor(t); setNextPlanCode(t.planCode); }}><ArrowUpCircle className="mr-1 size-3.5" /> Set plan</Button>
+                        {t.status !== "SUSPENDED" ? (
+                          <Button size="sm" variant="ghost" className="min-h-9 text-destructive" disabled={busy} onClick={() => opAct({ action: "tenant.suspend", tenantId: t.id }, `${t.name} suspended — sign-ins refused`)}><Ban className="mr-1 size-3.5" /> Suspend</Button>
+                        ) : (
+                          <Button size="sm" variant="ghost" className="min-h-9" disabled={busy} onClick={() => opAct({ action: "tenant.activate", tenantId: t.id }, `${t.name} restored`)}><CheckCircle2 className="mr-1 size-3.5" /> Restore</Button>
+                        )}
+                      </div>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </TabsContent>
+        )}
       </Tabs>
+
+      {/* ── wave 113 · operator set-plan ── */}
+      <Dialog open={!!setPlanFor} onOpenChange={(o) => !o && setSetPlanFor(null)}>
+        <DialogContent className="max-w-md">
+          <DialogHeader><DialogTitle>Set package — {setPlanFor?.name}</DialogTitle></DialogHeader>
+          <div className="grid gap-3">
+            <p className="text-sm text-muted-foreground">
+              Changes the school&apos;s package everywhere: the control-plane row, the plan mirrored into their own database, and the module scope their sidebar and APIs enforce. Current: <strong>{setPlanFor?.planName}</strong>.
+            </p>
+            <div>
+              <label className="mb-1 block text-xs font-medium">Package</label>
+              <Select value={nextPlanCode} onValueChange={setNextPlanCode}>
+                <SelectTrigger className="min-h-11"><SelectValue placeholder="Choose a package" /></SelectTrigger>
+                <SelectContent>
+                  {(operator?.plans ?? []).map((p) => (
+                    <SelectItem key={p.code} value={p.code}>{p.name} — {cedi(p.pricePerStudentPerTermCents)}/student/term · {p.moduleCount} modules</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setSetPlanFor(null)}>Cancel</Button>
+            <Button disabled={busy || !nextPlanCode || nextPlanCode === setPlanFor?.planCode} onClick={() => opAct({ action: "tenant.set-plan", tenantId: setPlanFor?.id, planCode: nextPlanCode }, "Package updated — module scope applies on their next load").then((ok) => ok && setSetPlanFor(null))}>Update package</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* ── plan editor ── */}
       <Dialog open={!!planDraft} onOpenChange={(o) => !o && setPlanDraft(null)}>

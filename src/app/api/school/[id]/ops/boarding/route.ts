@@ -1,3 +1,4 @@
+import { tenantRoute } from "@/lib/tenant-route";
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { opsAuth } from "@/lib/ops-auth";
@@ -26,7 +27,7 @@ const enumVal = (v: unknown, allowed: string[]): string | null => {
 const bad = (error: string, status = 400) => NextResponse.json({ error }, { status });
 
 // ── GET /api/school/[id]/ops/boarding — houses, dorms, beds, stats, boarders in one payload ──
-export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function GET_impl(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id: schoolId } = await params;
   const auth = await opsAuth(req, schoolId, "GET", { perms: ["boarding.view"] });
   if (!auth.ok) return auth.res;
@@ -179,6 +180,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     teachingStaff,
   });
 }
+export const GET = tenantRoute(GET_impl);
 
 // ── shared validators ─────────────────────────────────────────
 async function checkHouseMaster(schoolId: string, staffId: string): Promise<string | null> {
@@ -194,7 +196,7 @@ async function checkLearner(schoolId: string, studentId: string): Promise<string
 }
 
 // ── POST /api/school/[id]/ops/boarding — CRUD + assignment actions ──
-export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function POST_impl(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id: schoolId } = await params;
   const body = await req.json().catch(() => ({}));
   const action: string = body.action;
@@ -496,3 +498,4 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
   return bad("Unknown action");
 }
+export const POST = tenantRoute(POST_impl);

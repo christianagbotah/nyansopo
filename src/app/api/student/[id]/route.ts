@@ -1,9 +1,10 @@
+import { tenantRoute } from "@/lib/tenant-route";
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getUser, canOperateSchool } from "@/lib/session";
 
 // GET /api/student/[id] — 360° profile across the network
-export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function GET_impl(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const user = await getUser(req);
   if (!user) return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
@@ -70,9 +71,10 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     risk: student.riskScores[0] ? { score: student.riskScores[0].score, level: student.riskScores[0].level, factors: JSON.parse(student.riskScores[0].factorsJson), recommendation: student.riskScores[0].recommendation } : null,
   });
 }
+export const GET = tenantRoute(GET_impl);
 
 // POST /api/student/[id] — actions: withdraw, release-transfer, decline-transfer
-export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function POST_impl(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const user = await getUser(req);
   if (!user) return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
@@ -105,3 +107,4 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   }
   return NextResponse.json({ error: "Unknown action" }, { status: 400 });
 }
+export const POST = tenantRoute(POST_impl);

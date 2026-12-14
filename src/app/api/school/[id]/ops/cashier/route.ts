@@ -1,3 +1,4 @@
+import { tenantRoute } from "@/lib/tenant-route";
 import { NextRequest, NextResponse } from "next/server";
 import { sortClassrooms } from "@/lib/classes";
 import { db } from "@/lib/db";
@@ -14,7 +15,7 @@ import { dailyServicesReceipt, invoicePaymentReceipt } from "@/lib/receipt-paylo
 //  disable the card, 100% discounts hide it, transport riders get the transport
 //  card, open invoices join as termly cards.
 //  (default) → cashier console stats (iEduPro parity) ──
-export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function GET_impl(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id: schoolId } = await params;
   const url = new URL(req.url);
   const action = url.searchParams.get("action") ?? "";
@@ -164,12 +165,13 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     })).map((e) => ({ id: e.student.id, name: `${e.student.firstName} ${e.student.lastName}`, index: e.student.nyansapoIndex, classroom: e.classroom.name })),
   });
 }
+export const GET = tenantRoute(GET_impl);
 
 // ── POST /api/school/[id]/ops/cashier ──
 //    action=ledger          student ledger lookup (cashier.reports)
 //    action=receipt-payload reprint one counter receipt (any collecting right)
 //    action=void-payment    reverse a payment end-to-end (collecting right) ──
-export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function POST_impl(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id: schoolId } = await params;
   const body = await req.json().catch(() => ({}));
   const action = String(body.action ?? "");
@@ -261,6 +263,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     closing: bal,
   });
 }
+export const POST = tenantRoute(POST_impl);
 
 /* ─────────────────────────────────────────────────────────────
    FEE COLLECTION PORTAL — student-info (wave 10)

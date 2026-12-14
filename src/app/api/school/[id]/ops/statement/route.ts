@@ -1,3 +1,4 @@
+import { tenantRoute } from "@/lib/tenant-route";
 /* ─────────────────────────────────────────────────────────────
    Wave 105 — public statement links for guardians.
 
@@ -23,7 +24,7 @@ import { opsAuth } from "@/lib/ops-auth";
 import { audit } from "@/lib/audit";
 import { publicStatementUrl } from "@/lib/urls";
 
-export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function POST_impl(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id: schoolId } = await params;
   const body = await req.json().catch(() => ({}));
   const action = String(body?.action ?? "link");
@@ -65,3 +66,4 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   const url = publicStatementUrl(token);
   return NextResponse.json({ ok: true, url, rotated: action === "rotate" && !!student.statementToken, configured: !!url });
 }
+export const POST = tenantRoute(POST_impl);

@@ -1,0 +1,22 @@
+# ── Nyansapo edge proxy (optional) ─────────────────────────────────────────
+# Automatic HTTPS via Let's Encrypt. Mount as ./docker/Caddyfile into caddy.
+# Set NYANSAPO_DOMAIN in the environment (e.g. app.lightworldtech.com).
+#
+# Tenant subdomains: customer schools get <slug>.{NYANSAPO_TENANT_SUFFIX}
+# (see DEPLOY.md — Cloudflare DNS records are created by the app itself via
+# the Cloudflare API; Caddy needs only a wildcard below that suffix).
+
+{$NYANSAPO_DOMAIN} {
+	encode zstd gzip
+	reverse_proxy app:3000
+}
+
+# wildcard for tenant subdomains (DNS-01 required for wildcard TLS;
+# set CLOUDFLARE_API_TOKEN + NYANSAPO_TENANT_SUFFIX to enable)
+*.{$NYANSAPO_TENANT_SUFFIX} {
+	encode zstd gzip
+	tls {
+		dns cloudflare {$CLOUDFLARE_API_TOKEN}
+	}
+	reverse_proxy app:3000
+}

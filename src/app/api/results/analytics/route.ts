@@ -1,3 +1,4 @@
+import { tenantRoute } from "@/lib/tenant-route";
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { opsAuth } from "@/lib/ops-auth";
@@ -25,7 +26,7 @@ const bandColor = (grade: string): string =>
       ? "amber"
       : "red";
 
-export async function GET(req: NextRequest) {
+async function GET_impl(req: NextRequest) {
   const url = new URL(req.url);
   const q = (k: string) => url.searchParams.get(k) ?? "";
   const schoolId = q("schoolId");
@@ -139,3 +140,4 @@ export async function GET(req: NextRequest) {
     weakSubjects: subjects.filter((s) => s.passRate !== null && s.passRate < 50).map((s) => ({ name: s.name, passRate: s.passRate })),
   });
 }
+export const GET = tenantRoute(GET_impl);

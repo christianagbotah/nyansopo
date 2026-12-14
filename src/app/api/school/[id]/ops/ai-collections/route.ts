@@ -1,3 +1,4 @@
+import { tenantRoute } from "@/lib/tenant-route";
 // ─────────────────────────────────────────────────────────────
 // AI COLLECTIONS CAMPAIGN (task 88-b) — the bursar's fee-chasing
 // copilot, grounded in VERIFIED billing facts pulled schoolId-scoped
@@ -164,7 +165,7 @@ async function loadFamilies(schoolId: string, studentIds: string[], termId: stri
   return families;
 }
 
-export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function POST_impl(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id: schoolId } = await params;
   const body = await req.json().catch(() => ({}));
   const action = String(body?.action ?? "draft");
@@ -183,6 +184,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     return NextResponse.json({ error: `Collections campaign failed: ${e?.message ?? "unknown"}` }, { status: 500 });
   }
 }
+export const POST = tenantRoute(POST_impl);
 
 /** One batched LLM call → one gentle single-SMS draft per family,
  *  grounded strictly in the verified numbers; deterministic template

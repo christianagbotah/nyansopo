@@ -1,3 +1,4 @@
+import { tenantRoute } from "@/lib/tenant-route";
 import { NextRequest, NextResponse } from "next/server";
 import { sortClassrooms } from "@/lib/classes";
 import { db } from "@/lib/db";
@@ -10,7 +11,7 @@ import { audit } from "@/lib/audit";
 import { canAny } from "@/lib/rbac";
 
 // ── GET /api/school/[id]/ops/sms — settings, templates, history, audiences ──
-export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function GET_impl(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id: schoolId } = await params;
   const auth = await opsAuth(req, schoolId, "GET", { perms: ["sms.view"] });
   if (!auth.ok) return auth.res;
@@ -69,9 +70,10 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     automations: automations.map((a) => ({ id: a.id, name: a.name, trigger: a.trigger, recipients: a.recipients, body: a.body, offsetDays: a.offsetDays, active: a.active, lastRunAt: a.lastRunAt, sentCount: a.sentCount })),
   });
 }
+export const GET = tenantRoute(GET_impl);
 
 // ── POST /api/school/[id]/ops/sms ──
-export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function POST_impl(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id: schoolId } = await params;
   const body = await req.json().catch(() => ({}));
   const action: string = body.action;
@@ -345,3 +347,4 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
   return NextResponse.json({ error: "Unknown action" }, { status: 400 });
 }
+export const POST = tenantRoute(POST_impl);
