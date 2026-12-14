@@ -36,8 +36,14 @@ PG=down SEEDED=unknown COMMIT=none PUSH=skipped LOCAL=unknown ORIGIN=unknown SER
 #         carries GH_TOKEN — the worktree survives recycles, so a git-ignored
 #         token file (.zscripts/gh-token, chmod 600) keeps scheduled pushes
 #         alive without manual intervention.
-if [ -z "${GH_TOKEN:-}" ] && [ -s "$ROOT/.zscripts/gh-token" ]; then
-  GH_TOKEN="$(cat "$ROOT/.zscripts/gh-token")"
+if [ -z "${GH_TOKEN:-}" ]; then
+  # .log-suffixed name survives recycles (the sweep preserves *.log but eats
+  # other untracked files — plain .zscripts/gh-token kept disappearing)
+  if [ -s "$ROOT/.zscripts/gh-token.log" ]; then
+    GH_TOKEN="$(cat "$ROOT/.zscripts/gh-token.log")"
+  elif [ -s "$ROOT/.zscripts/gh-token" ]; then
+    GH_TOKEN="$(cat "$ROOT/.zscripts/gh-token")"
+  fi
 fi
 #         GH_TOKEN, when present, ALWAYS wins over the stored credential: a stale
 #         store entry (revoked token) must not suppress a fresh env token.
