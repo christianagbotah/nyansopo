@@ -105,3 +105,12 @@ scripts/iedupro-research/auth.json
 
 # runtime PID of the dev server (rewritten on every restart)
 .zscripts/dev.pid
+!/scripts/pg/init-control.sh
+.zscripts/probe/
+
+# production secrets & harness state (never commit)
+.env.production
+.zscripts/.harness-session-secret
+
+# durable GitHub PAT for scheduled safety-net pushes (recycles wipe ~/.git-credentials)
+.zscripts/gh-token

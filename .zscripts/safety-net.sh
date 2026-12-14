@@ -32,11 +32,25 @@ echo "=== safety-net $(date '+%F %T') ==="
 PG=down SEEDED=unknown COMMIT=none PUSH=skipped LOCAL=unknown ORIGIN=unknown SERVER=down BK=skipped
 
 # --- 0. git credentials (self-heal if GH_TOKEN provided in env; no secrets in repo) --
-if [ ! -s "$HOME/.git-credentials" ] && [ -n "${GH_TOKEN:-}" ]; then
+#         Durable token: recycles wipe ~/.git-credentials and the cron env never
+#         carries GH_TOKEN — the worktree survives recycles, so a git-ignored
+#         token file (.zscripts/gh-token, chmod 600) keeps scheduled pushes
+#         alive without manual intervention.
+if [ -z "${GH_TOKEN:-}" ] && [ -s "$ROOT/.zscripts/gh-token" ]; then
+  GH_TOKEN="$(cat "$ROOT/.zscripts/gh-token")"
+fi
+#         GH_TOKEN, when present, ALWAYS wins over the stored credential: a stale
+#         store entry (revoked token) must not suppress a fresh env token.
+if [ -n "${GH_TOKEN:-}" ]; then
   printf 'https://christianagbotah:%s@github.com\n' "$GH_TOKEN" > "$HOME/.git-credentials"
   chmod 600 "$HOME/.git-credentials"
 fi
 git config --global credential.helper store 2>/dev/null || true
+
+# --- 0a. restore the commit identity: recycles wipe the global gitconfig, and a
+#         default "Z User <z@container>" identity would silently corrupt authorship ----
+git config --global user.name zai-coder 2>/dev/null || true
+git config --global user.email zai@nyansapo.gh 2>/dev/null || true
 
 # --- 0b. sanitize the remote URL: sandbox recycles restore stale .git/config blobs
 #         with an expired token embedded in the remote URL; URL-embedded credentials
@@ -84,6 +98,17 @@ if [ "$PG" = "up" ] && [ "$SEEDED" = "0" ]; then
     SEEDED=reseeded
   else
     SEEDED=reseed-failed
+  fi
+fi
+
+# --- 3a-2. SaaS control plane (wave 111) — plans, tenants, the login index ---
+#           idempotent; recycles wipe the control database along with everything
+#           else, so it is re-created/seeded on every cycle
+if [ "$PG" = "up" ]; then
+  if bash "$ROOT/scripts/pg/init-control.sh" >/dev/null 2>&1; then
+    echo "CONTROL=ok"
+  else
+    echo "CONTROL=failed"
   fi
 fi
 
