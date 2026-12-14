@@ -61,6 +61,12 @@ restart_dev() {
   [ -n "$pids" ] && kill -9 $pids 2>/dev/null
   sleep 1
   rm -f dev.log
+  # recycles wipe node_modules wholesale (untracked dir) — a revive without
+  # deps boots into instant crash; reinstall (fast, cached) before spawning.
+  if [ ! -d "$ROOT/node_modules/next" ]; then
+    echo "$(date '+%F %T') loop: node_modules missing — reinstalling" >> "$LOG"
+    bun install >> "$LOG" 2>&1
+  fi
   if [ "$fail_streak" -ge 2 ]; then
     echo "$(date '+%F %T') loop: $fail_streak failed settles — clearing turbopack cache" >> "$LOG"
     rm -rf "$ROOT/.next/cache"
