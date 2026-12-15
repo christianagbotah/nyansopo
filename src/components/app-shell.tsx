@@ -22,6 +22,7 @@ import { flushQueue } from "@/lib/api";
 import { NotificationBell } from "@/components/notification-bell";
 import { CommandPalette } from "@/components/command-palette";
 import { MetroMenu, MetroEdgeTrigger } from "@/components/metro-menu";
+import { HelpCenter } from "@/components/help-center";
 import { PAGE_INDEX, type PageEntry } from "@/lib/page-index";
 import { PageTransition } from "@/components/motion";
 
@@ -110,7 +111,7 @@ import {
   MessagesSquare, Landmark as LedgerIcon, DatabaseBackup, Gavel, HeartPulse, Stethoscope, Ruler, Trophy, Footprints,
   DoorOpen, CalendarClock, FileBadge, History, Truck, AlarmClock, Globe, BadgeCheck, ClipboardCheck,
   BookPlus, HandHeart, Store, Radar, BadgePercent, CreditCard, KeyRound, Rocket, ScrollText, Megaphone,
-  UsersRound,
+  UsersRound, CircleHelp,
 } from "lucide-react";
 
 type NavLeaf = { id: string; label: string; icon?: any; target?: NavTarget };
@@ -394,6 +395,15 @@ export function AppShell() {
   });
   const [navOpen, setNavOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  /* wave 123 — the Help Center drawer (button in the topbar + F1 anywhere) */
+  const [helpOpen, setHelpOpen] = useState(false);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "F1") { e.preventDefault(); setHelpOpen(true); }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, []);
   const [metroOpen, setMetroOpen] = useState(false);
   /* sidebar rail: "auto" collapses only on the fee collection portal
      (Cashier › Collection portal — the CI3 portal is a full-width console),
@@ -1211,6 +1221,17 @@ export function AppShell() {
               {theme === "light" ? <Moon className="size-4.5" /> : <Sun className="size-4.5" />}
             </Button>
 
+            {/* wave 123 — Help Center: searchable task guides, role-aware,
+                deep-links into the module a guide describes (also F1 anywhere) */}
+            <Button
+              size="lg" variant="ghost" className="size-10 p-0"
+              title="Help & guides (F1)"
+              aria-label="Open the help center"
+              onClick={() => setHelpOpen(true)}
+            >
+              <CircleHelp className="size-4.5" />
+            </Button>
+
             {/* user */}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
@@ -1410,6 +1431,15 @@ export function AppShell() {
         setOpen={setPaletteOpen}
         onToggleTheme={toggleTheme}
         theme={theme}
+        onOpenHelp={() => setHelpOpen(true)}
+      />
+
+      {/* wave 123 — the Help Center: the in-app knowledge base (F1) */}
+      <HelpCenter
+        open={helpOpen}
+        onOpenChange={setHelpOpen}
+        currentModule={module}
+        onNavigate={(m, t) => { setModule(m, t ? { tab: t } : undefined); setHelpOpen(false); }}
       />
 
       {/* wave 55 — the machine is the school bell: fire timetabled siren rings

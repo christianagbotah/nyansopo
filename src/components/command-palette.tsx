@@ -10,7 +10,7 @@ import { useEffect, useMemo, useState } from "react";
 import {
   CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandSeparator,
 } from "@/components/ui/command";
-import { RefreshCcw, Moon, Sun, LogOut, Search } from "lucide-react";
+import { RefreshCcw, Moon, Sun, LogOut, Search, CircleHelp } from "lucide-react";
 import { useStore, type ModuleId, type NavTarget } from "@/lib/store";
 import { flushQueue, apiGet } from "@/lib/api";
 import { toast } from "@/hooks/use-toast";
@@ -20,13 +20,14 @@ type PaletteNavItem = { id: string; label: string; icon: any; target?: NavTarget
 type StudentHit = { id: string; name: string; nyansapoIndex: string; classroom: string; classroomId: string | null };
 
 export function CommandPalette({
-  items, open, setOpen, onToggleTheme, theme,
+  items, open, setOpen, onToggleTheme, theme, onOpenHelp,
 }: {
   items: PaletteNavItem[];
   open: boolean;
   setOpen: React.Dispatch<React.SetStateAction<boolean>>;
   onToggleTheme: () => void;
   theme: string;
+  onOpenHelp: () => void;
 }) {
   const { setModule, logout, queue, session, currentSchoolId } = useStore();
   const [query, setQuery] = useState("");
@@ -147,6 +148,10 @@ export function CommandPalette({
             <CommandItem value="toggle theme dark light" onSelect={() => run(onToggleTheme)}>
               {theme === "light" ? <Moon className="size-4 text-muted-foreground" /> : <Sun className="size-4 text-muted-foreground" />}
               <span>Switch to {theme === "light" ? "dark" : "light"} theme</span>
+            </CommandItem>
+            <CommandItem value="help guides manual f1 how to" onSelect={() => run(onOpenHelp)}>
+              <CircleHelp className="size-4 text-muted-foreground" />
+              <span>Help &amp; guides (F1)</span>
             </CommandItem>
             <CommandItem value="sign out logout" onSelect={() => run(() => { logout(); toast({ title: "Signed out" }); })}>
               <LogOut className="size-4 text-muted-foreground" />
