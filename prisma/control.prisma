@@ -64,6 +64,42 @@ model Tenant {
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
   indexEntries UserIndex[]
+  invoices   TenantInvoice[]
+}
+
+/* ── Platform money ledger (wave 115) ────────────────────────────────────
+ * The control plane is the platform's financial source of truth: what each
+ * tenant was billed, what was collected, through which channel. Mirrors the
+ * wave-90 school-side invoice shape (NSB-…, per-student-per-term pricing)
+ * but lives here so the platform can see its own revenue across every
+ * tenant database. Settling an invoice is the same event as activating the
+ * tenant — the money IS the switch. */
+model TenantInvoice {
+  id           String   @id @default(cuid())
+  number       String   @unique // NSP-2026-000001 — platform invoice sequence
+  tenantId     String
+  tenant       Tenant   @relation(fields: [tenantId], references: [id])
+  planCode     String // plan at billing time
+  termLabel    String // "Term 1 2026/27"
+  studentCount Int // live count from the tenant database at billing time
+  amountCents  Int // plan ₵/student/term × studentCount (integer pesewas)
+  status       String   @default("SENT") // SENT | PAID | VOID
+  dueAt        DateTime?
+  paidAt       DateTime?
+  note         String?
+  createdAt    DateTime @default(now())
+  payments     TenantPayment[]
+}
+
+model TenantPayment {
+  id          String   @id @default(cuid())
+  invoiceId   String
+  invoice     TenantInvoice @relation(fields: [invoiceId], references: [id])
+  amountCents Int
+  channel     String // MOMO | PAYSTACK | FLUTTERWAVE | BANK | CASH
+  reference   String? // MoMo transaction id / teller number
+  recordedBy  String // operator email — the audit trail
+  recordedAt  DateTime @default(now())
 }
 
 model UserIndex {

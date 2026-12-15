@@ -24,6 +24,22 @@ export type Plan = $Result.DefaultSelection<Prisma.$PlanPayload>
  */
 export type Tenant = $Result.DefaultSelection<Prisma.$TenantPayload>
 /**
+ * Model TenantInvoice
+ * ── Platform money ledger (wave 115) ────────────────────────────────────
+ *  * The control plane is the platform's financial source of truth: what each
+ *  * tenant was billed, what was collected, through which channel. Mirrors the
+ *  * wave-90 school-side invoice shape (NSB-…, per-student-per-term pricing)
+ *  * but lives here so the platform can see its own revenue across every
+ *  * tenant database. Settling an invoice is the same event as activating the
+ *  * tenant — the money IS the switch.
+ */
+export type TenantInvoice = $Result.DefaultSelection<Prisma.$TenantInvoicePayload>
+/**
+ * Model TenantPayment
+ * 
+ */
+export type TenantPayment = $Result.DefaultSelection<Prisma.$TenantPaymentPayload>
+/**
  * Model UserIndex
  * 
  */
@@ -166,6 +182,26 @@ export class PrismaClient<
     * ```
     */
   get tenant(): Prisma.TenantDelegate<ExtArgs, ClientOptions>;
+
+  /**
+   * `prisma.tenantInvoice`: Exposes CRUD operations for the **TenantInvoice** model.
+    * Example usage:
+    * ```ts
+    * // Fetch zero or more TenantInvoices
+    * const tenantInvoices = await prisma.tenantInvoice.findMany()
+    * ```
+    */
+  get tenantInvoice(): Prisma.TenantInvoiceDelegate<ExtArgs, ClientOptions>;
+
+  /**
+   * `prisma.tenantPayment`: Exposes CRUD operations for the **TenantPayment** model.
+    * Example usage:
+    * ```ts
+    * // Fetch zero or more TenantPayments
+    * const tenantPayments = await prisma.tenantPayment.findMany()
+    * ```
+    */
+  get tenantPayment(): Prisma.TenantPaymentDelegate<ExtArgs, ClientOptions>;
 
   /**
    * `prisma.userIndex`: Exposes CRUD operations for the **UserIndex** model.
@@ -619,6 +655,8 @@ export namespace Prisma {
   export const ModelName: {
     Plan: 'Plan',
     Tenant: 'Tenant',
+    TenantInvoice: 'TenantInvoice',
+    TenantPayment: 'TenantPayment',
     UserIndex: 'UserIndex'
   };
 
@@ -638,7 +676,7 @@ export namespace Prisma {
       omit: GlobalOmitOptions
     }
     meta: {
-      modelProps: "plan" | "tenant" | "userIndex"
+      modelProps: "plan" | "tenant" | "tenantInvoice" | "tenantPayment" | "userIndex"
       txIsolationLevel: Prisma.TransactionIsolationLevel
     }
     model: {
@@ -787,6 +825,154 @@ export namespace Prisma {
           count: {
             args: Prisma.TenantCountArgs<ExtArgs>
             result: $Utils.Optional<TenantCountAggregateOutputType> | number
+          }
+        }
+      }
+      TenantInvoice: {
+        payload: Prisma.$TenantInvoicePayload<ExtArgs>
+        fields: Prisma.TenantInvoiceFieldRefs
+        operations: {
+          findUnique: {
+            args: Prisma.TenantInvoiceFindUniqueArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$TenantInvoicePayload> | null
+          }
+          findUniqueOrThrow: {
+            args: Prisma.TenantInvoiceFindUniqueOrThrowArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$TenantInvoicePayload>
+          }
+          findFirst: {
+            args: Prisma.TenantInvoiceFindFirstArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$TenantInvoicePayload> | null
+          }
+          findFirstOrThrow: {
+            args: Prisma.TenantInvoiceFindFirstOrThrowArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$TenantInvoicePayload>
+          }
+          findMany: {
+            args: Prisma.TenantInvoiceFindManyArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$TenantInvoicePayload>[]
+          }
+          create: {
+            args: Prisma.TenantInvoiceCreateArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$TenantInvoicePayload>
+          }
+          createMany: {
+            args: Prisma.TenantInvoiceCreateManyArgs<ExtArgs>
+            result: BatchPayload
+          }
+          createManyAndReturn: {
+            args: Prisma.TenantInvoiceCreateManyAndReturnArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$TenantInvoicePayload>[]
+          }
+          delete: {
+            args: Prisma.TenantInvoiceDeleteArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$TenantInvoicePayload>
+          }
+          update: {
+            args: Prisma.TenantInvoiceUpdateArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$TenantInvoicePayload>
+          }
+          deleteMany: {
+            args: Prisma.TenantInvoiceDeleteManyArgs<ExtArgs>
+            result: BatchPayload
+          }
+          updateMany: {
+            args: Prisma.TenantInvoiceUpdateManyArgs<ExtArgs>
+            result: BatchPayload
+          }
+          updateManyAndReturn: {
+            args: Prisma.TenantInvoiceUpdateManyAndReturnArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$TenantInvoicePayload>[]
+          }
+          upsert: {
+            args: Prisma.TenantInvoiceUpsertArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$TenantInvoicePayload>
+          }
+          aggregate: {
+            args: Prisma.TenantInvoiceAggregateArgs<ExtArgs>
+            result: $Utils.Optional<AggregateTenantInvoice>
+          }
+          groupBy: {
+            args: Prisma.TenantInvoiceGroupByArgs<ExtArgs>
+            result: $Utils.Optional<TenantInvoiceGroupByOutputType>[]
+          }
+          count: {
+            args: Prisma.TenantInvoiceCountArgs<ExtArgs>
+            result: $Utils.Optional<TenantInvoiceCountAggregateOutputType> | number
+          }
+        }
+      }
+      TenantPayment: {
+        payload: Prisma.$TenantPaymentPayload<ExtArgs>
+        fields: Prisma.TenantPaymentFieldRefs
+        operations: {
+          findUnique: {
+            args: Prisma.TenantPaymentFindUniqueArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$TenantPaymentPayload> | null
+          }
+          findUniqueOrThrow: {
+            args: Prisma.TenantPaymentFindUniqueOrThrowArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$TenantPaymentPayload>
+          }
+          findFirst: {
+            args: Prisma.TenantPaymentFindFirstArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$TenantPaymentPayload> | null
+          }
+          findFirstOrThrow: {
+            args: Prisma.TenantPaymentFindFirstOrThrowArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$TenantPaymentPayload>
+          }
+          findMany: {
+            args: Prisma.TenantPaymentFindManyArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$TenantPaymentPayload>[]
+          }
+          create: {
+            args: Prisma.TenantPaymentCreateArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$TenantPaymentPayload>
+          }
+          createMany: {
+            args: Prisma.TenantPaymentCreateManyArgs<ExtArgs>
+            result: BatchPayload
+          }
+          createManyAndReturn: {
+            args: Prisma.TenantPaymentCreateManyAndReturnArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$TenantPaymentPayload>[]
+          }
+          delete: {
+            args: Prisma.TenantPaymentDeleteArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$TenantPaymentPayload>
+          }
+          update: {
+            args: Prisma.TenantPaymentUpdateArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$TenantPaymentPayload>
+          }
+          deleteMany: {
+            args: Prisma.TenantPaymentDeleteManyArgs<ExtArgs>
+            result: BatchPayload
+          }
+          updateMany: {
+            args: Prisma.TenantPaymentUpdateManyArgs<ExtArgs>
+            result: BatchPayload
+          }
+          updateManyAndReturn: {
+            args: Prisma.TenantPaymentUpdateManyAndReturnArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$TenantPaymentPayload>[]
+          }
+          upsert: {
+            args: Prisma.TenantPaymentUpsertArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$TenantPaymentPayload>
+          }
+          aggregate: {
+            args: Prisma.TenantPaymentAggregateArgs<ExtArgs>
+            result: $Utils.Optional<AggregateTenantPayment>
+          }
+          groupBy: {
+            args: Prisma.TenantPaymentGroupByArgs<ExtArgs>
+            result: $Utils.Optional<TenantPaymentGroupByOutputType>[]
+          }
+          count: {
+            args: Prisma.TenantPaymentCountArgs<ExtArgs>
+            result: $Utils.Optional<TenantPaymentCountAggregateOutputType> | number
           }
         }
       }
@@ -962,6 +1148,8 @@ export namespace Prisma {
   export type GlobalOmitConfig = {
     plan?: PlanOmit
     tenant?: TenantOmit
+    tenantInvoice?: TenantInvoiceOmit
+    tenantPayment?: TenantPaymentOmit
     userIndex?: UserIndexOmit
   }
 
@@ -1044,10 +1232,12 @@ export namespace Prisma {
 
   export type TenantCountOutputType = {
     indexEntries: number
+    invoices: number
   }
 
   export type TenantCountOutputTypeSelect<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
     indexEntries?: boolean | TenantCountOutputTypeCountIndexEntriesArgs
+    invoices?: boolean | TenantCountOutputTypeCountInvoicesArgs
   }
 
   // Custom InputTypes
@@ -1066,6 +1256,44 @@ export namespace Prisma {
    */
   export type TenantCountOutputTypeCountIndexEntriesArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
     where?: UserIndexWhereInput
+  }
+
+  /**
+   * TenantCountOutputType without action
+   */
+  export type TenantCountOutputTypeCountInvoicesArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    where?: TenantInvoiceWhereInput
+  }
+
+
+  /**
+   * Count Type TenantInvoiceCountOutputType
+   */
+
+  export type TenantInvoiceCountOutputType = {
+    payments: number
+  }
+
+  export type TenantInvoiceCountOutputTypeSelect<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    payments?: boolean | TenantInvoiceCountOutputTypeCountPaymentsArgs
+  }
+
+  // Custom InputTypes
+  /**
+   * TenantInvoiceCountOutputType without action
+   */
+  export type TenantInvoiceCountOutputTypeDefaultArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the TenantInvoiceCountOutputType
+     */
+    select?: TenantInvoiceCountOutputTypeSelect<ExtArgs> | null
+  }
+
+  /**
+   * TenantInvoiceCountOutputType without action
+   */
+  export type TenantInvoiceCountOutputTypeCountPaymentsArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    where?: TenantPaymentWhereInput
   }
 
 
@@ -2471,6 +2699,7 @@ export namespace Prisma {
     createdAt?: boolean
     updatedAt?: boolean
     indexEntries?: boolean | Tenant$indexEntriesArgs<ExtArgs>
+    invoices?: boolean | Tenant$invoicesArgs<ExtArgs>
     _count?: boolean | TenantCountOutputTypeDefaultArgs<ExtArgs>
   }, ExtArgs["result"]["tenant"]>
 
@@ -2534,6 +2763,7 @@ export namespace Prisma {
   export type TenantOmit<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetOmit<"id" | "slug" | "name" | "dbName" | "kind" | "status" | "planCode" | "adminName" | "adminEmail" | "adminPhone" | "town" | "region" | "trialStart" | "trialEnd" | "createdAt" | "updatedAt", ExtArgs["result"]["tenant"]>
   export type TenantInclude<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
     indexEntries?: boolean | Tenant$indexEntriesArgs<ExtArgs>
+    invoices?: boolean | Tenant$invoicesArgs<ExtArgs>
     _count?: boolean | TenantCountOutputTypeDefaultArgs<ExtArgs>
   }
   export type TenantIncludeCreateManyAndReturn<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {}
@@ -2543,6 +2773,7 @@ export namespace Prisma {
     name: "Tenant"
     objects: {
       indexEntries: Prisma.$UserIndexPayload<ExtArgs>[]
+      invoices: Prisma.$TenantInvoicePayload<ExtArgs>[]
     }
     scalars: $Extensions.GetPayloadResult<{
       id: string
@@ -2956,6 +3187,7 @@ export namespace Prisma {
   export interface Prisma__TenantClient<T, Null = never, ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs, GlobalOmitOptions = {}> extends Prisma.PrismaPromise<T> {
     readonly [Symbol.toStringTag]: "PrismaPromise"
     indexEntries<T extends Tenant$indexEntriesArgs<ExtArgs> = {}>(args?: Subset<T, Tenant$indexEntriesArgs<ExtArgs>>): Prisma.PrismaPromise<$Result.GetResult<Prisma.$UserIndexPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
+    invoices<T extends Tenant$invoicesArgs<ExtArgs> = {}>(args?: Subset<T, Tenant$invoicesArgs<ExtArgs>>): Prisma.PrismaPromise<$Result.GetResult<Prisma.$TenantInvoicePayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
     /**
      * Attaches callbacks for the resolution and/or rejection of the Promise.
      * @param onfulfilled The callback to execute when the Promise is resolved.
@@ -3413,6 +3645,30 @@ export namespace Prisma {
   }
 
   /**
+   * Tenant.invoices
+   */
+  export type Tenant$invoicesArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the TenantInvoice
+     */
+    select?: TenantInvoiceSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the TenantInvoice
+     */
+    omit?: TenantInvoiceOmit<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: TenantInvoiceInclude<ExtArgs> | null
+    where?: TenantInvoiceWhereInput
+    orderBy?: TenantInvoiceOrderByWithRelationInput | TenantInvoiceOrderByWithRelationInput[]
+    cursor?: TenantInvoiceWhereUniqueInput
+    take?: number
+    skip?: number
+    distinct?: TenantInvoiceScalarFieldEnum | TenantInvoiceScalarFieldEnum[]
+  }
+
+  /**
    * Tenant without action
    */
   export type TenantDefaultArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
@@ -3428,6 +3684,2341 @@ export namespace Prisma {
      * Choose, which related nodes to fetch as well
      */
     include?: TenantInclude<ExtArgs> | null
+  }
+
+
+  /**
+   * Model TenantInvoice
+   */
+
+  export type AggregateTenantInvoice = {
+    _count: TenantInvoiceCountAggregateOutputType | null
+    _avg: TenantInvoiceAvgAggregateOutputType | null
+    _sum: TenantInvoiceSumAggregateOutputType | null
+    _min: TenantInvoiceMinAggregateOutputType | null
+    _max: TenantInvoiceMaxAggregateOutputType | null
+  }
+
+  export type TenantInvoiceAvgAggregateOutputType = {
+    studentCount: number | null
+    amountCents: number | null
+  }
+
+  export type TenantInvoiceSumAggregateOutputType = {
+    studentCount: number | null
+    amountCents: number | null
+  }
+
+  export type TenantInvoiceMinAggregateOutputType = {
+    id: string | null
+    number: string | null
+    tenantId: string | null
+    planCode: string | null
+    termLabel: string | null
+    studentCount: number | null
+    amountCents: number | null
+    status: string | null
+    dueAt: Date | null
+    paidAt: Date | null
+    note: string | null
+    createdAt: Date | null
+  }
+
+  export type TenantInvoiceMaxAggregateOutputType = {
+    id: string | null
+    number: string | null
+    tenantId: string | null
+    planCode: string | null
+    termLabel: string | null
+    studentCount: number | null
+    amountCents: number | null
+    status: string | null
+    dueAt: Date | null
+    paidAt: Date | null
+    note: string | null
+    createdAt: Date | null
+  }
+
+  export type TenantInvoiceCountAggregateOutputType = {
+    id: number
+    number: number
+    tenantId: number
+    planCode: number
+    termLabel: number
+    studentCount: number
+    amountCents: number
+    status: number
+    dueAt: number
+    paidAt: number
+    note: number
+    createdAt: number
+    _all: number
+  }
+
+
+  export type TenantInvoiceAvgAggregateInputType = {
+    studentCount?: true
+    amountCents?: true
+  }
+
+  export type TenantInvoiceSumAggregateInputType = {
+    studentCount?: true
+    amountCents?: true
+  }
+
+  export type TenantInvoiceMinAggregateInputType = {
+    id?: true
+    number?: true
+    tenantId?: true
+    planCode?: true
+    termLabel?: true
+    studentCount?: true
+    amountCents?: true
+    status?: true
+    dueAt?: true
+    paidAt?: true
+    note?: true
+    createdAt?: true
+  }
+
+  export type TenantInvoiceMaxAggregateInputType = {
+    id?: true
+    number?: true
+    tenantId?: true
+    planCode?: true
+    termLabel?: true
+    studentCount?: true
+    amountCents?: true
+    status?: true
+    dueAt?: true
+    paidAt?: true
+    note?: true
+    createdAt?: true
+  }
+
+  export type TenantInvoiceCountAggregateInputType = {
+    id?: true
+    number?: true
+    tenantId?: true
+    planCode?: true
+    termLabel?: true
+    studentCount?: true
+    amountCents?: true
+    status?: true
+    dueAt?: true
+    paidAt?: true
+    note?: true
+    createdAt?: true
+    _all?: true
+  }
+
+  export type TenantInvoiceAggregateArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Filter which TenantInvoice to aggregate.
+     */
+    where?: TenantInvoiceWhereInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/sorting Sorting Docs}
+     * 
+     * Determine the order of TenantInvoices to fetch.
+     */
+    orderBy?: TenantInvoiceOrderByWithRelationInput | TenantInvoiceOrderByWithRelationInput[]
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination#cursor-based-pagination Cursor Docs}
+     * 
+     * Sets the start position
+     */
+    cursor?: TenantInvoiceWhereUniqueInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Take `±n` TenantInvoices from the position of the cursor.
+     */
+    take?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Skip the first `n` TenantInvoices.
+     */
+    skip?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/aggregations Aggregation Docs}
+     * 
+     * Count returned TenantInvoices
+    **/
+    _count?: true | TenantInvoiceCountAggregateInputType
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/aggregations Aggregation Docs}
+     * 
+     * Select which fields to average
+    **/
+    _avg?: TenantInvoiceAvgAggregateInputType
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/aggregations Aggregation Docs}
+     * 
+     * Select which fields to sum
+    **/
+    _sum?: TenantInvoiceSumAggregateInputType
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/aggregations Aggregation Docs}
+     * 
+     * Select which fields to find the minimum value
+    **/
+    _min?: TenantInvoiceMinAggregateInputType
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/aggregations Aggregation Docs}
+     * 
+     * Select which fields to find the maximum value
+    **/
+    _max?: TenantInvoiceMaxAggregateInputType
+  }
+
+  export type GetTenantInvoiceAggregateType<T extends TenantInvoiceAggregateArgs> = {
+        [P in keyof T & keyof AggregateTenantInvoice]: P extends '_count' | 'count'
+      ? T[P] extends true
+        ? number
+        : GetScalarType<T[P], AggregateTenantInvoice[P]>
+      : GetScalarType<T[P], AggregateTenantInvoice[P]>
+  }
+
+
+
+
+  export type TenantInvoiceGroupByArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    where?: TenantInvoiceWhereInput
+    orderBy?: TenantInvoiceOrderByWithAggregationInput | TenantInvoiceOrderByWithAggregationInput[]
+    by: TenantInvoiceScalarFieldEnum[] | TenantInvoiceScalarFieldEnum
+    having?: TenantInvoiceScalarWhereWithAggregatesInput
+    take?: number
+    skip?: number
+    _count?: TenantInvoiceCountAggregateInputType | true
+    _avg?: TenantInvoiceAvgAggregateInputType
+    _sum?: TenantInvoiceSumAggregateInputType
+    _min?: TenantInvoiceMinAggregateInputType
+    _max?: TenantInvoiceMaxAggregateInputType
+  }
+
+  export type TenantInvoiceGroupByOutputType = {
+    id: string
+    number: string
+    tenantId: string
+    planCode: string
+    termLabel: string
+    studentCount: number
+    amountCents: number
+    status: string
+    dueAt: Date | null
+    paidAt: Date | null
+    note: string | null
+    createdAt: Date
+    _count: TenantInvoiceCountAggregateOutputType | null
+    _avg: TenantInvoiceAvgAggregateOutputType | null
+    _sum: TenantInvoiceSumAggregateOutputType | null
+    _min: TenantInvoiceMinAggregateOutputType | null
+    _max: TenantInvoiceMaxAggregateOutputType | null
+  }
+
+  type GetTenantInvoiceGroupByPayload<T extends TenantInvoiceGroupByArgs> = Prisma.PrismaPromise<
+    Array<
+      PickEnumerable<TenantInvoiceGroupByOutputType, T['by']> &
+        {
+          [P in ((keyof T) & (keyof TenantInvoiceGroupByOutputType))]: P extends '_count'
+            ? T[P] extends boolean
+              ? number
+              : GetScalarType<T[P], TenantInvoiceGroupByOutputType[P]>
+            : GetScalarType<T[P], TenantInvoiceGroupByOutputType[P]>
+        }
+      >
+    >
+
+
+  export type TenantInvoiceSelect<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetSelect<{
+    id?: boolean
+    number?: boolean
+    tenantId?: boolean
+    planCode?: boolean
+    termLabel?: boolean
+    studentCount?: boolean
+    amountCents?: boolean
+    status?: boolean
+    dueAt?: boolean
+    paidAt?: boolean
+    note?: boolean
+    createdAt?: boolean
+    tenant?: boolean | TenantDefaultArgs<ExtArgs>
+    payments?: boolean | TenantInvoice$paymentsArgs<ExtArgs>
+    _count?: boolean | TenantInvoiceCountOutputTypeDefaultArgs<ExtArgs>
+  }, ExtArgs["result"]["tenantInvoice"]>
+
+  export type TenantInvoiceSelectCreateManyAndReturn<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetSelect<{
+    id?: boolean
+    number?: boolean
+    tenantId?: boolean
+    planCode?: boolean
+    termLabel?: boolean
+    studentCount?: boolean
+    amountCents?: boolean
+    status?: boolean
+    dueAt?: boolean
+    paidAt?: boolean
+    note?: boolean
+    createdAt?: boolean
+    tenant?: boolean | TenantDefaultArgs<ExtArgs>
+  }, ExtArgs["result"]["tenantInvoice"]>
+
+  export type TenantInvoiceSelectUpdateManyAndReturn<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetSelect<{
+    id?: boolean
+    number?: boolean
+    tenantId?: boolean
+    planCode?: boolean
+    termLabel?: boolean
+    studentCount?: boolean
+    amountCents?: boolean
+    status?: boolean
+    dueAt?: boolean
+    paidAt?: boolean
+    note?: boolean
+    createdAt?: boolean
+    tenant?: boolean | TenantDefaultArgs<ExtArgs>
+  }, ExtArgs["result"]["tenantInvoice"]>
+
+  export type TenantInvoiceSelectScalar = {
+    id?: boolean
+    number?: boolean
+    tenantId?: boolean
+    planCode?: boolean
+    termLabel?: boolean
+    studentCount?: boolean
+    amountCents?: boolean
+    status?: boolean
+    dueAt?: boolean
+    paidAt?: boolean
+    note?: boolean
+    createdAt?: boolean
+  }
+
+  export type TenantInvoiceOmit<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetOmit<"id" | "number" | "tenantId" | "planCode" | "termLabel" | "studentCount" | "amountCents" | "status" | "dueAt" | "paidAt" | "note" | "createdAt", ExtArgs["result"]["tenantInvoice"]>
+  export type TenantInvoiceInclude<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    tenant?: boolean | TenantDefaultArgs<ExtArgs>
+    payments?: boolean | TenantInvoice$paymentsArgs<ExtArgs>
+    _count?: boolean | TenantInvoiceCountOutputTypeDefaultArgs<ExtArgs>
+  }
+  export type TenantInvoiceIncludeCreateManyAndReturn<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    tenant?: boolean | TenantDefaultArgs<ExtArgs>
+  }
+  export type TenantInvoiceIncludeUpdateManyAndReturn<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    tenant?: boolean | TenantDefaultArgs<ExtArgs>
+  }
+
+  export type $TenantInvoicePayload<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    name: "TenantInvoice"
+    objects: {
+      tenant: Prisma.$TenantPayload<ExtArgs>
+      payments: Prisma.$TenantPaymentPayload<ExtArgs>[]
+    }
+    scalars: $Extensions.GetPayloadResult<{
+      id: string
+      number: string
+      tenantId: string
+      planCode: string
+      termLabel: string
+      studentCount: number
+      amountCents: number
+      status: string
+      dueAt: Date | null
+      paidAt: Date | null
+      note: string | null
+      createdAt: Date
+    }, ExtArgs["result"]["tenantInvoice"]>
+    composites: {}
+  }
+
+  type TenantInvoiceGetPayload<S extends boolean | null | undefined | TenantInvoiceDefaultArgs> = $Result.GetResult<Prisma.$TenantInvoicePayload, S>
+
+  type TenantInvoiceCountArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> =
+    Omit<TenantInvoiceFindManyArgs, 'select' | 'include' | 'distinct' | 'omit'> & {
+      select?: TenantInvoiceCountAggregateInputType | true
+    }
+
+  export interface TenantInvoiceDelegate<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs, GlobalOmitOptions = {}> {
+    [K: symbol]: { types: Prisma.TypeMap<ExtArgs>['model']['TenantInvoice'], meta: { name: 'TenantInvoice' } }
+    /**
+     * Find zero or one TenantInvoice that matches the filter.
+     * @param {TenantInvoiceFindUniqueArgs} args - Arguments to find a TenantInvoice
+     * @example
+     * // Get one TenantInvoice
+     * const tenantInvoice = await prisma.tenantInvoice.findUnique({
+     *   where: {
+     *     // ... provide filter here
+     *   }
+     * })
+     */
+    findUnique<T extends TenantInvoiceFindUniqueArgs>(args: SelectSubset<T, TenantInvoiceFindUniqueArgs<ExtArgs>>): Prisma__TenantInvoiceClient<$Result.GetResult<Prisma.$TenantInvoicePayload<ExtArgs>, T, "findUnique", GlobalOmitOptions> | null, null, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Find one TenantInvoice that matches the filter or throw an error with `error.code='P2025'`
+     * if no matches were found.
+     * @param {TenantInvoiceFindUniqueOrThrowArgs} args - Arguments to find a TenantInvoice
+     * @example
+     * // Get one TenantInvoice
+     * const tenantInvoice = await prisma.tenantInvoice.findUniqueOrThrow({
+     *   where: {
+     *     // ... provide filter here
+     *   }
+     * })
+     */
+    findUniqueOrThrow<T extends TenantInvoiceFindUniqueOrThrowArgs>(args: SelectSubset<T, TenantInvoiceFindUniqueOrThrowArgs<ExtArgs>>): Prisma__TenantInvoiceClient<$Result.GetResult<Prisma.$TenantInvoicePayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Find the first TenantInvoice that matches the filter.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {TenantInvoiceFindFirstArgs} args - Arguments to find a TenantInvoice
+     * @example
+     * // Get one TenantInvoice
+     * const tenantInvoice = await prisma.tenantInvoice.findFirst({
+     *   where: {
+     *     // ... provide filter here
+     *   }
+     * })
+     */
+    findFirst<T extends TenantInvoiceFindFirstArgs>(args?: SelectSubset<T, TenantInvoiceFindFirstArgs<ExtArgs>>): Prisma__TenantInvoiceClient<$Result.GetResult<Prisma.$TenantInvoicePayload<ExtArgs>, T, "findFirst", GlobalOmitOptions> | null, null, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Find the first TenantInvoice that matches the filter or
+     * throw `PrismaKnownClientError` with `P2025` code if no matches were found.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {TenantInvoiceFindFirstOrThrowArgs} args - Arguments to find a TenantInvoice
+     * @example
+     * // Get one TenantInvoice
+     * const tenantInvoice = await prisma.tenantInvoice.findFirstOrThrow({
+     *   where: {
+     *     // ... provide filter here
+     *   }
+     * })
+     */
+    findFirstOrThrow<T extends TenantInvoiceFindFirstOrThrowArgs>(args?: SelectSubset<T, TenantInvoiceFindFirstOrThrowArgs<ExtArgs>>): Prisma__TenantInvoiceClient<$Result.GetResult<Prisma.$TenantInvoicePayload<ExtArgs>, T, "findFirstOrThrow", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Find zero or more TenantInvoices that matches the filter.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {TenantInvoiceFindManyArgs} args - Arguments to filter and select certain fields only.
+     * @example
+     * // Get all TenantInvoices
+     * const tenantInvoices = await prisma.tenantInvoice.findMany()
+     * 
+     * // Get first 10 TenantInvoices
+     * const tenantInvoices = await prisma.tenantInvoice.findMany({ take: 10 })
+     * 
+     * // Only select the `id`
+     * const tenantInvoiceWithIdOnly = await prisma.tenantInvoice.findMany({ select: { id: true } })
+     * 
+     */
+    findMany<T extends TenantInvoiceFindManyArgs>(args?: SelectSubset<T, TenantInvoiceFindManyArgs<ExtArgs>>): Prisma.PrismaPromise<$Result.GetResult<Prisma.$TenantInvoicePayload<ExtArgs>, T, "findMany", GlobalOmitOptions>>
+
+    /**
+     * Create a TenantInvoice.
+     * @param {TenantInvoiceCreateArgs} args - Arguments to create a TenantInvoice.
+     * @example
+     * // Create one TenantInvoice
+     * const TenantInvoice = await prisma.tenantInvoice.create({
+     *   data: {
+     *     // ... data to create a TenantInvoice
+     *   }
+     * })
+     * 
+     */
+    create<T extends TenantInvoiceCreateArgs>(args: SelectSubset<T, TenantInvoiceCreateArgs<ExtArgs>>): Prisma__TenantInvoiceClient<$Result.GetResult<Prisma.$TenantInvoicePayload<ExtArgs>, T, "create", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Create many TenantInvoices.
+     * @param {TenantInvoiceCreateManyArgs} args - Arguments to create many TenantInvoices.
+     * @example
+     * // Create many TenantInvoices
+     * const tenantInvoice = await prisma.tenantInvoice.createMany({
+     *   data: [
+     *     // ... provide data here
+     *   ]
+     * })
+     *     
+     */
+    createMany<T extends TenantInvoiceCreateManyArgs>(args?: SelectSubset<T, TenantInvoiceCreateManyArgs<ExtArgs>>): Prisma.PrismaPromise<BatchPayload>
+
+    /**
+     * Create many TenantInvoices and returns the data saved in the database.
+     * @param {TenantInvoiceCreateManyAndReturnArgs} args - Arguments to create many TenantInvoices.
+     * @example
+     * // Create many TenantInvoices
+     * const tenantInvoice = await prisma.tenantInvoice.createManyAndReturn({
+     *   data: [
+     *     // ... provide data here
+     *   ]
+     * })
+     * 
+     * // Create many TenantInvoices and only return the `id`
+     * const tenantInvoiceWithIdOnly = await prisma.tenantInvoice.createManyAndReturn({
+     *   select: { id: true },
+     *   data: [
+     *     // ... provide data here
+     *   ]
+     * })
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * 
+     */
+    createManyAndReturn<T extends TenantInvoiceCreateManyAndReturnArgs>(args?: SelectSubset<T, TenantInvoiceCreateManyAndReturnArgs<ExtArgs>>): Prisma.PrismaPromise<$Result.GetResult<Prisma.$TenantInvoicePayload<ExtArgs>, T, "createManyAndReturn", GlobalOmitOptions>>
+
+    /**
+     * Delete a TenantInvoice.
+     * @param {TenantInvoiceDeleteArgs} args - Arguments to delete one TenantInvoice.
+     * @example
+     * // Delete one TenantInvoice
+     * const TenantInvoice = await prisma.tenantInvoice.delete({
+     *   where: {
+     *     // ... filter to delete one TenantInvoice
+     *   }
+     * })
+     * 
+     */
+    delete<T extends TenantInvoiceDeleteArgs>(args: SelectSubset<T, TenantInvoiceDeleteArgs<ExtArgs>>): Prisma__TenantInvoiceClient<$Result.GetResult<Prisma.$TenantInvoicePayload<ExtArgs>, T, "delete", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Update one TenantInvoice.
+     * @param {TenantInvoiceUpdateArgs} args - Arguments to update one TenantInvoice.
+     * @example
+     * // Update one TenantInvoice
+     * const tenantInvoice = await prisma.tenantInvoice.update({
+     *   where: {
+     *     // ... provide filter here
+     *   },
+     *   data: {
+     *     // ... provide data here
+     *   }
+     * })
+     * 
+     */
+    update<T extends TenantInvoiceUpdateArgs>(args: SelectSubset<T, TenantInvoiceUpdateArgs<ExtArgs>>): Prisma__TenantInvoiceClient<$Result.GetResult<Prisma.$TenantInvoicePayload<ExtArgs>, T, "update", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Delete zero or more TenantInvoices.
+     * @param {TenantInvoiceDeleteManyArgs} args - Arguments to filter TenantInvoices to delete.
+     * @example
+     * // Delete a few TenantInvoices
+     * const { count } = await prisma.tenantInvoice.deleteMany({
+     *   where: {
+     *     // ... provide filter here
+     *   }
+     * })
+     * 
+     */
+    deleteMany<T extends TenantInvoiceDeleteManyArgs>(args?: SelectSubset<T, TenantInvoiceDeleteManyArgs<ExtArgs>>): Prisma.PrismaPromise<BatchPayload>
+
+    /**
+     * Update zero or more TenantInvoices.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {TenantInvoiceUpdateManyArgs} args - Arguments to update one or more rows.
+     * @example
+     * // Update many TenantInvoices
+     * const tenantInvoice = await prisma.tenantInvoice.updateMany({
+     *   where: {
+     *     // ... provide filter here
+     *   },
+     *   data: {
+     *     // ... provide data here
+     *   }
+     * })
+     * 
+     */
+    updateMany<T extends TenantInvoiceUpdateManyArgs>(args: SelectSubset<T, TenantInvoiceUpdateManyArgs<ExtArgs>>): Prisma.PrismaPromise<BatchPayload>
+
+    /**
+     * Update zero or more TenantInvoices and returns the data updated in the database.
+     * @param {TenantInvoiceUpdateManyAndReturnArgs} args - Arguments to update many TenantInvoices.
+     * @example
+     * // Update many TenantInvoices
+     * const tenantInvoice = await prisma.tenantInvoice.updateManyAndReturn({
+     *   where: {
+     *     // ... provide filter here
+     *   },
+     *   data: [
+     *     // ... provide data here
+     *   ]
+     * })
+     * 
+     * // Update zero or more TenantInvoices and only return the `id`
+     * const tenantInvoiceWithIdOnly = await prisma.tenantInvoice.updateManyAndReturn({
+     *   select: { id: true },
+     *   where: {
+     *     // ... provide filter here
+     *   },
+     *   data: [
+     *     // ... provide data here
+     *   ]
+     * })
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * 
+     */
+    updateManyAndReturn<T extends TenantInvoiceUpdateManyAndReturnArgs>(args: SelectSubset<T, TenantInvoiceUpdateManyAndReturnArgs<ExtArgs>>): Prisma.PrismaPromise<$Result.GetResult<Prisma.$TenantInvoicePayload<ExtArgs>, T, "updateManyAndReturn", GlobalOmitOptions>>
+
+    /**
+     * Create or update one TenantInvoice.
+     * @param {TenantInvoiceUpsertArgs} args - Arguments to update or create a TenantInvoice.
+     * @example
+     * // Update or create a TenantInvoice
+     * const tenantInvoice = await prisma.tenantInvoice.upsert({
+     *   create: {
+     *     // ... data to create a TenantInvoice
+     *   },
+     *   update: {
+     *     // ... in case it already exists, update
+     *   },
+     *   where: {
+     *     // ... the filter for the TenantInvoice we want to update
+     *   }
+     * })
+     */
+    upsert<T extends TenantInvoiceUpsertArgs>(args: SelectSubset<T, TenantInvoiceUpsertArgs<ExtArgs>>): Prisma__TenantInvoiceClient<$Result.GetResult<Prisma.$TenantInvoicePayload<ExtArgs>, T, "upsert", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
+
+
+    /**
+     * Count the number of TenantInvoices.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {TenantInvoiceCountArgs} args - Arguments to filter TenantInvoices to count.
+     * @example
+     * // Count the number of TenantInvoices
+     * const count = await prisma.tenantInvoice.count({
+     *   where: {
+     *     // ... the filter for the TenantInvoices we want to count
+     *   }
+     * })
+    **/
+    count<T extends TenantInvoiceCountArgs>(
+      args?: Subset<T, TenantInvoiceCountArgs>,
+    ): Prisma.PrismaPromise<
+      T extends $Utils.Record<'select', any>
+        ? T['select'] extends true
+          ? number
+          : GetScalarType<T['select'], TenantInvoiceCountAggregateOutputType>
+        : number
+    >
+
+    /**
+     * Allows you to perform aggregations operations on a TenantInvoice.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {TenantInvoiceAggregateArgs} args - Select which aggregations you would like to apply and on what fields.
+     * @example
+     * // Ordered by age ascending
+     * // Where email contains prisma.io
+     * // Limited to the 10 users
+     * const aggregations = await prisma.user.aggregate({
+     *   _avg: {
+     *     age: true,
+     *   },
+     *   where: {
+     *     email: {
+     *       contains: "prisma.io",
+     *     },
+     *   },
+     *   orderBy: {
+     *     age: "asc",
+     *   },
+     *   take: 10,
+     * })
+    **/
+    aggregate<T extends TenantInvoiceAggregateArgs>(args: Subset<T, TenantInvoiceAggregateArgs>): Prisma.PrismaPromise<GetTenantInvoiceAggregateType<T>>
+
+    /**
+     * Group by TenantInvoice.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {TenantInvoiceGroupByArgs} args - Group by arguments.
+     * @example
+     * // Group by city, order by createdAt, get count
+     * const result = await prisma.user.groupBy({
+     *   by: ['city', 'createdAt'],
+     *   orderBy: {
+     *     createdAt: true
+     *   },
+     *   _count: {
+     *     _all: true
+     *   },
+     * })
+     * 
+    **/
+    groupBy<
+      T extends TenantInvoiceGroupByArgs,
+      HasSelectOrTake extends Or<
+        Extends<'skip', Keys<T>>,
+        Extends<'take', Keys<T>>
+      >,
+      OrderByArg extends True extends HasSelectOrTake
+        ? { orderBy: TenantInvoiceGroupByArgs['orderBy'] }
+        : { orderBy?: TenantInvoiceGroupByArgs['orderBy'] },
+      OrderFields extends ExcludeUnderscoreKeys<Keys<MaybeTupleToUnion<T['orderBy']>>>,
+      ByFields extends MaybeTupleToUnion<T['by']>,
+      ByValid extends Has<ByFields, OrderFields>,
+      HavingFields extends GetHavingFields<T['having']>,
+      HavingValid extends Has<ByFields, HavingFields>,
+      ByEmpty extends T['by'] extends never[] ? True : False,
+      InputErrors extends ByEmpty extends True
+      ? `Error: "by" must not be empty.`
+      : HavingValid extends False
+      ? {
+          [P in HavingFields]: P extends ByFields
+            ? never
+            : P extends string
+            ? `Error: Field "${P}" used in "having" needs to be provided in "by".`
+            : [
+                Error,
+                'Field ',
+                P,
+                ` in "having" needs to be provided in "by"`,
+              ]
+        }[HavingFields]
+      : 'take' extends Keys<T>
+      ? 'orderBy' extends Keys<T>
+        ? ByValid extends True
+          ? {}
+          : {
+              [P in OrderFields]: P extends ByFields
+                ? never
+                : `Error: Field "${P}" in "orderBy" needs to be provided in "by"`
+            }[OrderFields]
+        : 'Error: If you provide "take", you also need to provide "orderBy"'
+      : 'skip' extends Keys<T>
+      ? 'orderBy' extends Keys<T>
+        ? ByValid extends True
+          ? {}
+          : {
+              [P in OrderFields]: P extends ByFields
+                ? never
+                : `Error: Field "${P}" in "orderBy" needs to be provided in "by"`
+            }[OrderFields]
+        : 'Error: If you provide "skip", you also need to provide "orderBy"'
+      : ByValid extends True
+      ? {}
+      : {
+          [P in OrderFields]: P extends ByFields
+            ? never
+            : `Error: Field "${P}" in "orderBy" needs to be provided in "by"`
+        }[OrderFields]
+    >(args: SubsetIntersection<T, TenantInvoiceGroupByArgs, OrderByArg> & InputErrors): {} extends InputErrors ? GetTenantInvoiceGroupByPayload<T> : Prisma.PrismaPromise<InputErrors>
+  /**
+   * Fields of the TenantInvoice model
+   */
+  readonly fields: TenantInvoiceFieldRefs;
+  }
+
+  /**
+   * The delegate class that acts as a "Promise-like" for TenantInvoice.
+   * Why is this prefixed with `Prisma__`?
+   * Because we want to prevent naming conflicts as mentioned in
+   * https://github.com/prisma/prisma-client-js/issues/707
+   */
+  export interface Prisma__TenantInvoiceClient<T, Null = never, ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs, GlobalOmitOptions = {}> extends Prisma.PrismaPromise<T> {
+    readonly [Symbol.toStringTag]: "PrismaPromise"
+    tenant<T extends TenantDefaultArgs<ExtArgs> = {}>(args?: Subset<T, TenantDefaultArgs<ExtArgs>>): Prisma__TenantClient<$Result.GetResult<Prisma.$TenantPayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions> | Null, Null, ExtArgs, GlobalOmitOptions>
+    payments<T extends TenantInvoice$paymentsArgs<ExtArgs> = {}>(args?: Subset<T, TenantInvoice$paymentsArgs<ExtArgs>>): Prisma.PrismaPromise<$Result.GetResult<Prisma.$TenantPaymentPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
+    /**
+     * Attaches callbacks for the resolution and/or rejection of the Promise.
+     * @param onfulfilled The callback to execute when the Promise is resolved.
+     * @param onrejected The callback to execute when the Promise is rejected.
+     * @returns A Promise for the completion of which ever callback is executed.
+     */
+    then<TResult1 = T, TResult2 = never>(onfulfilled?: ((value: T) => TResult1 | PromiseLike<TResult1>) | undefined | null, onrejected?: ((reason: any) => TResult2 | PromiseLike<TResult2>) | undefined | null): $Utils.JsPromise<TResult1 | TResult2>
+    /**
+     * Attaches a callback for only the rejection of the Promise.
+     * @param onrejected The callback to execute when the Promise is rejected.
+     * @returns A Promise for the completion of the callback.
+     */
+    catch<TResult = never>(onrejected?: ((reason: any) => TResult | PromiseLike<TResult>) | undefined | null): $Utils.JsPromise<T | TResult>
+    /**
+     * Attaches a callback that is invoked when the Promise is settled (fulfilled or rejected). The
+     * resolved value cannot be modified from the callback.
+     * @param onfinally The callback to execute when the Promise is settled (fulfilled or rejected).
+     * @returns A Promise for the completion of the callback.
+     */
+    finally(onfinally?: (() => void) | undefined | null): $Utils.JsPromise<T>
+  }
+
+
+
+
+  /**
+   * Fields of the TenantInvoice model
+   */
+  interface TenantInvoiceFieldRefs {
+    readonly id: FieldRef<"TenantInvoice", 'String'>
+    readonly number: FieldRef<"TenantInvoice", 'String'>
+    readonly tenantId: FieldRef<"TenantInvoice", 'String'>
+    readonly planCode: FieldRef<"TenantInvoice", 'String'>
+    readonly termLabel: FieldRef<"TenantInvoice", 'String'>
+    readonly studentCount: FieldRef<"TenantInvoice", 'Int'>
+    readonly amountCents: FieldRef<"TenantInvoice", 'Int'>
+    readonly status: FieldRef<"TenantInvoice", 'String'>
+    readonly dueAt: FieldRef<"TenantInvoice", 'DateTime'>
+    readonly paidAt: FieldRef<"TenantInvoice", 'DateTime'>
+    readonly note: FieldRef<"TenantInvoice", 'String'>
+    readonly createdAt: FieldRef<"TenantInvoice", 'DateTime'>
+  }
+    
+
+  // Custom InputTypes
+  /**
+   * TenantInvoice findUnique
+   */
+  export type TenantInvoiceFindUniqueArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the TenantInvoice
+     */
+    select?: TenantInvoiceSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the TenantInvoice
+     */
+    omit?: TenantInvoiceOmit<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: TenantInvoiceInclude<ExtArgs> | null
+    /**
+     * Filter, which TenantInvoice to fetch.
+     */
+    where: TenantInvoiceWhereUniqueInput
+  }
+
+  /**
+   * TenantInvoice findUniqueOrThrow
+   */
+  export type TenantInvoiceFindUniqueOrThrowArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the TenantInvoice
+     */
+    select?: TenantInvoiceSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the TenantInvoice
+     */
+    omit?: TenantInvoiceOmit<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: TenantInvoiceInclude<ExtArgs> | null
+    /**
+     * Filter, which TenantInvoice to fetch.
+     */
+    where: TenantInvoiceWhereUniqueInput
+  }
+
+  /**
+   * TenantInvoice findFirst
+   */
+  export type TenantInvoiceFindFirstArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the TenantInvoice
+     */
+    select?: TenantInvoiceSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the TenantInvoice
+     */
+    omit?: TenantInvoiceOmit<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: TenantInvoiceInclude<ExtArgs> | null
+    /**
+     * Filter, which TenantInvoice to fetch.
+     */
+    where?: TenantInvoiceWhereInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/sorting Sorting Docs}
+     * 
+     * Determine the order of TenantInvoices to fetch.
+     */
+    orderBy?: TenantInvoiceOrderByWithRelationInput | TenantInvoiceOrderByWithRelationInput[]
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination#cursor-based-pagination Cursor Docs}
+     * 
+     * Sets the position for searching for TenantInvoices.
+     */
+    cursor?: TenantInvoiceWhereUniqueInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Take `±n` TenantInvoices from the position of the cursor.
+     */
+    take?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Skip the first `n` TenantInvoices.
+     */
+    skip?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/distinct Distinct Docs}
+     * 
+     * Filter by unique combinations of TenantInvoices.
+     */
+    distinct?: TenantInvoiceScalarFieldEnum | TenantInvoiceScalarFieldEnum[]
+  }
+
+  /**
+   * TenantInvoice findFirstOrThrow
+   */
+  export type TenantInvoiceFindFirstOrThrowArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the TenantInvoice
+     */
+    select?: TenantInvoiceSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the TenantInvoice
+     */
+    omit?: TenantInvoiceOmit<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: TenantInvoiceInclude<ExtArgs> | null
+    /**
+     * Filter, which TenantInvoice to fetch.
+     */
+    where?: TenantInvoiceWhereInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/sorting Sorting Docs}
+     * 
+     * Determine the order of TenantInvoices to fetch.
+     */
+    orderBy?: TenantInvoiceOrderByWithRelationInput | TenantInvoiceOrderByWithRelationInput[]
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination#cursor-based-pagination Cursor Docs}
+     * 
+     * Sets the position for searching for TenantInvoices.
+     */
+    cursor?: TenantInvoiceWhereUniqueInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Take `±n` TenantInvoices from the position of the cursor.
+     */
+    take?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Skip the first `n` TenantInvoices.
+     */
+    skip?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/distinct Distinct Docs}
+     * 
+     * Filter by unique combinations of TenantInvoices.
+     */
+    distinct?: TenantInvoiceScalarFieldEnum | TenantInvoiceScalarFieldEnum[]
+  }
+
+  /**
+   * TenantInvoice findMany
+   */
+  export type TenantInvoiceFindManyArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the TenantInvoice
+     */
+    select?: TenantInvoiceSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the TenantInvoice
+     */
+    omit?: TenantInvoiceOmit<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: TenantInvoiceInclude<ExtArgs> | null
+    /**
+     * Filter, which TenantInvoices to fetch.
+     */
+    where?: TenantInvoiceWhereInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/sorting Sorting Docs}
+     * 
+     * Determine the order of TenantInvoices to fetch.
+     */
+    orderBy?: TenantInvoiceOrderByWithRelationInput | TenantInvoiceOrderByWithRelationInput[]
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination#cursor-based-pagination Cursor Docs}
+     * 
+     * Sets the position for listing TenantInvoices.
+     */
+    cursor?: TenantInvoiceWhereUniqueInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Take `±n` TenantInvoices from the position of the cursor.
+     */
+    take?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Skip the first `n` TenantInvoices.
+     */
+    skip?: number
+    distinct?: TenantInvoiceScalarFieldEnum | TenantInvoiceScalarFieldEnum[]
+  }
+
+  /**
+   * TenantInvoice create
+   */
+  export type TenantInvoiceCreateArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the TenantInvoice
+     */
+    select?: TenantInvoiceSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the TenantInvoice
+     */
+    omit?: TenantInvoiceOmit<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: TenantInvoiceInclude<ExtArgs> | null
+    /**
+     * The data needed to create a TenantInvoice.
+     */
+    data: XOR<TenantInvoiceCreateInput, TenantInvoiceUncheckedCreateInput>
+  }
+
+  /**
+   * TenantInvoice createMany
+   */
+  export type TenantInvoiceCreateManyArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * The data used to create many TenantInvoices.
+     */
+    data: TenantInvoiceCreateManyInput | TenantInvoiceCreateManyInput[]
+    skipDuplicates?: boolean
+  }
+
+  /**
+   * TenantInvoice createManyAndReturn
+   */
+  export type TenantInvoiceCreateManyAndReturnArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the TenantInvoice
+     */
+    select?: TenantInvoiceSelectCreateManyAndReturn<ExtArgs> | null
+    /**
+     * Omit specific fields from the TenantInvoice
+     */
+    omit?: TenantInvoiceOmit<ExtArgs> | null
+    /**
+     * The data used to create many TenantInvoices.
+     */
+    data: TenantInvoiceCreateManyInput | TenantInvoiceCreateManyInput[]
+    skipDuplicates?: boolean
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: TenantInvoiceIncludeCreateManyAndReturn<ExtArgs> | null
+  }
+
+  /**
+   * TenantInvoice update
+   */
+  export type TenantInvoiceUpdateArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the TenantInvoice
+     */
+    select?: TenantInvoiceSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the TenantInvoice
+     */
+    omit?: TenantInvoiceOmit<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: TenantInvoiceInclude<ExtArgs> | null
+    /**
+     * The data needed to update a TenantInvoice.
+     */
+    data: XOR<TenantInvoiceUpdateInput, TenantInvoiceUncheckedUpdateInput>
+    /**
+     * Choose, which TenantInvoice to update.
+     */
+    where: TenantInvoiceWhereUniqueInput
+  }
+
+  /**
+   * TenantInvoice updateMany
+   */
+  export type TenantInvoiceUpdateManyArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * The data used to update TenantInvoices.
+     */
+    data: XOR<TenantInvoiceUpdateManyMutationInput, TenantInvoiceUncheckedUpdateManyInput>
+    /**
+     * Filter which TenantInvoices to update
+     */
+    where?: TenantInvoiceWhereInput
+    /**
+     * Limit how many TenantInvoices to update.
+     */
+    limit?: number
+  }
+
+  /**
+   * TenantInvoice updateManyAndReturn
+   */
+  export type TenantInvoiceUpdateManyAndReturnArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the TenantInvoice
+     */
+    select?: TenantInvoiceSelectUpdateManyAndReturn<ExtArgs> | null
+    /**
+     * Omit specific fields from the TenantInvoice
+     */
+    omit?: TenantInvoiceOmit<ExtArgs> | null
+    /**
+     * The data used to update TenantInvoices.
+     */
+    data: XOR<TenantInvoiceUpdateManyMutationInput, TenantInvoiceUncheckedUpdateManyInput>
+    /**
+     * Filter which TenantInvoices to update
+     */
+    where?: TenantInvoiceWhereInput
+    /**
+     * Limit how many TenantInvoices to update.
+     */
+    limit?: number
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: TenantInvoiceIncludeUpdateManyAndReturn<ExtArgs> | null
+  }
+
+  /**
+   * TenantInvoice upsert
+   */
+  export type TenantInvoiceUpsertArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the TenantInvoice
+     */
+    select?: TenantInvoiceSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the TenantInvoice
+     */
+    omit?: TenantInvoiceOmit<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: TenantInvoiceInclude<ExtArgs> | null
+    /**
+     * The filter to search for the TenantInvoice to update in case it exists.
+     */
+    where: TenantInvoiceWhereUniqueInput
+    /**
+     * In case the TenantInvoice found by the `where` argument doesn't exist, create a new TenantInvoice with this data.
+     */
+    create: XOR<TenantInvoiceCreateInput, TenantInvoiceUncheckedCreateInput>
+    /**
+     * In case the TenantInvoice was found with the provided `where` argument, update it with this data.
+     */
+    update: XOR<TenantInvoiceUpdateInput, TenantInvoiceUncheckedUpdateInput>
+  }
+
+  /**
+   * TenantInvoice delete
+   */
+  export type TenantInvoiceDeleteArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the TenantInvoice
+     */
+    select?: TenantInvoiceSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the TenantInvoice
+     */
+    omit?: TenantInvoiceOmit<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: TenantInvoiceInclude<ExtArgs> | null
+    /**
+     * Filter which TenantInvoice to delete.
+     */
+    where: TenantInvoiceWhereUniqueInput
+  }
+
+  /**
+   * TenantInvoice deleteMany
+   */
+  export type TenantInvoiceDeleteManyArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Filter which TenantInvoices to delete
+     */
+    where?: TenantInvoiceWhereInput
+    /**
+     * Limit how many TenantInvoices to delete.
+     */
+    limit?: number
+  }
+
+  /**
+   * TenantInvoice.payments
+   */
+  export type TenantInvoice$paymentsArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the TenantPayment
+     */
+    select?: TenantPaymentSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the TenantPayment
+     */
+    omit?: TenantPaymentOmit<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: TenantPaymentInclude<ExtArgs> | null
+    where?: TenantPaymentWhereInput
+    orderBy?: TenantPaymentOrderByWithRelationInput | TenantPaymentOrderByWithRelationInput[]
+    cursor?: TenantPaymentWhereUniqueInput
+    take?: number
+    skip?: number
+    distinct?: TenantPaymentScalarFieldEnum | TenantPaymentScalarFieldEnum[]
+  }
+
+  /**
+   * TenantInvoice without action
+   */
+  export type TenantInvoiceDefaultArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the TenantInvoice
+     */
+    select?: TenantInvoiceSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the TenantInvoice
+     */
+    omit?: TenantInvoiceOmit<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: TenantInvoiceInclude<ExtArgs> | null
+  }
+
+
+  /**
+   * Model TenantPayment
+   */
+
+  export type AggregateTenantPayment = {
+    _count: TenantPaymentCountAggregateOutputType | null
+    _avg: TenantPaymentAvgAggregateOutputType | null
+    _sum: TenantPaymentSumAggregateOutputType | null
+    _min: TenantPaymentMinAggregateOutputType | null
+    _max: TenantPaymentMaxAggregateOutputType | null
+  }
+
+  export type TenantPaymentAvgAggregateOutputType = {
+    amountCents: number | null
+  }
+
+  export type TenantPaymentSumAggregateOutputType = {
+    amountCents: number | null
+  }
+
+  export type TenantPaymentMinAggregateOutputType = {
+    id: string | null
+    invoiceId: string | null
+    amountCents: number | null
+    channel: string | null
+    reference: string | null
+    recordedBy: string | null
+    recordedAt: Date | null
+  }
+
+  export type TenantPaymentMaxAggregateOutputType = {
+    id: string | null
+    invoiceId: string | null
+    amountCents: number | null
+    channel: string | null
+    reference: string | null
+    recordedBy: string | null
+    recordedAt: Date | null
+  }
+
+  export type TenantPaymentCountAggregateOutputType = {
+    id: number
+    invoiceId: number
+    amountCents: number
+    channel: number
+    reference: number
+    recordedBy: number
+    recordedAt: number
+    _all: number
+  }
+
+
+  export type TenantPaymentAvgAggregateInputType = {
+    amountCents?: true
+  }
+
+  export type TenantPaymentSumAggregateInputType = {
+    amountCents?: true
+  }
+
+  export type TenantPaymentMinAggregateInputType = {
+    id?: true
+    invoiceId?: true
+    amountCents?: true
+    channel?: true
+    reference?: true
+    recordedBy?: true
+    recordedAt?: true
+  }
+
+  export type TenantPaymentMaxAggregateInputType = {
+    id?: true
+    invoiceId?: true
+    amountCents?: true
+    channel?: true
+    reference?: true
+    recordedBy?: true
+    recordedAt?: true
+  }
+
+  export type TenantPaymentCountAggregateInputType = {
+    id?: true
+    invoiceId?: true
+    amountCents?: true
+    channel?: true
+    reference?: true
+    recordedBy?: true
+    recordedAt?: true
+    _all?: true
+  }
+
+  export type TenantPaymentAggregateArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Filter which TenantPayment to aggregate.
+     */
+    where?: TenantPaymentWhereInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/sorting Sorting Docs}
+     * 
+     * Determine the order of TenantPayments to fetch.
+     */
+    orderBy?: TenantPaymentOrderByWithRelationInput | TenantPaymentOrderByWithRelationInput[]
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination#cursor-based-pagination Cursor Docs}
+     * 
+     * Sets the start position
+     */
+    cursor?: TenantPaymentWhereUniqueInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Take `±n` TenantPayments from the position of the cursor.
+     */
+    take?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Skip the first `n` TenantPayments.
+     */
+    skip?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/aggregations Aggregation Docs}
+     * 
+     * Count returned TenantPayments
+    **/
+    _count?: true | TenantPaymentCountAggregateInputType
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/aggregations Aggregation Docs}
+     * 
+     * Select which fields to average
+    **/
+    _avg?: TenantPaymentAvgAggregateInputType
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/aggregations Aggregation Docs}
+     * 
+     * Select which fields to sum
+    **/
+    _sum?: TenantPaymentSumAggregateInputType
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/aggregations Aggregation Docs}
+     * 
+     * Select which fields to find the minimum value
+    **/
+    _min?: TenantPaymentMinAggregateInputType
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/aggregations Aggregation Docs}
+     * 
+     * Select which fields to find the maximum value
+    **/
+    _max?: TenantPaymentMaxAggregateInputType
+  }
+
+  export type GetTenantPaymentAggregateType<T extends TenantPaymentAggregateArgs> = {
+        [P in keyof T & keyof AggregateTenantPayment]: P extends '_count' | 'count'
+      ? T[P] extends true
+        ? number
+        : GetScalarType<T[P], AggregateTenantPayment[P]>
+      : GetScalarType<T[P], AggregateTenantPayment[P]>
+  }
+
+
+
+
+  export type TenantPaymentGroupByArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    where?: TenantPaymentWhereInput
+    orderBy?: TenantPaymentOrderByWithAggregationInput | TenantPaymentOrderByWithAggregationInput[]
+    by: TenantPaymentScalarFieldEnum[] | TenantPaymentScalarFieldEnum
+    having?: TenantPaymentScalarWhereWithAggregatesInput
+    take?: number
+    skip?: number
+    _count?: TenantPaymentCountAggregateInputType | true
+    _avg?: TenantPaymentAvgAggregateInputType
+    _sum?: TenantPaymentSumAggregateInputType
+    _min?: TenantPaymentMinAggregateInputType
+    _max?: TenantPaymentMaxAggregateInputType
+  }
+
+  export type TenantPaymentGroupByOutputType = {
+    id: string
+    invoiceId: string
+    amountCents: number
+    channel: string
+    reference: string | null
+    recordedBy: string
+    recordedAt: Date
+    _count: TenantPaymentCountAggregateOutputType | null
+    _avg: TenantPaymentAvgAggregateOutputType | null
+    _sum: TenantPaymentSumAggregateOutputType | null
+    _min: TenantPaymentMinAggregateOutputType | null
+    _max: TenantPaymentMaxAggregateOutputType | null
+  }
+
+  type GetTenantPaymentGroupByPayload<T extends TenantPaymentGroupByArgs> = Prisma.PrismaPromise<
+    Array<
+      PickEnumerable<TenantPaymentGroupByOutputType, T['by']> &
+        {
+          [P in ((keyof T) & (keyof TenantPaymentGroupByOutputType))]: P extends '_count'
+            ? T[P] extends boolean
+              ? number
+              : GetScalarType<T[P], TenantPaymentGroupByOutputType[P]>
+            : GetScalarType<T[P], TenantPaymentGroupByOutputType[P]>
+        }
+      >
+    >
+
+
+  export type TenantPaymentSelect<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetSelect<{
+    id?: boolean
+    invoiceId?: boolean
+    amountCents?: boolean
+    channel?: boolean
+    reference?: boolean
+    recordedBy?: boolean
+    recordedAt?: boolean
+    invoice?: boolean | TenantInvoiceDefaultArgs<ExtArgs>
+  }, ExtArgs["result"]["tenantPayment"]>
+
+  export type TenantPaymentSelectCreateManyAndReturn<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetSelect<{
+    id?: boolean
+    invoiceId?: boolean
+    amountCents?: boolean
+    channel?: boolean
+    reference?: boolean
+    recordedBy?: boolean
+    recordedAt?: boolean
+    invoice?: boolean | TenantInvoiceDefaultArgs<ExtArgs>
+  }, ExtArgs["result"]["tenantPayment"]>
+
+  export type TenantPaymentSelectUpdateManyAndReturn<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetSelect<{
+    id?: boolean
+    invoiceId?: boolean
+    amountCents?: boolean
+    channel?: boolean
+    reference?: boolean
+    recordedBy?: boolean
+    recordedAt?: boolean
+    invoice?: boolean | TenantInvoiceDefaultArgs<ExtArgs>
+  }, ExtArgs["result"]["tenantPayment"]>
+
+  export type TenantPaymentSelectScalar = {
+    id?: boolean
+    invoiceId?: boolean
+    amountCents?: boolean
+    channel?: boolean
+    reference?: boolean
+    recordedBy?: boolean
+    recordedAt?: boolean
+  }
+
+  export type TenantPaymentOmit<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetOmit<"id" | "invoiceId" | "amountCents" | "channel" | "reference" | "recordedBy" | "recordedAt", ExtArgs["result"]["tenantPayment"]>
+  export type TenantPaymentInclude<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    invoice?: boolean | TenantInvoiceDefaultArgs<ExtArgs>
+  }
+  export type TenantPaymentIncludeCreateManyAndReturn<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    invoice?: boolean | TenantInvoiceDefaultArgs<ExtArgs>
+  }
+  export type TenantPaymentIncludeUpdateManyAndReturn<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    invoice?: boolean | TenantInvoiceDefaultArgs<ExtArgs>
+  }
+
+  export type $TenantPaymentPayload<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    name: "TenantPayment"
+    objects: {
+      invoice: Prisma.$TenantInvoicePayload<ExtArgs>
+    }
+    scalars: $Extensions.GetPayloadResult<{
+      id: string
+      invoiceId: string
+      amountCents: number
+      channel: string
+      reference: string | null
+      recordedBy: string
+      recordedAt: Date
+    }, ExtArgs["result"]["tenantPayment"]>
+    composites: {}
+  }
+
+  type TenantPaymentGetPayload<S extends boolean | null | undefined | TenantPaymentDefaultArgs> = $Result.GetResult<Prisma.$TenantPaymentPayload, S>
+
+  type TenantPaymentCountArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> =
+    Omit<TenantPaymentFindManyArgs, 'select' | 'include' | 'distinct' | 'omit'> & {
+      select?: TenantPaymentCountAggregateInputType | true
+    }
+
+  export interface TenantPaymentDelegate<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs, GlobalOmitOptions = {}> {
+    [K: symbol]: { types: Prisma.TypeMap<ExtArgs>['model']['TenantPayment'], meta: { name: 'TenantPayment' } }
+    /**
+     * Find zero or one TenantPayment that matches the filter.
+     * @param {TenantPaymentFindUniqueArgs} args - Arguments to find a TenantPayment
+     * @example
+     * // Get one TenantPayment
+     * const tenantPayment = await prisma.tenantPayment.findUnique({
+     *   where: {
+     *     // ... provide filter here
+     *   }
+     * })
+     */
+    findUnique<T extends TenantPaymentFindUniqueArgs>(args: SelectSubset<T, TenantPaymentFindUniqueArgs<ExtArgs>>): Prisma__TenantPaymentClient<$Result.GetResult<Prisma.$TenantPaymentPayload<ExtArgs>, T, "findUnique", GlobalOmitOptions> | null, null, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Find one TenantPayment that matches the filter or throw an error with `error.code='P2025'`
+     * if no matches were found.
+     * @param {TenantPaymentFindUniqueOrThrowArgs} args - Arguments to find a TenantPayment
+     * @example
+     * // Get one TenantPayment
+     * const tenantPayment = await prisma.tenantPayment.findUniqueOrThrow({
+     *   where: {
+     *     // ... provide filter here
+     *   }
+     * })
+     */
+    findUniqueOrThrow<T extends TenantPaymentFindUniqueOrThrowArgs>(args: SelectSubset<T, TenantPaymentFindUniqueOrThrowArgs<ExtArgs>>): Prisma__TenantPaymentClient<$Result.GetResult<Prisma.$TenantPaymentPayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Find the first TenantPayment that matches the filter.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {TenantPaymentFindFirstArgs} args - Arguments to find a TenantPayment
+     * @example
+     * // Get one TenantPayment
+     * const tenantPayment = await prisma.tenantPayment.findFirst({
+     *   where: {
+     *     // ... provide filter here
+     *   }
+     * })
+     */
+    findFirst<T extends TenantPaymentFindFirstArgs>(args?: SelectSubset<T, TenantPaymentFindFirstArgs<ExtArgs>>): Prisma__TenantPaymentClient<$Result.GetResult<Prisma.$TenantPaymentPayload<ExtArgs>, T, "findFirst", GlobalOmitOptions> | null, null, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Find the first TenantPayment that matches the filter or
+     * throw `PrismaKnownClientError` with `P2025` code if no matches were found.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {TenantPaymentFindFirstOrThrowArgs} args - Arguments to find a TenantPayment
+     * @example
+     * // Get one TenantPayment
+     * const tenantPayment = await prisma.tenantPayment.findFirstOrThrow({
+     *   where: {
+     *     // ... provide filter here
+     *   }
+     * })
+     */
+    findFirstOrThrow<T extends TenantPaymentFindFirstOrThrowArgs>(args?: SelectSubset<T, TenantPaymentFindFirstOrThrowArgs<ExtArgs>>): Prisma__TenantPaymentClient<$Result.GetResult<Prisma.$TenantPaymentPayload<ExtArgs>, T, "findFirstOrThrow", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Find zero or more TenantPayments that matches the filter.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {TenantPaymentFindManyArgs} args - Arguments to filter and select certain fields only.
+     * @example
+     * // Get all TenantPayments
+     * const tenantPayments = await prisma.tenantPayment.findMany()
+     * 
+     * // Get first 10 TenantPayments
+     * const tenantPayments = await prisma.tenantPayment.findMany({ take: 10 })
+     * 
+     * // Only select the `id`
+     * const tenantPaymentWithIdOnly = await prisma.tenantPayment.findMany({ select: { id: true } })
+     * 
+     */
+    findMany<T extends TenantPaymentFindManyArgs>(args?: SelectSubset<T, TenantPaymentFindManyArgs<ExtArgs>>): Prisma.PrismaPromise<$Result.GetResult<Prisma.$TenantPaymentPayload<ExtArgs>, T, "findMany", GlobalOmitOptions>>
+
+    /**
+     * Create a TenantPayment.
+     * @param {TenantPaymentCreateArgs} args - Arguments to create a TenantPayment.
+     * @example
+     * // Create one TenantPayment
+     * const TenantPayment = await prisma.tenantPayment.create({
+     *   data: {
+     *     // ... data to create a TenantPayment
+     *   }
+     * })
+     * 
+     */
+    create<T extends TenantPaymentCreateArgs>(args: SelectSubset<T, TenantPaymentCreateArgs<ExtArgs>>): Prisma__TenantPaymentClient<$Result.GetResult<Prisma.$TenantPaymentPayload<ExtArgs>, T, "create", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Create many TenantPayments.
+     * @param {TenantPaymentCreateManyArgs} args - Arguments to create many TenantPayments.
+     * @example
+     * // Create many TenantPayments
+     * const tenantPayment = await prisma.tenantPayment.createMany({
+     *   data: [
+     *     // ... provide data here
+     *   ]
+     * })
+     *     
+     */
+    createMany<T extends TenantPaymentCreateManyArgs>(args?: SelectSubset<T, TenantPaymentCreateManyArgs<ExtArgs>>): Prisma.PrismaPromise<BatchPayload>
+
+    /**
+     * Create many TenantPayments and returns the data saved in the database.
+     * @param {TenantPaymentCreateManyAndReturnArgs} args - Arguments to create many TenantPayments.
+     * @example
+     * // Create many TenantPayments
+     * const tenantPayment = await prisma.tenantPayment.createManyAndReturn({
+     *   data: [
+     *     // ... provide data here
+     *   ]
+     * })
+     * 
+     * // Create many TenantPayments and only return the `id`
+     * const tenantPaymentWithIdOnly = await prisma.tenantPayment.createManyAndReturn({
+     *   select: { id: true },
+     *   data: [
+     *     // ... provide data here
+     *   ]
+     * })
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * 
+     */
+    createManyAndReturn<T extends TenantPaymentCreateManyAndReturnArgs>(args?: SelectSubset<T, TenantPaymentCreateManyAndReturnArgs<ExtArgs>>): Prisma.PrismaPromise<$Result.GetResult<Prisma.$TenantPaymentPayload<ExtArgs>, T, "createManyAndReturn", GlobalOmitOptions>>
+
+    /**
+     * Delete a TenantPayment.
+     * @param {TenantPaymentDeleteArgs} args - Arguments to delete one TenantPayment.
+     * @example
+     * // Delete one TenantPayment
+     * const TenantPayment = await prisma.tenantPayment.delete({
+     *   where: {
+     *     // ... filter to delete one TenantPayment
+     *   }
+     * })
+     * 
+     */
+    delete<T extends TenantPaymentDeleteArgs>(args: SelectSubset<T, TenantPaymentDeleteArgs<ExtArgs>>): Prisma__TenantPaymentClient<$Result.GetResult<Prisma.$TenantPaymentPayload<ExtArgs>, T, "delete", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Update one TenantPayment.
+     * @param {TenantPaymentUpdateArgs} args - Arguments to update one TenantPayment.
+     * @example
+     * // Update one TenantPayment
+     * const tenantPayment = await prisma.tenantPayment.update({
+     *   where: {
+     *     // ... provide filter here
+     *   },
+     *   data: {
+     *     // ... provide data here
+     *   }
+     * })
+     * 
+     */
+    update<T extends TenantPaymentUpdateArgs>(args: SelectSubset<T, TenantPaymentUpdateArgs<ExtArgs>>): Prisma__TenantPaymentClient<$Result.GetResult<Prisma.$TenantPaymentPayload<ExtArgs>, T, "update", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Delete zero or more TenantPayments.
+     * @param {TenantPaymentDeleteManyArgs} args - Arguments to filter TenantPayments to delete.
+     * @example
+     * // Delete a few TenantPayments
+     * const { count } = await prisma.tenantPayment.deleteMany({
+     *   where: {
+     *     // ... provide filter here
+     *   }
+     * })
+     * 
+     */
+    deleteMany<T extends TenantPaymentDeleteManyArgs>(args?: SelectSubset<T, TenantPaymentDeleteManyArgs<ExtArgs>>): Prisma.PrismaPromise<BatchPayload>
+
+    /**
+     * Update zero or more TenantPayments.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {TenantPaymentUpdateManyArgs} args - Arguments to update one or more rows.
+     * @example
+     * // Update many TenantPayments
+     * const tenantPayment = await prisma.tenantPayment.updateMany({
+     *   where: {
+     *     // ... provide filter here
+     *   },
+     *   data: {
+     *     // ... provide data here
+     *   }
+     * })
+     * 
+     */
+    updateMany<T extends TenantPaymentUpdateManyArgs>(args: SelectSubset<T, TenantPaymentUpdateManyArgs<ExtArgs>>): Prisma.PrismaPromise<BatchPayload>
+
+    /**
+     * Update zero or more TenantPayments and returns the data updated in the database.
+     * @param {TenantPaymentUpdateManyAndReturnArgs} args - Arguments to update many TenantPayments.
+     * @example
+     * // Update many TenantPayments
+     * const tenantPayment = await prisma.tenantPayment.updateManyAndReturn({
+     *   where: {
+     *     // ... provide filter here
+     *   },
+     *   data: [
+     *     // ... provide data here
+     *   ]
+     * })
+     * 
+     * // Update zero or more TenantPayments and only return the `id`
+     * const tenantPaymentWithIdOnly = await prisma.tenantPayment.updateManyAndReturn({
+     *   select: { id: true },
+     *   where: {
+     *     // ... provide filter here
+     *   },
+     *   data: [
+     *     // ... provide data here
+     *   ]
+     * })
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * 
+     */
+    updateManyAndReturn<T extends TenantPaymentUpdateManyAndReturnArgs>(args: SelectSubset<T, TenantPaymentUpdateManyAndReturnArgs<ExtArgs>>): Prisma.PrismaPromise<$Result.GetResult<Prisma.$TenantPaymentPayload<ExtArgs>, T, "updateManyAndReturn", GlobalOmitOptions>>
+
+    /**
+     * Create or update one TenantPayment.
+     * @param {TenantPaymentUpsertArgs} args - Arguments to update or create a TenantPayment.
+     * @example
+     * // Update or create a TenantPayment
+     * const tenantPayment = await prisma.tenantPayment.upsert({
+     *   create: {
+     *     // ... data to create a TenantPayment
+     *   },
+     *   update: {
+     *     // ... in case it already exists, update
+     *   },
+     *   where: {
+     *     // ... the filter for the TenantPayment we want to update
+     *   }
+     * })
+     */
+    upsert<T extends TenantPaymentUpsertArgs>(args: SelectSubset<T, TenantPaymentUpsertArgs<ExtArgs>>): Prisma__TenantPaymentClient<$Result.GetResult<Prisma.$TenantPaymentPayload<ExtArgs>, T, "upsert", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
+
+
+    /**
+     * Count the number of TenantPayments.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {TenantPaymentCountArgs} args - Arguments to filter TenantPayments to count.
+     * @example
+     * // Count the number of TenantPayments
+     * const count = await prisma.tenantPayment.count({
+     *   where: {
+     *     // ... the filter for the TenantPayments we want to count
+     *   }
+     * })
+    **/
+    count<T extends TenantPaymentCountArgs>(
+      args?: Subset<T, TenantPaymentCountArgs>,
+    ): Prisma.PrismaPromise<
+      T extends $Utils.Record<'select', any>
+        ? T['select'] extends true
+          ? number
+          : GetScalarType<T['select'], TenantPaymentCountAggregateOutputType>
+        : number
+    >
+
+    /**
+     * Allows you to perform aggregations operations on a TenantPayment.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {TenantPaymentAggregateArgs} args - Select which aggregations you would like to apply and on what fields.
+     * @example
+     * // Ordered by age ascending
+     * // Where email contains prisma.io
+     * // Limited to the 10 users
+     * const aggregations = await prisma.user.aggregate({
+     *   _avg: {
+     *     age: true,
+     *   },
+     *   where: {
+     *     email: {
+     *       contains: "prisma.io",
+     *     },
+     *   },
+     *   orderBy: {
+     *     age: "asc",
+     *   },
+     *   take: 10,
+     * })
+    **/
+    aggregate<T extends TenantPaymentAggregateArgs>(args: Subset<T, TenantPaymentAggregateArgs>): Prisma.PrismaPromise<GetTenantPaymentAggregateType<T>>
+
+    /**
+     * Group by TenantPayment.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {TenantPaymentGroupByArgs} args - Group by arguments.
+     * @example
+     * // Group by city, order by createdAt, get count
+     * const result = await prisma.user.groupBy({
+     *   by: ['city', 'createdAt'],
+     *   orderBy: {
+     *     createdAt: true
+     *   },
+     *   _count: {
+     *     _all: true
+     *   },
+     * })
+     * 
+    **/
+    groupBy<
+      T extends TenantPaymentGroupByArgs,
+      HasSelectOrTake extends Or<
+        Extends<'skip', Keys<T>>,
+        Extends<'take', Keys<T>>
+      >,
+      OrderByArg extends True extends HasSelectOrTake
+        ? { orderBy: TenantPaymentGroupByArgs['orderBy'] }
+        : { orderBy?: TenantPaymentGroupByArgs['orderBy'] },
+      OrderFields extends ExcludeUnderscoreKeys<Keys<MaybeTupleToUnion<T['orderBy']>>>,
+      ByFields extends MaybeTupleToUnion<T['by']>,
+      ByValid extends Has<ByFields, OrderFields>,
+      HavingFields extends GetHavingFields<T['having']>,
+      HavingValid extends Has<ByFields, HavingFields>,
+      ByEmpty extends T['by'] extends never[] ? True : False,
+      InputErrors extends ByEmpty extends True
+      ? `Error: "by" must not be empty.`
+      : HavingValid extends False
+      ? {
+          [P in HavingFields]: P extends ByFields
+            ? never
+            : P extends string
+            ? `Error: Field "${P}" used in "having" needs to be provided in "by".`
+            : [
+                Error,
+                'Field ',
+                P,
+                ` in "having" needs to be provided in "by"`,
+              ]
+        }[HavingFields]
+      : 'take' extends Keys<T>
+      ? 'orderBy' extends Keys<T>
+        ? ByValid extends True
+          ? {}
+          : {
+              [P in OrderFields]: P extends ByFields
+                ? never
+                : `Error: Field "${P}" in "orderBy" needs to be provided in "by"`
+            }[OrderFields]
+        : 'Error: If you provide "take", you also need to provide "orderBy"'
+      : 'skip' extends Keys<T>
+      ? 'orderBy' extends Keys<T>
+        ? ByValid extends True
+          ? {}
+          : {
+              [P in OrderFields]: P extends ByFields
+                ? never
+                : `Error: Field "${P}" in "orderBy" needs to be provided in "by"`
+            }[OrderFields]
+        : 'Error: If you provide "skip", you also need to provide "orderBy"'
+      : ByValid extends True
+      ? {}
+      : {
+          [P in OrderFields]: P extends ByFields
+            ? never
+            : `Error: Field "${P}" in "orderBy" needs to be provided in "by"`
+        }[OrderFields]
+    >(args: SubsetIntersection<T, TenantPaymentGroupByArgs, OrderByArg> & InputErrors): {} extends InputErrors ? GetTenantPaymentGroupByPayload<T> : Prisma.PrismaPromise<InputErrors>
+  /**
+   * Fields of the TenantPayment model
+   */
+  readonly fields: TenantPaymentFieldRefs;
+  }
+
+  /**
+   * The delegate class that acts as a "Promise-like" for TenantPayment.
+   * Why is this prefixed with `Prisma__`?
+   * Because we want to prevent naming conflicts as mentioned in
+   * https://github.com/prisma/prisma-client-js/issues/707
+   */
+  export interface Prisma__TenantPaymentClient<T, Null = never, ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs, GlobalOmitOptions = {}> extends Prisma.PrismaPromise<T> {
+    readonly [Symbol.toStringTag]: "PrismaPromise"
+    invoice<T extends TenantInvoiceDefaultArgs<ExtArgs> = {}>(args?: Subset<T, TenantInvoiceDefaultArgs<ExtArgs>>): Prisma__TenantInvoiceClient<$Result.GetResult<Prisma.$TenantInvoicePayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions> | Null, Null, ExtArgs, GlobalOmitOptions>
+    /**
+     * Attaches callbacks for the resolution and/or rejection of the Promise.
+     * @param onfulfilled The callback to execute when the Promise is resolved.
+     * @param onrejected The callback to execute when the Promise is rejected.
+     * @returns A Promise for the completion of which ever callback is executed.
+     */
+    then<TResult1 = T, TResult2 = never>(onfulfilled?: ((value: T) => TResult1 | PromiseLike<TResult1>) | undefined | null, onrejected?: ((reason: any) => TResult2 | PromiseLike<TResult2>) | undefined | null): $Utils.JsPromise<TResult1 | TResult2>
+    /**
+     * Attaches a callback for only the rejection of the Promise.
+     * @param onrejected The callback to execute when the Promise is rejected.
+     * @returns A Promise for the completion of the callback.
+     */
+    catch<TResult = never>(onrejected?: ((reason: any) => TResult | PromiseLike<TResult>) | undefined | null): $Utils.JsPromise<T | TResult>
+    /**
+     * Attaches a callback that is invoked when the Promise is settled (fulfilled or rejected). The
+     * resolved value cannot be modified from the callback.
+     * @param onfinally The callback to execute when the Promise is settled (fulfilled or rejected).
+     * @returns A Promise for the completion of the callback.
+     */
+    finally(onfinally?: (() => void) | undefined | null): $Utils.JsPromise<T>
+  }
+
+
+
+
+  /**
+   * Fields of the TenantPayment model
+   */
+  interface TenantPaymentFieldRefs {
+    readonly id: FieldRef<"TenantPayment", 'String'>
+    readonly invoiceId: FieldRef<"TenantPayment", 'String'>
+    readonly amountCents: FieldRef<"TenantPayment", 'Int'>
+    readonly channel: FieldRef<"TenantPayment", 'String'>
+    readonly reference: FieldRef<"TenantPayment", 'String'>
+    readonly recordedBy: FieldRef<"TenantPayment", 'String'>
+    readonly recordedAt: FieldRef<"TenantPayment", 'DateTime'>
+  }
+    
+
+  // Custom InputTypes
+  /**
+   * TenantPayment findUnique
+   */
+  export type TenantPaymentFindUniqueArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the TenantPayment
+     */
+    select?: TenantPaymentSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the TenantPayment
+     */
+    omit?: TenantPaymentOmit<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: TenantPaymentInclude<ExtArgs> | null
+    /**
+     * Filter, which TenantPayment to fetch.
+     */
+    where: TenantPaymentWhereUniqueInput
+  }
+
+  /**
+   * TenantPayment findUniqueOrThrow
+   */
+  export type TenantPaymentFindUniqueOrThrowArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the TenantPayment
+     */
+    select?: TenantPaymentSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the TenantPayment
+     */
+    omit?: TenantPaymentOmit<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: TenantPaymentInclude<ExtArgs> | null
+    /**
+     * Filter, which TenantPayment to fetch.
+     */
+    where: TenantPaymentWhereUniqueInput
+  }
+
+  /**
+   * TenantPayment findFirst
+   */
+  export type TenantPaymentFindFirstArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the TenantPayment
+     */
+    select?: TenantPaymentSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the TenantPayment
+     */
+    omit?: TenantPaymentOmit<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: TenantPaymentInclude<ExtArgs> | null
+    /**
+     * Filter, which TenantPayment to fetch.
+     */
+    where?: TenantPaymentWhereInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/sorting Sorting Docs}
+     * 
+     * Determine the order of TenantPayments to fetch.
+     */
+    orderBy?: TenantPaymentOrderByWithRelationInput | TenantPaymentOrderByWithRelationInput[]
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination#cursor-based-pagination Cursor Docs}
+     * 
+     * Sets the position for searching for TenantPayments.
+     */
+    cursor?: TenantPaymentWhereUniqueInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Take `±n` TenantPayments from the position of the cursor.
+     */
+    take?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Skip the first `n` TenantPayments.
+     */
+    skip?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/distinct Distinct Docs}
+     * 
+     * Filter by unique combinations of TenantPayments.
+     */
+    distinct?: TenantPaymentScalarFieldEnum | TenantPaymentScalarFieldEnum[]
+  }
+
+  /**
+   * TenantPayment findFirstOrThrow
+   */
+  export type TenantPaymentFindFirstOrThrowArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the TenantPayment
+     */
+    select?: TenantPaymentSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the TenantPayment
+     */
+    omit?: TenantPaymentOmit<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: TenantPaymentInclude<ExtArgs> | null
+    /**
+     * Filter, which TenantPayment to fetch.
+     */
+    where?: TenantPaymentWhereInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/sorting Sorting Docs}
+     * 
+     * Determine the order of TenantPayments to fetch.
+     */
+    orderBy?: TenantPaymentOrderByWithRelationInput | TenantPaymentOrderByWithRelationInput[]
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination#cursor-based-pagination Cursor Docs}
+     * 
+     * Sets the position for searching for TenantPayments.
+     */
+    cursor?: TenantPaymentWhereUniqueInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Take `±n` TenantPayments from the position of the cursor.
+     */
+    take?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Skip the first `n` TenantPayments.
+     */
+    skip?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/distinct Distinct Docs}
+     * 
+     * Filter by unique combinations of TenantPayments.
+     */
+    distinct?: TenantPaymentScalarFieldEnum | TenantPaymentScalarFieldEnum[]
+  }
+
+  /**
+   * TenantPayment findMany
+   */
+  export type TenantPaymentFindManyArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the TenantPayment
+     */
+    select?: TenantPaymentSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the TenantPayment
+     */
+    omit?: TenantPaymentOmit<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: TenantPaymentInclude<ExtArgs> | null
+    /**
+     * Filter, which TenantPayments to fetch.
+     */
+    where?: TenantPaymentWhereInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/sorting Sorting Docs}
+     * 
+     * Determine the order of TenantPayments to fetch.
+     */
+    orderBy?: TenantPaymentOrderByWithRelationInput | TenantPaymentOrderByWithRelationInput[]
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination#cursor-based-pagination Cursor Docs}
+     * 
+     * Sets the position for listing TenantPayments.
+     */
+    cursor?: TenantPaymentWhereUniqueInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Take `±n` TenantPayments from the position of the cursor.
+     */
+    take?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Skip the first `n` TenantPayments.
+     */
+    skip?: number
+    distinct?: TenantPaymentScalarFieldEnum | TenantPaymentScalarFieldEnum[]
+  }
+
+  /**
+   * TenantPayment create
+   */
+  export type TenantPaymentCreateArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the TenantPayment
+     */
+    select?: TenantPaymentSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the TenantPayment
+     */
+    omit?: TenantPaymentOmit<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: TenantPaymentInclude<ExtArgs> | null
+    /**
+     * The data needed to create a TenantPayment.
+     */
+    data: XOR<TenantPaymentCreateInput, TenantPaymentUncheckedCreateInput>
+  }
+
+  /**
+   * TenantPayment createMany
+   */
+  export type TenantPaymentCreateManyArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * The data used to create many TenantPayments.
+     */
+    data: TenantPaymentCreateManyInput | TenantPaymentCreateManyInput[]
+    skipDuplicates?: boolean
+  }
+
+  /**
+   * TenantPayment createManyAndReturn
+   */
+  export type TenantPaymentCreateManyAndReturnArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the TenantPayment
+     */
+    select?: TenantPaymentSelectCreateManyAndReturn<ExtArgs> | null
+    /**
+     * Omit specific fields from the TenantPayment
+     */
+    omit?: TenantPaymentOmit<ExtArgs> | null
+    /**
+     * The data used to create many TenantPayments.
+     */
+    data: TenantPaymentCreateManyInput | TenantPaymentCreateManyInput[]
+    skipDuplicates?: boolean
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: TenantPaymentIncludeCreateManyAndReturn<ExtArgs> | null
+  }
+
+  /**
+   * TenantPayment update
+   */
+  export type TenantPaymentUpdateArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the TenantPayment
+     */
+    select?: TenantPaymentSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the TenantPayment
+     */
+    omit?: TenantPaymentOmit<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: TenantPaymentInclude<ExtArgs> | null
+    /**
+     * The data needed to update a TenantPayment.
+     */
+    data: XOR<TenantPaymentUpdateInput, TenantPaymentUncheckedUpdateInput>
+    /**
+     * Choose, which TenantPayment to update.
+     */
+    where: TenantPaymentWhereUniqueInput
+  }
+
+  /**
+   * TenantPayment updateMany
+   */
+  export type TenantPaymentUpdateManyArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * The data used to update TenantPayments.
+     */
+    data: XOR<TenantPaymentUpdateManyMutationInput, TenantPaymentUncheckedUpdateManyInput>
+    /**
+     * Filter which TenantPayments to update
+     */
+    where?: TenantPaymentWhereInput
+    /**
+     * Limit how many TenantPayments to update.
+     */
+    limit?: number
+  }
+
+  /**
+   * TenantPayment updateManyAndReturn
+   */
+  export type TenantPaymentUpdateManyAndReturnArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the TenantPayment
+     */
+    select?: TenantPaymentSelectUpdateManyAndReturn<ExtArgs> | null
+    /**
+     * Omit specific fields from the TenantPayment
+     */
+    omit?: TenantPaymentOmit<ExtArgs> | null
+    /**
+     * The data used to update TenantPayments.
+     */
+    data: XOR<TenantPaymentUpdateManyMutationInput, TenantPaymentUncheckedUpdateManyInput>
+    /**
+     * Filter which TenantPayments to update
+     */
+    where?: TenantPaymentWhereInput
+    /**
+     * Limit how many TenantPayments to update.
+     */
+    limit?: number
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: TenantPaymentIncludeUpdateManyAndReturn<ExtArgs> | null
+  }
+
+  /**
+   * TenantPayment upsert
+   */
+  export type TenantPaymentUpsertArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the TenantPayment
+     */
+    select?: TenantPaymentSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the TenantPayment
+     */
+    omit?: TenantPaymentOmit<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: TenantPaymentInclude<ExtArgs> | null
+    /**
+     * The filter to search for the TenantPayment to update in case it exists.
+     */
+    where: TenantPaymentWhereUniqueInput
+    /**
+     * In case the TenantPayment found by the `where` argument doesn't exist, create a new TenantPayment with this data.
+     */
+    create: XOR<TenantPaymentCreateInput, TenantPaymentUncheckedCreateInput>
+    /**
+     * In case the TenantPayment was found with the provided `where` argument, update it with this data.
+     */
+    update: XOR<TenantPaymentUpdateInput, TenantPaymentUncheckedUpdateInput>
+  }
+
+  /**
+   * TenantPayment delete
+   */
+  export type TenantPaymentDeleteArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the TenantPayment
+     */
+    select?: TenantPaymentSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the TenantPayment
+     */
+    omit?: TenantPaymentOmit<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: TenantPaymentInclude<ExtArgs> | null
+    /**
+     * Filter which TenantPayment to delete.
+     */
+    where: TenantPaymentWhereUniqueInput
+  }
+
+  /**
+   * TenantPayment deleteMany
+   */
+  export type TenantPaymentDeleteManyArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Filter which TenantPayments to delete
+     */
+    where?: TenantPaymentWhereInput
+    /**
+     * Limit how many TenantPayments to delete.
+     */
+    limit?: number
+  }
+
+  /**
+   * TenantPayment without action
+   */
+  export type TenantPaymentDefaultArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the TenantPayment
+     */
+    select?: TenantPaymentSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the TenantPayment
+     */
+    omit?: TenantPaymentOmit<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: TenantPaymentInclude<ExtArgs> | null
   }
 
 
@@ -4557,6 +7148,37 @@ export namespace Prisma {
   export type TenantScalarFieldEnum = (typeof TenantScalarFieldEnum)[keyof typeof TenantScalarFieldEnum]
 
 
+  export const TenantInvoiceScalarFieldEnum: {
+    id: 'id',
+    number: 'number',
+    tenantId: 'tenantId',
+    planCode: 'planCode',
+    termLabel: 'termLabel',
+    studentCount: 'studentCount',
+    amountCents: 'amountCents',
+    status: 'status',
+    dueAt: 'dueAt',
+    paidAt: 'paidAt',
+    note: 'note',
+    createdAt: 'createdAt'
+  };
+
+  export type TenantInvoiceScalarFieldEnum = (typeof TenantInvoiceScalarFieldEnum)[keyof typeof TenantInvoiceScalarFieldEnum]
+
+
+  export const TenantPaymentScalarFieldEnum: {
+    id: 'id',
+    invoiceId: 'invoiceId',
+    amountCents: 'amountCents',
+    channel: 'channel',
+    reference: 'reference',
+    recordedBy: 'recordedBy',
+    recordedAt: 'recordedAt'
+  };
+
+  export type TenantPaymentScalarFieldEnum = (typeof TenantPaymentScalarFieldEnum)[keyof typeof TenantPaymentScalarFieldEnum]
+
+
   export const UserIndexScalarFieldEnum: {
     id: 'id',
     email: 'email',
@@ -4779,6 +7401,7 @@ export namespace Prisma {
     createdAt?: DateTimeFilter<"Tenant"> | Date | string
     updatedAt?: DateTimeFilter<"Tenant"> | Date | string
     indexEntries?: UserIndexListRelationFilter
+    invoices?: TenantInvoiceListRelationFilter
   }
 
   export type TenantOrderByWithRelationInput = {
@@ -4799,6 +7422,7 @@ export namespace Prisma {
     createdAt?: SortOrder
     updatedAt?: SortOrder
     indexEntries?: UserIndexOrderByRelationAggregateInput
+    invoices?: TenantInvoiceOrderByRelationAggregateInput
   }
 
   export type TenantWhereUniqueInput = Prisma.AtLeast<{
@@ -4822,6 +7446,7 @@ export namespace Prisma {
     createdAt?: DateTimeFilter<"Tenant"> | Date | string
     updatedAt?: DateTimeFilter<"Tenant"> | Date | string
     indexEntries?: UserIndexListRelationFilter
+    invoices?: TenantInvoiceListRelationFilter
   }, "id" | "slug" | "dbName">
 
   export type TenantOrderByWithAggregationInput = {
@@ -4866,6 +7491,168 @@ export namespace Prisma {
     trialEnd?: DateTimeNullableWithAggregatesFilter<"Tenant"> | Date | string | null
     createdAt?: DateTimeWithAggregatesFilter<"Tenant"> | Date | string
     updatedAt?: DateTimeWithAggregatesFilter<"Tenant"> | Date | string
+  }
+
+  export type TenantInvoiceWhereInput = {
+    AND?: TenantInvoiceWhereInput | TenantInvoiceWhereInput[]
+    OR?: TenantInvoiceWhereInput[]
+    NOT?: TenantInvoiceWhereInput | TenantInvoiceWhereInput[]
+    id?: StringFilter<"TenantInvoice"> | string
+    number?: StringFilter<"TenantInvoice"> | string
+    tenantId?: StringFilter<"TenantInvoice"> | string
+    planCode?: StringFilter<"TenantInvoice"> | string
+    termLabel?: StringFilter<"TenantInvoice"> | string
+    studentCount?: IntFilter<"TenantInvoice"> | number
+    amountCents?: IntFilter<"TenantInvoice"> | number
+    status?: StringFilter<"TenantInvoice"> | string
+    dueAt?: DateTimeNullableFilter<"TenantInvoice"> | Date | string | null
+    paidAt?: DateTimeNullableFilter<"TenantInvoice"> | Date | string | null
+    note?: StringNullableFilter<"TenantInvoice"> | string | null
+    createdAt?: DateTimeFilter<"TenantInvoice"> | Date | string
+    tenant?: XOR<TenantScalarRelationFilter, TenantWhereInput>
+    payments?: TenantPaymentListRelationFilter
+  }
+
+  export type TenantInvoiceOrderByWithRelationInput = {
+    id?: SortOrder
+    number?: SortOrder
+    tenantId?: SortOrder
+    planCode?: SortOrder
+    termLabel?: SortOrder
+    studentCount?: SortOrder
+    amountCents?: SortOrder
+    status?: SortOrder
+    dueAt?: SortOrderInput | SortOrder
+    paidAt?: SortOrderInput | SortOrder
+    note?: SortOrderInput | SortOrder
+    createdAt?: SortOrder
+    tenant?: TenantOrderByWithRelationInput
+    payments?: TenantPaymentOrderByRelationAggregateInput
+  }
+
+  export type TenantInvoiceWhereUniqueInput = Prisma.AtLeast<{
+    id?: string
+    number?: string
+    AND?: TenantInvoiceWhereInput | TenantInvoiceWhereInput[]
+    OR?: TenantInvoiceWhereInput[]
+    NOT?: TenantInvoiceWhereInput | TenantInvoiceWhereInput[]
+    tenantId?: StringFilter<"TenantInvoice"> | string
+    planCode?: StringFilter<"TenantInvoice"> | string
+    termLabel?: StringFilter<"TenantInvoice"> | string
+    studentCount?: IntFilter<"TenantInvoice"> | number
+    amountCents?: IntFilter<"TenantInvoice"> | number
+    status?: StringFilter<"TenantInvoice"> | string
+    dueAt?: DateTimeNullableFilter<"TenantInvoice"> | Date | string | null
+    paidAt?: DateTimeNullableFilter<"TenantInvoice"> | Date | string | null
+    note?: StringNullableFilter<"TenantInvoice"> | string | null
+    createdAt?: DateTimeFilter<"TenantInvoice"> | Date | string
+    tenant?: XOR<TenantScalarRelationFilter, TenantWhereInput>
+    payments?: TenantPaymentListRelationFilter
+  }, "id" | "number">
+
+  export type TenantInvoiceOrderByWithAggregationInput = {
+    id?: SortOrder
+    number?: SortOrder
+    tenantId?: SortOrder
+    planCode?: SortOrder
+    termLabel?: SortOrder
+    studentCount?: SortOrder
+    amountCents?: SortOrder
+    status?: SortOrder
+    dueAt?: SortOrderInput | SortOrder
+    paidAt?: SortOrderInput | SortOrder
+    note?: SortOrderInput | SortOrder
+    createdAt?: SortOrder
+    _count?: TenantInvoiceCountOrderByAggregateInput
+    _avg?: TenantInvoiceAvgOrderByAggregateInput
+    _max?: TenantInvoiceMaxOrderByAggregateInput
+    _min?: TenantInvoiceMinOrderByAggregateInput
+    _sum?: TenantInvoiceSumOrderByAggregateInput
+  }
+
+  export type TenantInvoiceScalarWhereWithAggregatesInput = {
+    AND?: TenantInvoiceScalarWhereWithAggregatesInput | TenantInvoiceScalarWhereWithAggregatesInput[]
+    OR?: TenantInvoiceScalarWhereWithAggregatesInput[]
+    NOT?: TenantInvoiceScalarWhereWithAggregatesInput | TenantInvoiceScalarWhereWithAggregatesInput[]
+    id?: StringWithAggregatesFilter<"TenantInvoice"> | string
+    number?: StringWithAggregatesFilter<"TenantInvoice"> | string
+    tenantId?: StringWithAggregatesFilter<"TenantInvoice"> | string
+    planCode?: StringWithAggregatesFilter<"TenantInvoice"> | string
+    termLabel?: StringWithAggregatesFilter<"TenantInvoice"> | string
+    studentCount?: IntWithAggregatesFilter<"TenantInvoice"> | number
+    amountCents?: IntWithAggregatesFilter<"TenantInvoice"> | number
+    status?: StringWithAggregatesFilter<"TenantInvoice"> | string
+    dueAt?: DateTimeNullableWithAggregatesFilter<"TenantInvoice"> | Date | string | null
+    paidAt?: DateTimeNullableWithAggregatesFilter<"TenantInvoice"> | Date | string | null
+    note?: StringNullableWithAggregatesFilter<"TenantInvoice"> | string | null
+    createdAt?: DateTimeWithAggregatesFilter<"TenantInvoice"> | Date | string
+  }
+
+  export type TenantPaymentWhereInput = {
+    AND?: TenantPaymentWhereInput | TenantPaymentWhereInput[]
+    OR?: TenantPaymentWhereInput[]
+    NOT?: TenantPaymentWhereInput | TenantPaymentWhereInput[]
+    id?: StringFilter<"TenantPayment"> | string
+    invoiceId?: StringFilter<"TenantPayment"> | string
+    amountCents?: IntFilter<"TenantPayment"> | number
+    channel?: StringFilter<"TenantPayment"> | string
+    reference?: StringNullableFilter<"TenantPayment"> | string | null
+    recordedBy?: StringFilter<"TenantPayment"> | string
+    recordedAt?: DateTimeFilter<"TenantPayment"> | Date | string
+    invoice?: XOR<TenantInvoiceScalarRelationFilter, TenantInvoiceWhereInput>
+  }
+
+  export type TenantPaymentOrderByWithRelationInput = {
+    id?: SortOrder
+    invoiceId?: SortOrder
+    amountCents?: SortOrder
+    channel?: SortOrder
+    reference?: SortOrderInput | SortOrder
+    recordedBy?: SortOrder
+    recordedAt?: SortOrder
+    invoice?: TenantInvoiceOrderByWithRelationInput
+  }
+
+  export type TenantPaymentWhereUniqueInput = Prisma.AtLeast<{
+    id?: string
+    AND?: TenantPaymentWhereInput | TenantPaymentWhereInput[]
+    OR?: TenantPaymentWhereInput[]
+    NOT?: TenantPaymentWhereInput | TenantPaymentWhereInput[]
+    invoiceId?: StringFilter<"TenantPayment"> | string
+    amountCents?: IntFilter<"TenantPayment"> | number
+    channel?: StringFilter<"TenantPayment"> | string
+    reference?: StringNullableFilter<"TenantPayment"> | string | null
+    recordedBy?: StringFilter<"TenantPayment"> | string
+    recordedAt?: DateTimeFilter<"TenantPayment"> | Date | string
+    invoice?: XOR<TenantInvoiceScalarRelationFilter, TenantInvoiceWhereInput>
+  }, "id">
+
+  export type TenantPaymentOrderByWithAggregationInput = {
+    id?: SortOrder
+    invoiceId?: SortOrder
+    amountCents?: SortOrder
+    channel?: SortOrder
+    reference?: SortOrderInput | SortOrder
+    recordedBy?: SortOrder
+    recordedAt?: SortOrder
+    _count?: TenantPaymentCountOrderByAggregateInput
+    _avg?: TenantPaymentAvgOrderByAggregateInput
+    _max?: TenantPaymentMaxOrderByAggregateInput
+    _min?: TenantPaymentMinOrderByAggregateInput
+    _sum?: TenantPaymentSumOrderByAggregateInput
+  }
+
+  export type TenantPaymentScalarWhereWithAggregatesInput = {
+    AND?: TenantPaymentScalarWhereWithAggregatesInput | TenantPaymentScalarWhereWithAggregatesInput[]
+    OR?: TenantPaymentScalarWhereWithAggregatesInput[]
+    NOT?: TenantPaymentScalarWhereWithAggregatesInput | TenantPaymentScalarWhereWithAggregatesInput[]
+    id?: StringWithAggregatesFilter<"TenantPayment"> | string
+    invoiceId?: StringWithAggregatesFilter<"TenantPayment"> | string
+    amountCents?: IntWithAggregatesFilter<"TenantPayment"> | number
+    channel?: StringWithAggregatesFilter<"TenantPayment"> | string
+    reference?: StringNullableWithAggregatesFilter<"TenantPayment"> | string | null
+    recordedBy?: StringWithAggregatesFilter<"TenantPayment"> | string
+    recordedAt?: DateTimeWithAggregatesFilter<"TenantPayment"> | Date | string
   }
 
   export type UserIndexWhereInput = {
@@ -5058,6 +7845,7 @@ export namespace Prisma {
     createdAt?: Date | string
     updatedAt?: Date | string
     indexEntries?: UserIndexCreateNestedManyWithoutTenantInput
+    invoices?: TenantInvoiceCreateNestedManyWithoutTenantInput
   }
 
   export type TenantUncheckedCreateInput = {
@@ -5078,6 +7866,7 @@ export namespace Prisma {
     createdAt?: Date | string
     updatedAt?: Date | string
     indexEntries?: UserIndexUncheckedCreateNestedManyWithoutTenantInput
+    invoices?: TenantInvoiceUncheckedCreateNestedManyWithoutTenantInput
   }
 
   export type TenantUpdateInput = {
@@ -5098,6 +7887,7 @@ export namespace Prisma {
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
     updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
     indexEntries?: UserIndexUpdateManyWithoutTenantNestedInput
+    invoices?: TenantInvoiceUpdateManyWithoutTenantNestedInput
   }
 
   export type TenantUncheckedUpdateInput = {
@@ -5118,6 +7908,7 @@ export namespace Prisma {
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
     updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
     indexEntries?: UserIndexUncheckedUpdateManyWithoutTenantNestedInput
+    invoices?: TenantInvoiceUncheckedUpdateManyWithoutTenantNestedInput
   }
 
   export type TenantCreateManyInput = {
@@ -5175,6 +7966,183 @@ export namespace Prisma {
     trialEnd?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
     updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
+  }
+
+  export type TenantInvoiceCreateInput = {
+    id?: string
+    number: string
+    planCode: string
+    termLabel: string
+    studentCount: number
+    amountCents: number
+    status?: string
+    dueAt?: Date | string | null
+    paidAt?: Date | string | null
+    note?: string | null
+    createdAt?: Date | string
+    tenant: TenantCreateNestedOneWithoutInvoicesInput
+    payments?: TenantPaymentCreateNestedManyWithoutInvoiceInput
+  }
+
+  export type TenantInvoiceUncheckedCreateInput = {
+    id?: string
+    number: string
+    tenantId: string
+    planCode: string
+    termLabel: string
+    studentCount: number
+    amountCents: number
+    status?: string
+    dueAt?: Date | string | null
+    paidAt?: Date | string | null
+    note?: string | null
+    createdAt?: Date | string
+    payments?: TenantPaymentUncheckedCreateNestedManyWithoutInvoiceInput
+  }
+
+  export type TenantInvoiceUpdateInput = {
+    id?: StringFieldUpdateOperationsInput | string
+    number?: StringFieldUpdateOperationsInput | string
+    planCode?: StringFieldUpdateOperationsInput | string
+    termLabel?: StringFieldUpdateOperationsInput | string
+    studentCount?: IntFieldUpdateOperationsInput | number
+    amountCents?: IntFieldUpdateOperationsInput | number
+    status?: StringFieldUpdateOperationsInput | string
+    dueAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    paidAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    note?: NullableStringFieldUpdateOperationsInput | string | null
+    createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
+    tenant?: TenantUpdateOneRequiredWithoutInvoicesNestedInput
+    payments?: TenantPaymentUpdateManyWithoutInvoiceNestedInput
+  }
+
+  export type TenantInvoiceUncheckedUpdateInput = {
+    id?: StringFieldUpdateOperationsInput | string
+    number?: StringFieldUpdateOperationsInput | string
+    tenantId?: StringFieldUpdateOperationsInput | string
+    planCode?: StringFieldUpdateOperationsInput | string
+    termLabel?: StringFieldUpdateOperationsInput | string
+    studentCount?: IntFieldUpdateOperationsInput | number
+    amountCents?: IntFieldUpdateOperationsInput | number
+    status?: StringFieldUpdateOperationsInput | string
+    dueAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    paidAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    note?: NullableStringFieldUpdateOperationsInput | string | null
+    createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
+    payments?: TenantPaymentUncheckedUpdateManyWithoutInvoiceNestedInput
+  }
+
+  export type TenantInvoiceCreateManyInput = {
+    id?: string
+    number: string
+    tenantId: string
+    planCode: string
+    termLabel: string
+    studentCount: number
+    amountCents: number
+    status?: string
+    dueAt?: Date | string | null
+    paidAt?: Date | string | null
+    note?: string | null
+    createdAt?: Date | string
+  }
+
+  export type TenantInvoiceUpdateManyMutationInput = {
+    id?: StringFieldUpdateOperationsInput | string
+    number?: StringFieldUpdateOperationsInput | string
+    planCode?: StringFieldUpdateOperationsInput | string
+    termLabel?: StringFieldUpdateOperationsInput | string
+    studentCount?: IntFieldUpdateOperationsInput | number
+    amountCents?: IntFieldUpdateOperationsInput | number
+    status?: StringFieldUpdateOperationsInput | string
+    dueAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    paidAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    note?: NullableStringFieldUpdateOperationsInput | string | null
+    createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
+  }
+
+  export type TenantInvoiceUncheckedUpdateManyInput = {
+    id?: StringFieldUpdateOperationsInput | string
+    number?: StringFieldUpdateOperationsInput | string
+    tenantId?: StringFieldUpdateOperationsInput | string
+    planCode?: StringFieldUpdateOperationsInput | string
+    termLabel?: StringFieldUpdateOperationsInput | string
+    studentCount?: IntFieldUpdateOperationsInput | number
+    amountCents?: IntFieldUpdateOperationsInput | number
+    status?: StringFieldUpdateOperationsInput | string
+    dueAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    paidAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    note?: NullableStringFieldUpdateOperationsInput | string | null
+    createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
+  }
+
+  export type TenantPaymentCreateInput = {
+    id?: string
+    amountCents: number
+    channel: string
+    reference?: string | null
+    recordedBy: string
+    recordedAt?: Date | string
+    invoice: TenantInvoiceCreateNestedOneWithoutPaymentsInput
+  }
+
+  export type TenantPaymentUncheckedCreateInput = {
+    id?: string
+    invoiceId: string
+    amountCents: number
+    channel: string
+    reference?: string | null
+    recordedBy: string
+    recordedAt?: Date | string
+  }
+
+  export type TenantPaymentUpdateInput = {
+    id?: StringFieldUpdateOperationsInput | string
+    amountCents?: IntFieldUpdateOperationsInput | number
+    channel?: StringFieldUpdateOperationsInput | string
+    reference?: NullableStringFieldUpdateOperationsInput | string | null
+    recordedBy?: StringFieldUpdateOperationsInput | string
+    recordedAt?: DateTimeFieldUpdateOperationsInput | Date | string
+    invoice?: TenantInvoiceUpdateOneRequiredWithoutPaymentsNestedInput
+  }
+
+  export type TenantPaymentUncheckedUpdateInput = {
+    id?: StringFieldUpdateOperationsInput | string
+    invoiceId?: StringFieldUpdateOperationsInput | string
+    amountCents?: IntFieldUpdateOperationsInput | number
+    channel?: StringFieldUpdateOperationsInput | string
+    reference?: NullableStringFieldUpdateOperationsInput | string | null
+    recordedBy?: StringFieldUpdateOperationsInput | string
+    recordedAt?: DateTimeFieldUpdateOperationsInput | Date | string
+  }
+
+  export type TenantPaymentCreateManyInput = {
+    id?: string
+    invoiceId: string
+    amountCents: number
+    channel: string
+    reference?: string | null
+    recordedBy: string
+    recordedAt?: Date | string
+  }
+
+  export type TenantPaymentUpdateManyMutationInput = {
+    id?: StringFieldUpdateOperationsInput | string
+    amountCents?: IntFieldUpdateOperationsInput | number
+    channel?: StringFieldUpdateOperationsInput | string
+    reference?: NullableStringFieldUpdateOperationsInput | string | null
+    recordedBy?: StringFieldUpdateOperationsInput | string
+    recordedAt?: DateTimeFieldUpdateOperationsInput | Date | string
+  }
+
+  export type TenantPaymentUncheckedUpdateManyInput = {
+    id?: StringFieldUpdateOperationsInput | string
+    invoiceId?: StringFieldUpdateOperationsInput | string
+    amountCents?: IntFieldUpdateOperationsInput | number
+    channel?: StringFieldUpdateOperationsInput | string
+    reference?: NullableStringFieldUpdateOperationsInput | string | null
+    recordedBy?: StringFieldUpdateOperationsInput | string
+    recordedAt?: DateTimeFieldUpdateOperationsInput | Date | string
   }
 
   export type UserIndexCreateInput = {
@@ -5463,7 +8431,17 @@ export namespace Prisma {
     none?: UserIndexWhereInput
   }
 
+  export type TenantInvoiceListRelationFilter = {
+    every?: TenantInvoiceWhereInput
+    some?: TenantInvoiceWhereInput
+    none?: TenantInvoiceWhereInput
+  }
+
   export type UserIndexOrderByRelationAggregateInput = {
+    _count?: SortOrder
+  }
+
+  export type TenantInvoiceOrderByRelationAggregateInput = {
     _count?: SortOrder
   }
 
@@ -5561,6 +8539,114 @@ export namespace Prisma {
     isNot?: TenantWhereInput
   }
 
+  export type TenantPaymentListRelationFilter = {
+    every?: TenantPaymentWhereInput
+    some?: TenantPaymentWhereInput
+    none?: TenantPaymentWhereInput
+  }
+
+  export type TenantPaymentOrderByRelationAggregateInput = {
+    _count?: SortOrder
+  }
+
+  export type TenantInvoiceCountOrderByAggregateInput = {
+    id?: SortOrder
+    number?: SortOrder
+    tenantId?: SortOrder
+    planCode?: SortOrder
+    termLabel?: SortOrder
+    studentCount?: SortOrder
+    amountCents?: SortOrder
+    status?: SortOrder
+    dueAt?: SortOrder
+    paidAt?: SortOrder
+    note?: SortOrder
+    createdAt?: SortOrder
+  }
+
+  export type TenantInvoiceAvgOrderByAggregateInput = {
+    studentCount?: SortOrder
+    amountCents?: SortOrder
+  }
+
+  export type TenantInvoiceMaxOrderByAggregateInput = {
+    id?: SortOrder
+    number?: SortOrder
+    tenantId?: SortOrder
+    planCode?: SortOrder
+    termLabel?: SortOrder
+    studentCount?: SortOrder
+    amountCents?: SortOrder
+    status?: SortOrder
+    dueAt?: SortOrder
+    paidAt?: SortOrder
+    note?: SortOrder
+    createdAt?: SortOrder
+  }
+
+  export type TenantInvoiceMinOrderByAggregateInput = {
+    id?: SortOrder
+    number?: SortOrder
+    tenantId?: SortOrder
+    planCode?: SortOrder
+    termLabel?: SortOrder
+    studentCount?: SortOrder
+    amountCents?: SortOrder
+    status?: SortOrder
+    dueAt?: SortOrder
+    paidAt?: SortOrder
+    note?: SortOrder
+    createdAt?: SortOrder
+  }
+
+  export type TenantInvoiceSumOrderByAggregateInput = {
+    studentCount?: SortOrder
+    amountCents?: SortOrder
+  }
+
+  export type TenantInvoiceScalarRelationFilter = {
+    is?: TenantInvoiceWhereInput
+    isNot?: TenantInvoiceWhereInput
+  }
+
+  export type TenantPaymentCountOrderByAggregateInput = {
+    id?: SortOrder
+    invoiceId?: SortOrder
+    amountCents?: SortOrder
+    channel?: SortOrder
+    reference?: SortOrder
+    recordedBy?: SortOrder
+    recordedAt?: SortOrder
+  }
+
+  export type TenantPaymentAvgOrderByAggregateInput = {
+    amountCents?: SortOrder
+  }
+
+  export type TenantPaymentMaxOrderByAggregateInput = {
+    id?: SortOrder
+    invoiceId?: SortOrder
+    amountCents?: SortOrder
+    channel?: SortOrder
+    reference?: SortOrder
+    recordedBy?: SortOrder
+    recordedAt?: SortOrder
+  }
+
+  export type TenantPaymentMinOrderByAggregateInput = {
+    id?: SortOrder
+    invoiceId?: SortOrder
+    amountCents?: SortOrder
+    channel?: SortOrder
+    reference?: SortOrder
+    recordedBy?: SortOrder
+    recordedAt?: SortOrder
+  }
+
+  export type TenantPaymentSumOrderByAggregateInput = {
+    amountCents?: SortOrder
+  }
+
   export type UserIndexCountOrderByAggregateInput = {
     id?: SortOrder
     email?: SortOrder
@@ -5623,11 +8709,25 @@ export namespace Prisma {
     connect?: UserIndexWhereUniqueInput | UserIndexWhereUniqueInput[]
   }
 
+  export type TenantInvoiceCreateNestedManyWithoutTenantInput = {
+    create?: XOR<TenantInvoiceCreateWithoutTenantInput, TenantInvoiceUncheckedCreateWithoutTenantInput> | TenantInvoiceCreateWithoutTenantInput[] | TenantInvoiceUncheckedCreateWithoutTenantInput[]
+    connectOrCreate?: TenantInvoiceCreateOrConnectWithoutTenantInput | TenantInvoiceCreateOrConnectWithoutTenantInput[]
+    createMany?: TenantInvoiceCreateManyTenantInputEnvelope
+    connect?: TenantInvoiceWhereUniqueInput | TenantInvoiceWhereUniqueInput[]
+  }
+
   export type UserIndexUncheckedCreateNestedManyWithoutTenantInput = {
     create?: XOR<UserIndexCreateWithoutTenantInput, UserIndexUncheckedCreateWithoutTenantInput> | UserIndexCreateWithoutTenantInput[] | UserIndexUncheckedCreateWithoutTenantInput[]
     connectOrCreate?: UserIndexCreateOrConnectWithoutTenantInput | UserIndexCreateOrConnectWithoutTenantInput[]
     createMany?: UserIndexCreateManyTenantInputEnvelope
     connect?: UserIndexWhereUniqueInput | UserIndexWhereUniqueInput[]
+  }
+
+  export type TenantInvoiceUncheckedCreateNestedManyWithoutTenantInput = {
+    create?: XOR<TenantInvoiceCreateWithoutTenantInput, TenantInvoiceUncheckedCreateWithoutTenantInput> | TenantInvoiceCreateWithoutTenantInput[] | TenantInvoiceUncheckedCreateWithoutTenantInput[]
+    connectOrCreate?: TenantInvoiceCreateOrConnectWithoutTenantInput | TenantInvoiceCreateOrConnectWithoutTenantInput[]
+    createMany?: TenantInvoiceCreateManyTenantInputEnvelope
+    connect?: TenantInvoiceWhereUniqueInput | TenantInvoiceWhereUniqueInput[]
   }
 
   export type NullableStringFieldUpdateOperationsInput = {
@@ -5652,6 +8752,20 @@ export namespace Prisma {
     deleteMany?: UserIndexScalarWhereInput | UserIndexScalarWhereInput[]
   }
 
+  export type TenantInvoiceUpdateManyWithoutTenantNestedInput = {
+    create?: XOR<TenantInvoiceCreateWithoutTenantInput, TenantInvoiceUncheckedCreateWithoutTenantInput> | TenantInvoiceCreateWithoutTenantInput[] | TenantInvoiceUncheckedCreateWithoutTenantInput[]
+    connectOrCreate?: TenantInvoiceCreateOrConnectWithoutTenantInput | TenantInvoiceCreateOrConnectWithoutTenantInput[]
+    upsert?: TenantInvoiceUpsertWithWhereUniqueWithoutTenantInput | TenantInvoiceUpsertWithWhereUniqueWithoutTenantInput[]
+    createMany?: TenantInvoiceCreateManyTenantInputEnvelope
+    set?: TenantInvoiceWhereUniqueInput | TenantInvoiceWhereUniqueInput[]
+    disconnect?: TenantInvoiceWhereUniqueInput | TenantInvoiceWhereUniqueInput[]
+    delete?: TenantInvoiceWhereUniqueInput | TenantInvoiceWhereUniqueInput[]
+    connect?: TenantInvoiceWhereUniqueInput | TenantInvoiceWhereUniqueInput[]
+    update?: TenantInvoiceUpdateWithWhereUniqueWithoutTenantInput | TenantInvoiceUpdateWithWhereUniqueWithoutTenantInput[]
+    updateMany?: TenantInvoiceUpdateManyWithWhereWithoutTenantInput | TenantInvoiceUpdateManyWithWhereWithoutTenantInput[]
+    deleteMany?: TenantInvoiceScalarWhereInput | TenantInvoiceScalarWhereInput[]
+  }
+
   export type UserIndexUncheckedUpdateManyWithoutTenantNestedInput = {
     create?: XOR<UserIndexCreateWithoutTenantInput, UserIndexUncheckedCreateWithoutTenantInput> | UserIndexCreateWithoutTenantInput[] | UserIndexUncheckedCreateWithoutTenantInput[]
     connectOrCreate?: UserIndexCreateOrConnectWithoutTenantInput | UserIndexCreateOrConnectWithoutTenantInput[]
@@ -5664,6 +8778,90 @@ export namespace Prisma {
     update?: UserIndexUpdateWithWhereUniqueWithoutTenantInput | UserIndexUpdateWithWhereUniqueWithoutTenantInput[]
     updateMany?: UserIndexUpdateManyWithWhereWithoutTenantInput | UserIndexUpdateManyWithWhereWithoutTenantInput[]
     deleteMany?: UserIndexScalarWhereInput | UserIndexScalarWhereInput[]
+  }
+
+  export type TenantInvoiceUncheckedUpdateManyWithoutTenantNestedInput = {
+    create?: XOR<TenantInvoiceCreateWithoutTenantInput, TenantInvoiceUncheckedCreateWithoutTenantInput> | TenantInvoiceCreateWithoutTenantInput[] | TenantInvoiceUncheckedCreateWithoutTenantInput[]
+    connectOrCreate?: TenantInvoiceCreateOrConnectWithoutTenantInput | TenantInvoiceCreateOrConnectWithoutTenantInput[]
+    upsert?: TenantInvoiceUpsertWithWhereUniqueWithoutTenantInput | TenantInvoiceUpsertWithWhereUniqueWithoutTenantInput[]
+    createMany?: TenantInvoiceCreateManyTenantInputEnvelope
+    set?: TenantInvoiceWhereUniqueInput | TenantInvoiceWhereUniqueInput[]
+    disconnect?: TenantInvoiceWhereUniqueInput | TenantInvoiceWhereUniqueInput[]
+    delete?: TenantInvoiceWhereUniqueInput | TenantInvoiceWhereUniqueInput[]
+    connect?: TenantInvoiceWhereUniqueInput | TenantInvoiceWhereUniqueInput[]
+    update?: TenantInvoiceUpdateWithWhereUniqueWithoutTenantInput | TenantInvoiceUpdateWithWhereUniqueWithoutTenantInput[]
+    updateMany?: TenantInvoiceUpdateManyWithWhereWithoutTenantInput | TenantInvoiceUpdateManyWithWhereWithoutTenantInput[]
+    deleteMany?: TenantInvoiceScalarWhereInput | TenantInvoiceScalarWhereInput[]
+  }
+
+  export type TenantCreateNestedOneWithoutInvoicesInput = {
+    create?: XOR<TenantCreateWithoutInvoicesInput, TenantUncheckedCreateWithoutInvoicesInput>
+    connectOrCreate?: TenantCreateOrConnectWithoutInvoicesInput
+    connect?: TenantWhereUniqueInput
+  }
+
+  export type TenantPaymentCreateNestedManyWithoutInvoiceInput = {
+    create?: XOR<TenantPaymentCreateWithoutInvoiceInput, TenantPaymentUncheckedCreateWithoutInvoiceInput> | TenantPaymentCreateWithoutInvoiceInput[] | TenantPaymentUncheckedCreateWithoutInvoiceInput[]
+    connectOrCreate?: TenantPaymentCreateOrConnectWithoutInvoiceInput | TenantPaymentCreateOrConnectWithoutInvoiceInput[]
+    createMany?: TenantPaymentCreateManyInvoiceInputEnvelope
+    connect?: TenantPaymentWhereUniqueInput | TenantPaymentWhereUniqueInput[]
+  }
+
+  export type TenantPaymentUncheckedCreateNestedManyWithoutInvoiceInput = {
+    create?: XOR<TenantPaymentCreateWithoutInvoiceInput, TenantPaymentUncheckedCreateWithoutInvoiceInput> | TenantPaymentCreateWithoutInvoiceInput[] | TenantPaymentUncheckedCreateWithoutInvoiceInput[]
+    connectOrCreate?: TenantPaymentCreateOrConnectWithoutInvoiceInput | TenantPaymentCreateOrConnectWithoutInvoiceInput[]
+    createMany?: TenantPaymentCreateManyInvoiceInputEnvelope
+    connect?: TenantPaymentWhereUniqueInput | TenantPaymentWhereUniqueInput[]
+  }
+
+  export type TenantUpdateOneRequiredWithoutInvoicesNestedInput = {
+    create?: XOR<TenantCreateWithoutInvoicesInput, TenantUncheckedCreateWithoutInvoicesInput>
+    connectOrCreate?: TenantCreateOrConnectWithoutInvoicesInput
+    upsert?: TenantUpsertWithoutInvoicesInput
+    connect?: TenantWhereUniqueInput
+    update?: XOR<XOR<TenantUpdateToOneWithWhereWithoutInvoicesInput, TenantUpdateWithoutInvoicesInput>, TenantUncheckedUpdateWithoutInvoicesInput>
+  }
+
+  export type TenantPaymentUpdateManyWithoutInvoiceNestedInput = {
+    create?: XOR<TenantPaymentCreateWithoutInvoiceInput, TenantPaymentUncheckedCreateWithoutInvoiceInput> | TenantPaymentCreateWithoutInvoiceInput[] | TenantPaymentUncheckedCreateWithoutInvoiceInput[]
+    connectOrCreate?: TenantPaymentCreateOrConnectWithoutInvoiceInput | TenantPaymentCreateOrConnectWithoutInvoiceInput[]
+    upsert?: TenantPaymentUpsertWithWhereUniqueWithoutInvoiceInput | TenantPaymentUpsertWithWhereUniqueWithoutInvoiceInput[]
+    createMany?: TenantPaymentCreateManyInvoiceInputEnvelope
+    set?: TenantPaymentWhereUniqueInput | TenantPaymentWhereUniqueInput[]
+    disconnect?: TenantPaymentWhereUniqueInput | TenantPaymentWhereUniqueInput[]
+    delete?: TenantPaymentWhereUniqueInput | TenantPaymentWhereUniqueInput[]
+    connect?: TenantPaymentWhereUniqueInput | TenantPaymentWhereUniqueInput[]
+    update?: TenantPaymentUpdateWithWhereUniqueWithoutInvoiceInput | TenantPaymentUpdateWithWhereUniqueWithoutInvoiceInput[]
+    updateMany?: TenantPaymentUpdateManyWithWhereWithoutInvoiceInput | TenantPaymentUpdateManyWithWhereWithoutInvoiceInput[]
+    deleteMany?: TenantPaymentScalarWhereInput | TenantPaymentScalarWhereInput[]
+  }
+
+  export type TenantPaymentUncheckedUpdateManyWithoutInvoiceNestedInput = {
+    create?: XOR<TenantPaymentCreateWithoutInvoiceInput, TenantPaymentUncheckedCreateWithoutInvoiceInput> | TenantPaymentCreateWithoutInvoiceInput[] | TenantPaymentUncheckedCreateWithoutInvoiceInput[]
+    connectOrCreate?: TenantPaymentCreateOrConnectWithoutInvoiceInput | TenantPaymentCreateOrConnectWithoutInvoiceInput[]
+    upsert?: TenantPaymentUpsertWithWhereUniqueWithoutInvoiceInput | TenantPaymentUpsertWithWhereUniqueWithoutInvoiceInput[]
+    createMany?: TenantPaymentCreateManyInvoiceInputEnvelope
+    set?: TenantPaymentWhereUniqueInput | TenantPaymentWhereUniqueInput[]
+    disconnect?: TenantPaymentWhereUniqueInput | TenantPaymentWhereUniqueInput[]
+    delete?: TenantPaymentWhereUniqueInput | TenantPaymentWhereUniqueInput[]
+    connect?: TenantPaymentWhereUniqueInput | TenantPaymentWhereUniqueInput[]
+    update?: TenantPaymentUpdateWithWhereUniqueWithoutInvoiceInput | TenantPaymentUpdateWithWhereUniqueWithoutInvoiceInput[]
+    updateMany?: TenantPaymentUpdateManyWithWhereWithoutInvoiceInput | TenantPaymentUpdateManyWithWhereWithoutInvoiceInput[]
+    deleteMany?: TenantPaymentScalarWhereInput | TenantPaymentScalarWhereInput[]
+  }
+
+  export type TenantInvoiceCreateNestedOneWithoutPaymentsInput = {
+    create?: XOR<TenantInvoiceCreateWithoutPaymentsInput, TenantInvoiceUncheckedCreateWithoutPaymentsInput>
+    connectOrCreate?: TenantInvoiceCreateOrConnectWithoutPaymentsInput
+    connect?: TenantInvoiceWhereUniqueInput
+  }
+
+  export type TenantInvoiceUpdateOneRequiredWithoutPaymentsNestedInput = {
+    create?: XOR<TenantInvoiceCreateWithoutPaymentsInput, TenantInvoiceUncheckedCreateWithoutPaymentsInput>
+    connectOrCreate?: TenantInvoiceCreateOrConnectWithoutPaymentsInput
+    upsert?: TenantInvoiceUpsertWithoutPaymentsInput
+    connect?: TenantInvoiceWhereUniqueInput
+    update?: XOR<XOR<TenantInvoiceUpdateToOneWithWhereWithoutPaymentsInput, TenantInvoiceUpdateWithoutPaymentsInput>, TenantInvoiceUncheckedUpdateWithoutPaymentsInput>
   }
 
   export type TenantCreateNestedOneWithoutIndexEntriesInput = {
@@ -5907,6 +9105,46 @@ export namespace Prisma {
     skipDuplicates?: boolean
   }
 
+  export type TenantInvoiceCreateWithoutTenantInput = {
+    id?: string
+    number: string
+    planCode: string
+    termLabel: string
+    studentCount: number
+    amountCents: number
+    status?: string
+    dueAt?: Date | string | null
+    paidAt?: Date | string | null
+    note?: string | null
+    createdAt?: Date | string
+    payments?: TenantPaymentCreateNestedManyWithoutInvoiceInput
+  }
+
+  export type TenantInvoiceUncheckedCreateWithoutTenantInput = {
+    id?: string
+    number: string
+    planCode: string
+    termLabel: string
+    studentCount: number
+    amountCents: number
+    status?: string
+    dueAt?: Date | string | null
+    paidAt?: Date | string | null
+    note?: string | null
+    createdAt?: Date | string
+    payments?: TenantPaymentUncheckedCreateNestedManyWithoutInvoiceInput
+  }
+
+  export type TenantInvoiceCreateOrConnectWithoutTenantInput = {
+    where: TenantInvoiceWhereUniqueInput
+    create: XOR<TenantInvoiceCreateWithoutTenantInput, TenantInvoiceUncheckedCreateWithoutTenantInput>
+  }
+
+  export type TenantInvoiceCreateManyTenantInputEnvelope = {
+    data: TenantInvoiceCreateManyTenantInput | TenantInvoiceCreateManyTenantInput[]
+    skipDuplicates?: boolean
+  }
+
   export type UserIndexUpsertWithWhereUniqueWithoutTenantInput = {
     where: UserIndexWhereUniqueInput
     update: XOR<UserIndexUpdateWithoutTenantInput, UserIndexUncheckedUpdateWithoutTenantInput>
@@ -5935,6 +9173,269 @@ export namespace Prisma {
     createdAt?: DateTimeFilter<"UserIndex"> | Date | string
   }
 
+  export type TenantInvoiceUpsertWithWhereUniqueWithoutTenantInput = {
+    where: TenantInvoiceWhereUniqueInput
+    update: XOR<TenantInvoiceUpdateWithoutTenantInput, TenantInvoiceUncheckedUpdateWithoutTenantInput>
+    create: XOR<TenantInvoiceCreateWithoutTenantInput, TenantInvoiceUncheckedCreateWithoutTenantInput>
+  }
+
+  export type TenantInvoiceUpdateWithWhereUniqueWithoutTenantInput = {
+    where: TenantInvoiceWhereUniqueInput
+    data: XOR<TenantInvoiceUpdateWithoutTenantInput, TenantInvoiceUncheckedUpdateWithoutTenantInput>
+  }
+
+  export type TenantInvoiceUpdateManyWithWhereWithoutTenantInput = {
+    where: TenantInvoiceScalarWhereInput
+    data: XOR<TenantInvoiceUpdateManyMutationInput, TenantInvoiceUncheckedUpdateManyWithoutTenantInput>
+  }
+
+  export type TenantInvoiceScalarWhereInput = {
+    AND?: TenantInvoiceScalarWhereInput | TenantInvoiceScalarWhereInput[]
+    OR?: TenantInvoiceScalarWhereInput[]
+    NOT?: TenantInvoiceScalarWhereInput | TenantInvoiceScalarWhereInput[]
+    id?: StringFilter<"TenantInvoice"> | string
+    number?: StringFilter<"TenantInvoice"> | string
+    tenantId?: StringFilter<"TenantInvoice"> | string
+    planCode?: StringFilter<"TenantInvoice"> | string
+    termLabel?: StringFilter<"TenantInvoice"> | string
+    studentCount?: IntFilter<"TenantInvoice"> | number
+    amountCents?: IntFilter<"TenantInvoice"> | number
+    status?: StringFilter<"TenantInvoice"> | string
+    dueAt?: DateTimeNullableFilter<"TenantInvoice"> | Date | string | null
+    paidAt?: DateTimeNullableFilter<"TenantInvoice"> | Date | string | null
+    note?: StringNullableFilter<"TenantInvoice"> | string | null
+    createdAt?: DateTimeFilter<"TenantInvoice"> | Date | string
+  }
+
+  export type TenantCreateWithoutInvoicesInput = {
+    id?: string
+    slug: string
+    name: string
+    dbName: string
+    kind?: string
+    status?: string
+    planCode: string
+    adminName: string
+    adminEmail: string
+    adminPhone?: string | null
+    town?: string | null
+    region?: string | null
+    trialStart?: Date | string | null
+    trialEnd?: Date | string | null
+    createdAt?: Date | string
+    updatedAt?: Date | string
+    indexEntries?: UserIndexCreateNestedManyWithoutTenantInput
+  }
+
+  export type TenantUncheckedCreateWithoutInvoicesInput = {
+    id?: string
+    slug: string
+    name: string
+    dbName: string
+    kind?: string
+    status?: string
+    planCode: string
+    adminName: string
+    adminEmail: string
+    adminPhone?: string | null
+    town?: string | null
+    region?: string | null
+    trialStart?: Date | string | null
+    trialEnd?: Date | string | null
+    createdAt?: Date | string
+    updatedAt?: Date | string
+    indexEntries?: UserIndexUncheckedCreateNestedManyWithoutTenantInput
+  }
+
+  export type TenantCreateOrConnectWithoutInvoicesInput = {
+    where: TenantWhereUniqueInput
+    create: XOR<TenantCreateWithoutInvoicesInput, TenantUncheckedCreateWithoutInvoicesInput>
+  }
+
+  export type TenantPaymentCreateWithoutInvoiceInput = {
+    id?: string
+    amountCents: number
+    channel: string
+    reference?: string | null
+    recordedBy: string
+    recordedAt?: Date | string
+  }
+
+  export type TenantPaymentUncheckedCreateWithoutInvoiceInput = {
+    id?: string
+    amountCents: number
+    channel: string
+    reference?: string | null
+    recordedBy: string
+    recordedAt?: Date | string
+  }
+
+  export type TenantPaymentCreateOrConnectWithoutInvoiceInput = {
+    where: TenantPaymentWhereUniqueInput
+    create: XOR<TenantPaymentCreateWithoutInvoiceInput, TenantPaymentUncheckedCreateWithoutInvoiceInput>
+  }
+
+  export type TenantPaymentCreateManyInvoiceInputEnvelope = {
+    data: TenantPaymentCreateManyInvoiceInput | TenantPaymentCreateManyInvoiceInput[]
+    skipDuplicates?: boolean
+  }
+
+  export type TenantUpsertWithoutInvoicesInput = {
+    update: XOR<TenantUpdateWithoutInvoicesInput, TenantUncheckedUpdateWithoutInvoicesInput>
+    create: XOR<TenantCreateWithoutInvoicesInput, TenantUncheckedCreateWithoutInvoicesInput>
+    where?: TenantWhereInput
+  }
+
+  export type TenantUpdateToOneWithWhereWithoutInvoicesInput = {
+    where?: TenantWhereInput
+    data: XOR<TenantUpdateWithoutInvoicesInput, TenantUncheckedUpdateWithoutInvoicesInput>
+  }
+
+  export type TenantUpdateWithoutInvoicesInput = {
+    id?: StringFieldUpdateOperationsInput | string
+    slug?: StringFieldUpdateOperationsInput | string
+    name?: StringFieldUpdateOperationsInput | string
+    dbName?: StringFieldUpdateOperationsInput | string
+    kind?: StringFieldUpdateOperationsInput | string
+    status?: StringFieldUpdateOperationsInput | string
+    planCode?: StringFieldUpdateOperationsInput | string
+    adminName?: StringFieldUpdateOperationsInput | string
+    adminEmail?: StringFieldUpdateOperationsInput | string
+    adminPhone?: NullableStringFieldUpdateOperationsInput | string | null
+    town?: NullableStringFieldUpdateOperationsInput | string | null
+    region?: NullableStringFieldUpdateOperationsInput | string | null
+    trialStart?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    trialEnd?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
+    updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
+    indexEntries?: UserIndexUpdateManyWithoutTenantNestedInput
+  }
+
+  export type TenantUncheckedUpdateWithoutInvoicesInput = {
+    id?: StringFieldUpdateOperationsInput | string
+    slug?: StringFieldUpdateOperationsInput | string
+    name?: StringFieldUpdateOperationsInput | string
+    dbName?: StringFieldUpdateOperationsInput | string
+    kind?: StringFieldUpdateOperationsInput | string
+    status?: StringFieldUpdateOperationsInput | string
+    planCode?: StringFieldUpdateOperationsInput | string
+    adminName?: StringFieldUpdateOperationsInput | string
+    adminEmail?: StringFieldUpdateOperationsInput | string
+    adminPhone?: NullableStringFieldUpdateOperationsInput | string | null
+    town?: NullableStringFieldUpdateOperationsInput | string | null
+    region?: NullableStringFieldUpdateOperationsInput | string | null
+    trialStart?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    trialEnd?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
+    updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
+    indexEntries?: UserIndexUncheckedUpdateManyWithoutTenantNestedInput
+  }
+
+  export type TenantPaymentUpsertWithWhereUniqueWithoutInvoiceInput = {
+    where: TenantPaymentWhereUniqueInput
+    update: XOR<TenantPaymentUpdateWithoutInvoiceInput, TenantPaymentUncheckedUpdateWithoutInvoiceInput>
+    create: XOR<TenantPaymentCreateWithoutInvoiceInput, TenantPaymentUncheckedCreateWithoutInvoiceInput>
+  }
+
+  export type TenantPaymentUpdateWithWhereUniqueWithoutInvoiceInput = {
+    where: TenantPaymentWhereUniqueInput
+    data: XOR<TenantPaymentUpdateWithoutInvoiceInput, TenantPaymentUncheckedUpdateWithoutInvoiceInput>
+  }
+
+  export type TenantPaymentUpdateManyWithWhereWithoutInvoiceInput = {
+    where: TenantPaymentScalarWhereInput
+    data: XOR<TenantPaymentUpdateManyMutationInput, TenantPaymentUncheckedUpdateManyWithoutInvoiceInput>
+  }
+
+  export type TenantPaymentScalarWhereInput = {
+    AND?: TenantPaymentScalarWhereInput | TenantPaymentScalarWhereInput[]
+    OR?: TenantPaymentScalarWhereInput[]
+    NOT?: TenantPaymentScalarWhereInput | TenantPaymentScalarWhereInput[]
+    id?: StringFilter<"TenantPayment"> | string
+    invoiceId?: StringFilter<"TenantPayment"> | string
+    amountCents?: IntFilter<"TenantPayment"> | number
+    channel?: StringFilter<"TenantPayment"> | string
+    reference?: StringNullableFilter<"TenantPayment"> | string | null
+    recordedBy?: StringFilter<"TenantPayment"> | string
+    recordedAt?: DateTimeFilter<"TenantPayment"> | Date | string
+  }
+
+  export type TenantInvoiceCreateWithoutPaymentsInput = {
+    id?: string
+    number: string
+    planCode: string
+    termLabel: string
+    studentCount: number
+    amountCents: number
+    status?: string
+    dueAt?: Date | string | null
+    paidAt?: Date | string | null
+    note?: string | null
+    createdAt?: Date | string
+    tenant: TenantCreateNestedOneWithoutInvoicesInput
+  }
+
+  export type TenantInvoiceUncheckedCreateWithoutPaymentsInput = {
+    id?: string
+    number: string
+    tenantId: string
+    planCode: string
+    termLabel: string
+    studentCount: number
+    amountCents: number
+    status?: string
+    dueAt?: Date | string | null
+    paidAt?: Date | string | null
+    note?: string | null
+    createdAt?: Date | string
+  }
+
+  export type TenantInvoiceCreateOrConnectWithoutPaymentsInput = {
+    where: TenantInvoiceWhereUniqueInput
+    create: XOR<TenantInvoiceCreateWithoutPaymentsInput, TenantInvoiceUncheckedCreateWithoutPaymentsInput>
+  }
+
+  export type TenantInvoiceUpsertWithoutPaymentsInput = {
+    update: XOR<TenantInvoiceUpdateWithoutPaymentsInput, TenantInvoiceUncheckedUpdateWithoutPaymentsInput>
+    create: XOR<TenantInvoiceCreateWithoutPaymentsInput, TenantInvoiceUncheckedCreateWithoutPaymentsInput>
+    where?: TenantInvoiceWhereInput
+  }
+
+  export type TenantInvoiceUpdateToOneWithWhereWithoutPaymentsInput = {
+    where?: TenantInvoiceWhereInput
+    data: XOR<TenantInvoiceUpdateWithoutPaymentsInput, TenantInvoiceUncheckedUpdateWithoutPaymentsInput>
+  }
+
+  export type TenantInvoiceUpdateWithoutPaymentsInput = {
+    id?: StringFieldUpdateOperationsInput | string
+    number?: StringFieldUpdateOperationsInput | string
+    planCode?: StringFieldUpdateOperationsInput | string
+    termLabel?: StringFieldUpdateOperationsInput | string
+    studentCount?: IntFieldUpdateOperationsInput | number
+    amountCents?: IntFieldUpdateOperationsInput | number
+    status?: StringFieldUpdateOperationsInput | string
+    dueAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    paidAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    note?: NullableStringFieldUpdateOperationsInput | string | null
+    createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
+    tenant?: TenantUpdateOneRequiredWithoutInvoicesNestedInput
+  }
+
+  export type TenantInvoiceUncheckedUpdateWithoutPaymentsInput = {
+    id?: StringFieldUpdateOperationsInput | string
+    number?: StringFieldUpdateOperationsInput | string
+    tenantId?: StringFieldUpdateOperationsInput | string
+    planCode?: StringFieldUpdateOperationsInput | string
+    termLabel?: StringFieldUpdateOperationsInput | string
+    studentCount?: IntFieldUpdateOperationsInput | number
+    amountCents?: IntFieldUpdateOperationsInput | number
+    status?: StringFieldUpdateOperationsInput | string
+    dueAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    paidAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    note?: NullableStringFieldUpdateOperationsInput | string | null
+    createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
+  }
+
   export type TenantCreateWithoutIndexEntriesInput = {
     id?: string
     slug: string
@@ -5952,6 +9453,7 @@ export namespace Prisma {
     trialEnd?: Date | string | null
     createdAt?: Date | string
     updatedAt?: Date | string
+    invoices?: TenantInvoiceCreateNestedManyWithoutTenantInput
   }
 
   export type TenantUncheckedCreateWithoutIndexEntriesInput = {
@@ -5971,6 +9473,7 @@ export namespace Prisma {
     trialEnd?: Date | string | null
     createdAt?: Date | string
     updatedAt?: Date | string
+    invoices?: TenantInvoiceUncheckedCreateNestedManyWithoutTenantInput
   }
 
   export type TenantCreateOrConnectWithoutIndexEntriesInput = {
@@ -6006,6 +9509,7 @@ export namespace Prisma {
     trialEnd?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
     updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
+    invoices?: TenantInvoiceUpdateManyWithoutTenantNestedInput
   }
 
   export type TenantUncheckedUpdateWithoutIndexEntriesInput = {
@@ -6025,6 +9529,7 @@ export namespace Prisma {
     trialEnd?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
     updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
+    invoices?: TenantInvoiceUncheckedUpdateManyWithoutTenantNestedInput
   }
 
   export type UserIndexCreateManyTenantInput = {
@@ -6032,6 +9537,20 @@ export namespace Prisma {
     email: string
     userId?: string | null
     role?: string | null
+    createdAt?: Date | string
+  }
+
+  export type TenantInvoiceCreateManyTenantInput = {
+    id?: string
+    number: string
+    planCode: string
+    termLabel: string
+    studentCount: number
+    amountCents: number
+    status?: string
+    dueAt?: Date | string | null
+    paidAt?: Date | string | null
+    note?: string | null
     createdAt?: Date | string
   }
 
@@ -6057,6 +9576,86 @@ export namespace Prisma {
     userId?: NullableStringFieldUpdateOperationsInput | string | null
     role?: NullableStringFieldUpdateOperationsInput | string | null
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
+  }
+
+  export type TenantInvoiceUpdateWithoutTenantInput = {
+    id?: StringFieldUpdateOperationsInput | string
+    number?: StringFieldUpdateOperationsInput | string
+    planCode?: StringFieldUpdateOperationsInput | string
+    termLabel?: StringFieldUpdateOperationsInput | string
+    studentCount?: IntFieldUpdateOperationsInput | number
+    amountCents?: IntFieldUpdateOperationsInput | number
+    status?: StringFieldUpdateOperationsInput | string
+    dueAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    paidAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    note?: NullableStringFieldUpdateOperationsInput | string | null
+    createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
+    payments?: TenantPaymentUpdateManyWithoutInvoiceNestedInput
+  }
+
+  export type TenantInvoiceUncheckedUpdateWithoutTenantInput = {
+    id?: StringFieldUpdateOperationsInput | string
+    number?: StringFieldUpdateOperationsInput | string
+    planCode?: StringFieldUpdateOperationsInput | string
+    termLabel?: StringFieldUpdateOperationsInput | string
+    studentCount?: IntFieldUpdateOperationsInput | number
+    amountCents?: IntFieldUpdateOperationsInput | number
+    status?: StringFieldUpdateOperationsInput | string
+    dueAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    paidAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    note?: NullableStringFieldUpdateOperationsInput | string | null
+    createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
+    payments?: TenantPaymentUncheckedUpdateManyWithoutInvoiceNestedInput
+  }
+
+  export type TenantInvoiceUncheckedUpdateManyWithoutTenantInput = {
+    id?: StringFieldUpdateOperationsInput | string
+    number?: StringFieldUpdateOperationsInput | string
+    planCode?: StringFieldUpdateOperationsInput | string
+    termLabel?: StringFieldUpdateOperationsInput | string
+    studentCount?: IntFieldUpdateOperationsInput | number
+    amountCents?: IntFieldUpdateOperationsInput | number
+    status?: StringFieldUpdateOperationsInput | string
+    dueAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    paidAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    note?: NullableStringFieldUpdateOperationsInput | string | null
+    createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
+  }
+
+  export type TenantPaymentCreateManyInvoiceInput = {
+    id?: string
+    amountCents: number
+    channel: string
+    reference?: string | null
+    recordedBy: string
+    recordedAt?: Date | string
+  }
+
+  export type TenantPaymentUpdateWithoutInvoiceInput = {
+    id?: StringFieldUpdateOperationsInput | string
+    amountCents?: IntFieldUpdateOperationsInput | number
+    channel?: StringFieldUpdateOperationsInput | string
+    reference?: NullableStringFieldUpdateOperationsInput | string | null
+    recordedBy?: StringFieldUpdateOperationsInput | string
+    recordedAt?: DateTimeFieldUpdateOperationsInput | Date | string
+  }
+
+  export type TenantPaymentUncheckedUpdateWithoutInvoiceInput = {
+    id?: StringFieldUpdateOperationsInput | string
+    amountCents?: IntFieldUpdateOperationsInput | number
+    channel?: StringFieldUpdateOperationsInput | string
+    reference?: NullableStringFieldUpdateOperationsInput | string | null
+    recordedBy?: StringFieldUpdateOperationsInput | string
+    recordedAt?: DateTimeFieldUpdateOperationsInput | Date | string
+  }
+
+  export type TenantPaymentUncheckedUpdateManyWithoutInvoiceInput = {
+    id?: StringFieldUpdateOperationsInput | string
+    amountCents?: IntFieldUpdateOperationsInput | number
+    channel?: StringFieldUpdateOperationsInput | string
+    reference?: NullableStringFieldUpdateOperationsInput | string | null
+    recordedBy?: StringFieldUpdateOperationsInput | string
+    recordedAt?: DateTimeFieldUpdateOperationsInput | Date | string
   }
 
 

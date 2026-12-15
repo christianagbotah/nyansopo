@@ -156,6 +156,31 @@ exports.Prisma.TenantScalarFieldEnum = {
   updatedAt: 'updatedAt'
 };
 
+exports.Prisma.TenantInvoiceScalarFieldEnum = {
+  id: 'id',
+  number: 'number',
+  tenantId: 'tenantId',
+  planCode: 'planCode',
+  termLabel: 'termLabel',
+  studentCount: 'studentCount',
+  amountCents: 'amountCents',
+  status: 'status',
+  dueAt: 'dueAt',
+  paidAt: 'paidAt',
+  note: 'note',
+  createdAt: 'createdAt'
+};
+
+exports.Prisma.TenantPaymentScalarFieldEnum = {
+  id: 'id',
+  invoiceId: 'invoiceId',
+  amountCents: 'amountCents',
+  channel: 'channel',
+  reference: 'reference',
+  recordedBy: 'recordedBy',
+  recordedAt: 'recordedAt'
+};
+
 exports.Prisma.UserIndexScalarFieldEnum = {
   id: 'id',
   email: 'email',
@@ -184,6 +209,8 @@ exports.Prisma.NullsOrder = {
 exports.Prisma.ModelName = {
   Plan: 'Plan',
   Tenant: 'Tenant',
+  TenantInvoice: 'TenantInvoice',
+  TenantPayment: 'TenantPayment',
   UserIndex: 'UserIndex'
 };
 

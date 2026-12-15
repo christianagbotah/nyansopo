@@ -33,10 +33,21 @@ type TenantRow = {
   town: string | null; region: string | null; trialStart: string | null; trialEnd: string | null;
   createdAt: string; users: number; trialEnded: boolean; daysLeft: number | null;
 };
+/* wave 115 — the platform money ledger (control-plane invoices) */
+type PlatPayment = { id: string; amountCents: number; channel: string; reference: string | null; recordedBy: string; recordedAt: string };
+type PlatInvoice = {
+  id: string; number: string; tenantId: string; tenantName: string; planCode: string; termLabel: string;
+  studentCount: number; amountCents: number; status: string; dueAt: string | null; paidAt: string | null;
+  note: string | null; createdAt: string; payments: PlatPayment[];
+};
 type OperatorData = {
   tenants: TenantRow[];
   plans: { code: string; name: string; pricePerStudentPerTermCents: number; moduleCount: number }[];
   summary: { schools: number; trialing: number; trialEnded: number; active: number; suspended: number; expired: number; users: number };
+  invoices: PlatInvoice[];
+  fin: { collectedTermCents: number; collectedTermInvoices: number; outstandingCents: number; outstandingInvoices: number; payingSchools: number };
+  channels: string[];
+  swept: number;
 };
 
 const STATUS_TONE: Record<string, "default" | "secondary" | "destructive" | "outline"> = {
@@ -61,6 +72,10 @@ export function SaasBilling() {
   const [operator, setOperator] = useState<OperatorData | null>(null);
   const [setPlanFor, setSetPlanFor] = useState<TenantRow | null>(null);
   const [nextPlanCode, setNextPlanCode] = useState("");
+  // wave 115 — settling a platform invoice (payment = activation)
+  const [payInv, setPayInv] = useState<PlatInvoice | null>(null);
+  const [payCh, setPayCh] = useState("MOMO");
+  const [platRef, setPlatRef] = useState("");
 
   const { schools, session } = useStore();
   const isPlatformOperator = session?.role === "SYSTEM_ADMIN";
@@ -104,6 +119,12 @@ export function SaasBilling() {
   }
 
   const subscribedSchoolIds = useMemo(() => new Set((data?.subscriptions ?? []).map((s) => s.schoolId)), [data]);
+  // open (SENT) platform invoice per tenant — drives the Invoice/Settle row action
+  const openInvoiceByTenant = useMemo(() => {
+    const m = new Map<string, PlatInvoice>();
+    for (const i of operator?.invoices ?? []) if (i.status === "SENT") m.set(i.tenantId, i);
+    return m;
+  }, [operator]);
   if (!data) return <LoadingBlock label="Loading billing…" />;
   const s = data.summary;
   const os = operator?.summary;
@@ -121,6 +142,7 @@ export function SaasBilling() {
           <TabsTrigger value="subscriptions">Subscriptions</TabsTrigger>
           <TabsTrigger value="invoices">Invoices</TabsTrigger>
           {isPlatformOperator && <TabsTrigger value="operator">Operator</TabsTrigger>}
+          {isPlatformOperator && <TabsTrigger value="ledger">Platform ledger</TabsTrigger>}
         </TabsList>
 
         {/* ── Overview ── */}
@@ -266,7 +288,7 @@ export function SaasBilling() {
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-4">
             <div className="min-w-0">
               <h3 className="text-sm font-semibold">Trial-end sweep</h3>
-              <p className="text-xs text-muted-foreground">Materializes the platform ledger: TRIALING tenants past their trial end become EXPIRED (reads stay open; writes stay 402 per the school-side enforcement).</p>
+              <p className="text-xs text-muted-foreground">Materializes the platform ledger: TRIALING tenants past their trial end become EXPIRED (reads stay open; writes stay 402 per the school-side enforcement). Runs automatically every time this console loads — the button forces it on demand.</p>
             </div>
             <Button size="sm" className="min-h-10" disabled={busy} onClick={() => opAct({ action: "tenant.sweep" }, "Sweep complete")}>
               <RefreshCw className="mr-1 size-4" /> Run sweep
@@ -282,7 +304,9 @@ export function SaasBilling() {
                 </tr>
               </thead>
               <tbody>
-                {(operator?.tenants ?? []).map((t) => (
+                {(operator?.tenants ?? []).map((t) => {
+                  const open = t.kind === "SCHOOL" ? openInvoiceByTenant.get(t.id) : undefined;
+                  return (
                   <tr key={t.id} className={`border-t ${t.kind === "DEMO" ? "bg-muted/20" : ""}`}>
                     <td className="p-3 font-medium">
                       {t.name}{t.kind === "DEMO" && <Badge variant="outline" className="ml-2">demo</Badge>}
@@ -305,6 +329,12 @@ export function SaasBilling() {
                         {t.status !== "ACTIVE" && t.status !== "SUSPENDED" && (
                           <Button size="sm" variant="outline" className="min-h-9" disabled={busy} onClick={() => opAct({ action: "tenant.activate", tenantId: t.id }, `${t.name} activated — one term of access`)}><Play className="mr-1 size-3.5" /> Activate</Button>
                         )}
+                        {/* wave 115 — the money loop: raise an invoice, or settle the open one */}
+                        {open ? (
+                          <Button size="sm" variant="outline" className="min-h-9" disabled={busy} onClick={() => { setPayInv(open); setPlatRef(""); }}><Banknote className="mr-1 size-3.5" /> Settle {cedi(open.amountCents)}</Button>
+                        ) : (
+                          <Button size="sm" variant="outline" className="min-h-9" disabled={busy} onClick={() => opAct({ action: "tenant.invoice", tenantId: t.id }, `Invoice raised for ${t.name} — see Platform ledger`)}><ReceiptText className="mr-1 size-3.5" /> Invoice</Button>
+                        )}
                         {t.status === "TRIALING" && !t.trialEnded && (
                           <Button size="sm" variant="outline" className="min-h-9" disabled={busy} onClick={() => opAct({ action: "tenant.extend-trial", tenantId: t.id, days: 30 }, "Trial extended by 30 days")}><HourglassIcon className="mr-1 size-3.5" /> +30d</Button>
                         )}
@@ -316,6 +346,70 @@ export function SaasBilling() {
                         )}
                       </div>
                       )}
+                    </td>
+                  </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </TabsContent>
+        )}
+
+        {/* ── wave 115 · Platform ledger — the money loop (SYSTEM_ADMIN only) ── */}
+        {isPlatformOperator && (
+        <TabsContent value="ledger" className="mt-4 space-y-4">
+          {operator && (
+            <div className="grid gap-4 grid-cols-2 lg:grid-cols-4">
+              <StatCard icon={<Banknote className="size-4" />} label="Collected this term" value={cedi(operator.fin.collectedTermCents)} tone="gold" sub={`${operator.fin.collectedTermInvoices} paid invoice${operator.fin.collectedTermInvoices === 1 ? "" : "s"}`} />
+              <StatCard icon={<ReceiptText className="size-4" />} label="Outstanding" value={cedi(operator.fin.outstandingCents)} tone={operator.fin.outstandingCents > 0 ? "danger" : "default"} sub={`${operator.fin.outstandingInvoices} open invoice${operator.fin.outstandingInvoices === 1 ? "" : "s"}`} />
+              <StatCard icon={<ShieldCheck className="size-4" />} label="Paying schools" value={operator.fin.payingSchools} tone="primary" sub="ACTIVE tenants" />
+              <StatCard icon={<Building2 className="size-4" />} label="Tenant schools" value={operator.summary.schools} sub={`${operator.summary.users} indexed users`} />
+            </div>
+          )}
+          <div className="overflow-x-auto rounded-xl border">
+            <table className="w-full min-w-[960px] text-sm">
+              <thead className="bg-muted/50 text-left text-xs text-muted-foreground">
+                <tr>
+                  <th className="p-3 font-medium">Invoice</th><th className="p-3 font-medium">School</th><th className="p-3 font-medium">Term</th>
+                  <th className="p-3 font-medium">Students</th><th className="p-3 font-medium">Amount</th><th className="p-3 font-medium">Status</th>
+                  <th className="p-3 font-medium">Payment</th><th className="p-3 font-medium">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(operator?.invoices ?? []).length === 0 && (
+                  <tr><td colSpan={8} className="p-8 text-center text-sm text-muted-foreground">No platform invoices yet — raise one from a tenant row in the Operator tab.</td></tr>
+                )}
+                {(operator?.invoices ?? []).map((inv) => (
+                  <tr key={inv.id} className="border-t">
+                    <td className="p-3 font-mono text-xs">
+                      {inv.number}
+                      <div className="text-[11px] text-muted-foreground">{fmtDate(inv.createdAt)}</div>
+                    </td>
+                    <td className="p-3 font-medium">{inv.tenantName}</td>
+                    <td className="p-3">{inv.termLabel}</td>
+                    <td className="p-3">{inv.studentCount}</td>
+                    <td className="p-3 font-semibold">{cedi(inv.amountCents)}</td>
+                    <td className="p-3">
+                      <Badge variant={STATUS_TONE[inv.status] ?? "outline"}>{inv.status}</Badge>
+                      {inv.status === "PAID" && inv.paidAt ? <div className="mt-1 text-xs text-muted-foreground">paid {fmtDate(inv.paidAt)}</div> : inv.dueAt ? <div className="mt-1 text-xs text-muted-foreground">due {fmtDate(inv.dueAt)}</div> : null}
+                    </td>
+                    <td className="p-3">
+                      {inv.payments.length ? inv.payments.map((p) => (
+                        <div key={p.id} className="text-xs text-muted-foreground">
+                          {p.channel === "MOMO" ? "MoMo" : p.channel.charAt(0) + p.channel.slice(1).toLowerCase()}{p.reference ? ` · ${p.reference}` : ""} · {p.recordedBy}
+                        </div>
+                      )) : <span className="text-xs text-muted-foreground">—</span>}
+                    </td>
+                    <td className="p-3">
+                      <div className="flex flex-wrap gap-1.5">
+                        {inv.status === "SENT" && (
+                          <Button size="sm" className="min-h-9" disabled={busy} onClick={() => { setPayInv(inv); setPlatRef(""); }}><Banknote className="mr-1 size-3.5" /> Record payment</Button>
+                        )}
+                        {inv.status === "SENT" && (
+                          <Button size="sm" variant="ghost" className="min-h-9 text-destructive" disabled={busy} onClick={() => opAct({ action: "tenant.void-invoice", invoiceId: inv.id }, "Invoice voided")}>Void</Button>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -349,6 +443,33 @@ export function SaasBilling() {
           <DialogFooter>
             <Button variant="outline" onClick={() => setSetPlanFor(null)}>Cancel</Button>
             <Button disabled={busy || !nextPlanCode || nextPlanCode === setPlanFor?.planCode} onClick={() => opAct({ action: "tenant.set-plan", tenantId: setPlanFor?.id, planCode: nextPlanCode }, "Package updated — module scope applies on their next load").then((ok) => ok && setSetPlanFor(null))}>Update package</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* ── wave 115 · settle a platform invoice (payment = activation) ── */}
+      <Dialog open={!!payInv} onOpenChange={(o) => !o && setPayInv(null)}>
+        <DialogContent className="max-w-md">
+          <DialogHeader><DialogTitle>Settle {payInv?.number}</DialogTitle></DialogHeader>
+          <div className="grid gap-3">
+            <p className="text-sm">{payInv?.tenantName} · {payInv?.termLabel} · {payInv?.studentCount} students · <strong>{cedi(payInv?.amountCents ?? 0)}</strong></p>
+            <p className="text-xs text-muted-foreground">Recording the payment settles the invoice and activates the school for a full term — the money is the switch.</p>
+            <div>
+              <label className="mb-1 block text-xs font-medium">Channel</label>
+              <Select value={payCh} onValueChange={setPayCh}>
+                <SelectTrigger className="min-h-11"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  {(operator?.channels ?? ["MOMO"]).map((c) => (
+                    <SelectItem key={c} value={c}>{c === "MOMO" ? "MoMo" : c.charAt(0) + c.slice(1).toLowerCase()}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div><label className="mb-1 block text-xs font-medium">Reference (MoMo txn id / teller no.)</label><Input className="min-h-11" value={platRef} onChange={(e) => setPlatRef(e.target.value)} placeholder="optional" /></div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setPayInv(null)}>Cancel</Button>
+            <Button disabled={busy || !payInv} onClick={() => opAct({ action: "tenant.payment", invoiceId: payInv?.id, channel: payCh, reference: platRef || undefined }, "Payment recorded — school activated for a full term").then((ok) => ok && setPayInv(null))}>Record payment</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
