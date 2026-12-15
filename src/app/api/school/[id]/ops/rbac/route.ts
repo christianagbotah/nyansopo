@@ -165,7 +165,7 @@ async function POST_impl(req: NextRequest, { params }: { params: Promise<{ id: s
        account creation was missing this). */
     const tenant = getRequestTenant();
     if (tenant) {
-      await control.userIndex.create({ data: { email: cleanEmail, tenantId: tenant.id, userId: user.id, role: user.role } }).catch(() => null);
+      await control.userIndex.create({ data: { email: cleanEmail, tenantId: tenant.tenant.id, userId: user.id, role: user.role } }).catch(() => null);
     }
     return NextResponse.json({ user: { id: user.id, email: user.email, fullName: user.fullName, role: user.role } });
   }

@@ -24,7 +24,7 @@ export function AssociationPortal() {
   const [appliedTarget, setAppliedTarget] = useState<any>(null);
   if (navTarget !== appliedTarget) {
     setAppliedTarget(navTarget);
-    if (["overview", "schools", "flags", "transfers", "announcements"].includes(navTarget?.tab)) setTab(navTarget.tab);
+    if (navTarget?.tab && ["overview", "schools", "flags", "transfers", "announcements"].includes(navTarget?.tab)) setTab(navTarget.tab);
   }
   const [overview, setOverview] = useState<any | null>(null);
   const [schools, setSchools] = useState<any[] | null>(null);

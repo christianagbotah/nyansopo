@@ -104,7 +104,7 @@ export function ShopPortal() {
   const [appliedTarget, setAppliedTarget] = useState<any>(null);
   if (navTarget !== appliedTarget) {
     setAppliedTarget(navTarget);
-    if (["orders", "catalog"].includes(navTarget?.tab)) setTab(navTarget.tab);
+    if (navTarget?.tab && ["orders", "catalog"].includes(navTarget?.tab)) setTab(navTarget.tab);
   }
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState<string | null>(null);

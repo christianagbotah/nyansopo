@@ -112,7 +112,7 @@ export function MomoPayments() {
   const [appliedTarget, setAppliedTarget] = useState<any>(null);
   if (navTarget !== appliedTarget) {
     setAppliedTarget(navTarget);
-    if (["requests", "setup"].includes(navTarget?.tab)) setTab(navTarget.tab);
+    if (navTarget?.tab && ["requests", "setup"].includes(navTarget?.tab)) setTab(navTarget.tab);
   }
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");

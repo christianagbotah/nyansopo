@@ -482,4 +482,7 @@ export const DEEPLINK_MODULES = [
   "siren", "office", "waec", "staffcpd", "emis", "health", "clubs", "discipline",
   "staffduty", "frontoffice", "certificates", "audit", "sync", "website", "curriculum",
   "momo", "budget", "boarding", "counsel",
+  // wave 124 — setup & shop were missing (deep links to the Setup Wizard and
+  // the POS were silently ignored on page load)
+  "setup", "shop",
 ];

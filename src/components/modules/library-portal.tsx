@@ -49,7 +49,7 @@ export function LibraryPortal() {
   const [appliedTarget, setAppliedTarget] = useState<any>(null);
   if (navTarget !== appliedTarget) {
     setAppliedTarget(navTarget);
-    if (["catalogue", "circulation", "overdue", "requests", "history"].includes(navTarget?.tab)) setTab(navTarget.tab);
+    if (navTarget?.tab && ["catalogue", "circulation", "overdue", "requests", "history"].includes(navTarget?.tab)) setTab(navTarget.tab);
   }
   const [loading, setLoading] = useState(true);
   const [bookDialog, setBookDialog] = useState<{ open: boolean; book: Book | null }>({ open: false, book: null });

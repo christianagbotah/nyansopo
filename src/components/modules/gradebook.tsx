@@ -58,6 +58,8 @@ export function Gradebook() {
     setAppliedTarget(navTarget);
     if (navTarget?.tab === "portfolio") setTab("portfolio");
     if (navTarget?.tab === "analytics") setTab("analytics");
+    // wave 124 — the Help Center's SBA guide deep-links ?module=gradebook&tab=sba
+    if (navTarget?.tab === "sba") setTab("sba");
     if (navTarget?.classroomId && !classId) setClassId(navTarget.classroomId);
   }
 

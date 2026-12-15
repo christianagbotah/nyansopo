@@ -228,7 +228,7 @@ async function POST_impl(req: NextRequest, { params }: { params: Promise<{ id: s
          without it the email falls through to the main database at sign-in
          and the account can never be found */
       if (tenant) {
-        await control.userIndex.create({ data: { email, tenantId: tenant.id, userId: user.id, role: "PARENT" } }).catch(() => null);
+        await control.userIndex.create({ data: { email, tenantId: tenant.tenant.id, userId: user.id, role: "PARENT" } }).catch(() => null);
       }
       const msg = await deliverInvite({
         schoolId, schoolName: school.name, guardianName: g.name, phone: key,
@@ -277,7 +277,7 @@ async function POST_impl(req: NextRequest, { params }: { params: Promise<{ id: s
     const target = await db.user.findFirst({ where: { id: String(body.userId ?? ""), schoolId, role: "PARENT" } });
     if (!target) return NextResponse.json({ error: "Parent account not found" }, { status: 404 });
     await db.user.delete({ where: { id: target.id } });
-    if (tenant) await control.userIndex.deleteMany({ where: { email: target.email, tenantId: tenant.id } }).catch(() => null);
+    if (tenant) await control.userIndex.deleteMany({ where: { email: target.email, tenantId: tenant.tenant.id } }).catch(() => null);
     await audit({
       schoolId, actor, action: "DELETE", entityType: "User", entityId: target.id, entityLabel: target.email, req,
       summary: `Parent Open Day — portal access revoked for ${target.fullName} (${target.email})`,

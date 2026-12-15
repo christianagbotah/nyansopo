@@ -61,7 +61,7 @@ export function StaffPortal() {
   const [appliedTarget, setAppliedTarget] = useState<any>(null);
   if (navTarget !== appliedTarget) {
     setAppliedTarget(navTarget);
-    if (["profile", "payslips", "routine", "attendance", "notices"].includes(navTarget?.tab)) setTab(navTarget.tab);
+    if (navTarget?.tab && ["profile", "payslips", "routine", "attendance", "notices"].includes(navTarget?.tab)) setTab(navTarget.tab);
   }
   const [err, setErr] = useState<string | null>(null);
   const [payslip, setPayslip] = useState<Payslip | null>(null);

@@ -1,19 +1,24 @@
 "use client";
 // ─────────────────────────────────────────────────────────────────────────
-// HELP CENTER (wave 123) — the in-app knowledge base drawer
+// HELP CENTER (wave 123 · screenshots wave 124) — the in-app knowledge base drawer
 //
 // Opens from the topbar "?" button, F1 anywhere, or the command palette.
 // The list is grouped by section, led by "For your role" (audience-tagged
 // guides) and "On this page" (guides for the module the user is in).
 // Articles read as numbered task guides naming the real buttons and tabs,
 // and every article that describes a screen deep-links to it — "Open Fees"
-// jumps straight there and closes the drawer. No manual memoization:
-// React Compiler owns it (the dataset is 30-odd static articles).
+// jumps straight there and closes the drawer. Each guide also shows a REAL
+// screenshot of that exact screen (wave 124), captured live at 1440×900 and
+// stored under /help/<module>[-<tab>].png — tap it to enlarge. No manual
+// memoization: React Compiler owns it (the dataset is 30-odd static articles).
 // ─────────────────────────────────────────────────────────────────────────
 import { useEffect, useState } from "react";
 import {
   Sheet, SheetContent, SheetTitle,
 } from "@/components/ui/sheet";
+import {
+  Dialog, DialogContent, DialogTitle,
+} from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -21,13 +26,13 @@ import { cn } from "@/lib/utils";
 import { useStore, type ModuleId } from "@/lib/store";
 import { MODULE_LABELS } from "@/lib/page-index";
 import {
-  HELP_ARTICLES, HELP_BY_SECTION, HELP_AUDIENCE_LABELS,
+  HELP_ARTICLES, HELP_BY_SECTION, HELP_AUDIENCE_LABELS, helpShotPath,
   type HelpArticle, type HelpAudience,
 } from "@/lib/help-content";
 import {
   CircleHelp, Search, ArrowLeft, ArrowUpRight, Lightbulb, Rocket, Users, Banknote,
   HandCoins, ListChecks, ClipboardPen, CalendarRange, UsersRound, MessageSquareText,
-  School, DatabaseBackup, X, LifeBuoy,
+  School, DatabaseBackup, X, LifeBuoy, Camera, Maximize2,
 } from "lucide-react";
 
 const SECTION_ICON: Record<string, any> = {
@@ -107,6 +112,7 @@ export function HelpCenter({
   const { session } = useStore();
   const [query, setQuery] = useState("");
   const [article, setArticle] = useState<HelpArticle | null>(null);
+  const [zoom, setZoom] = useState(false);
 
   // leaving the reader resets the search when the drawer closes
   const handleOpenChange = (o: boolean) => onOpenChange(o);
@@ -116,17 +122,24 @@ export function HelpCenter({
   const [wasOpen, setWasOpen] = useState(open);
   if (wasOpen !== open) {
     setWasOpen(open);
-    if (!open) { setQuery(""); setArticle(null); }
+    if (!open) { setQuery(""); setArticle(null); setZoom(false); }
   }
-  // Esc from the reader returns to the list first (the Sheet handles Esc→close)
+  // Esc from the reader returns to the list first; the Sheet (Radix) handles
+  // Esc→close on the list, and the screenshot lightbox (a nested Radix dialog,
+  // topmost dismissable layer) closes first while zoomed. Radix listens on
+  // document CAPTURE and its content mounts before this effect runs, so this
+  // handler lives on window capture — one hop earlier in the capture path —
+  // to reach Esc before Radix's layer does.
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && article) { e.stopPropagation(); setArticle(null); }
+      if (e.key === "Escape" && !zoom && article) {
+        e.stopPropagation(); e.preventDefault(); setArticle(null);
+      }
     };
-    document.addEventListener("keydown", onKey, true);
-    return () => document.removeEventListener("keydown", onKey, true);
-  }, [open, article]);
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [open, article, zoom]);
 
   const myAudiences = new Set<HelpAudience>(["Everyone"]);
   for (const t of AUDIENCE_OF_ROLE[session?.role ?? ""] ?? []) myAudiences.add(t);
@@ -141,11 +154,20 @@ export function HelpCenter({
   const onThisPage = allMatches.filter((a) => a.module === currentModule);
   const resultCount = allMatches.length;
 
-  const openArticle = (a: HelpArticle) => { setArticle(a); setQuery(""); };
+  const openArticle = (a: HelpArticle) => { setArticle(a); setQuery(""); setZoom(false); };
   const moduleLabel = MODULE_LABELS[currentModule] ?? currentModule;
   const roleTag = session?.role ? (AUDIENCE_OF_ROLE[session.role] ?? []) : [];
+  // wave 124 — the real screenshot for the guide being read (derived path)
+  const shot = article?.module ? helpShotPath(article.module, article.tab) : null;
+  const shotAlt = article
+    ? `${article.title} — screenshot of the ${article.module ? MODULE_LABELS[article.module] ?? article.module : "app"}${article.tab ? ` — ${article.tab.replace(/-/g, " ")} tab` : ""}`
+    : "";
+  const shotCaption = article?.module
+    ? `${MODULE_LABELS[article.module] ?? article.module}${article.tab ? ` — ${article.tab.replace(/-/g, " ")} tab` : ""}`
+    : "";
 
   return (
+    <>
     <Sheet open={open} onOpenChange={handleOpenChange}>
       <SheetContent
         side="right"
@@ -225,6 +247,35 @@ export function HelpCenter({
                   ))}
                 </div>
               </div>
+
+              {shot && (
+                <figure className="group relative overflow-hidden rounded-lg border border-border/70 bg-secondary/30">
+                  <button
+                    type="button"
+                    onClick={() => setZoom(true)}
+                    className="block w-full cursor-zoom-in outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
+                    aria-label="Enlarge the screenshot"
+                  >
+                    <img
+                      src={shot}
+                      alt={shotAlt}
+                      width={1440}
+                      height={900}
+                      loading="lazy"
+                      className="w-full aspect-[16/10] object-cover object-top"
+                    />
+                  </button>
+                  <figcaption className="flex items-center justify-between gap-2 px-3 py-2 border-t border-border/60 bg-background/70">
+                    <span className="flex items-center gap-1.5 text-[11px] text-muted-foreground min-w-0">
+                      <Camera className="size-3 shrink-0" aria-hidden />
+                      <span className="truncate">Real screen · {shotCaption}</span>
+                    </span>
+                    <span className="flex items-center gap-1 text-[11px] font-medium text-primary shrink-0">
+                      <Maximize2 className="size-3" aria-hidden /> Enlarge
+                    </span>
+                  </figcaption>
+                </figure>
+              )}
 
               {article.module && (
                 <Button
@@ -306,5 +357,31 @@ export function HelpCenter({
         </div>
       </SheetContent>
     </Sheet>
+
+    {/* wave 124 — lightbox: the guide's real screenshot, enlarged */}
+    {article && shot && (
+      <Dialog open={zoom} onOpenChange={setZoom}>
+        <DialogContent
+          className="sm:max-w-5xl gap-0 p-0 overflow-hidden"
+          aria-describedby={undefined}
+        >
+          <DialogTitle className="sr-only">{article.title} — enlarged screenshot</DialogTitle>
+          <img
+            src={shot}
+            alt={shotAlt}
+            width={1440}
+            height={900}
+            className="max-h-[78vh] w-full object-contain bg-secondary/40"
+          />
+          <div className="flex items-center justify-between gap-3 px-4 py-2.5 border-t border-border/70 bg-background">
+            <p className="text-xs text-muted-foreground truncate">
+              {article.title} · {shotCaption}
+            </p>
+            <p className="text-[11px] text-muted-foreground/70 shrink-0">Esc closes</p>
+          </div>
+        </DialogContent>
+      </Dialog>
+    )}
+    </>
   );
 }

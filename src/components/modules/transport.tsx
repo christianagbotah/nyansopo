@@ -57,7 +57,7 @@ export function Transportation() {
   const [appliedTarget, setAppliedTarget] = useState<any>(null);
   if (navTarget !== appliedTarget) {
     setAppliedTarget(navTarget);
-    if (["routes", "fleet", "fares"].includes(navTarget?.tab)) setTab(navTarget.tab);
+    if (navTarget?.tab && ["routes", "fleet", "fares"].includes(navTarget?.tab)) setTab(navTarget.tab);
   }
 
   const load = () => {

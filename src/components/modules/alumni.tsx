@@ -123,7 +123,7 @@ export function Alumni() {
   const [appliedTarget, setAppliedTarget] = useState<any>(null);
   if (navTarget !== appliedTarget) {
     setAppliedTarget(navTarget);
-    if (["overview", "stage", "terminal", "register", "certs"].includes(navTarget?.tab)) setTab(navTarget.tab);
+    if (navTarget?.tab && ["overview", "stage", "terminal", "register", "certs"].includes(navTarget?.tab)) setTab(navTarget.tab);
   }
   const canManage = canAny(session?.permissions, ["alumni.manage"]);
   const canSms = canAny(session?.permissions, ["sms.send"]);

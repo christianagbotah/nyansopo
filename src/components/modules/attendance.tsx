@@ -138,6 +138,9 @@ export function Attendance() {
   if (navTarget !== appliedTarget) {
     setAppliedTarget(navTarget);
     if (navTarget?.tab === "scanner") setTab("scanner");
+    // wave 124 — the Help Center deep-links ?module=attendance&tab=register|analytics
+    if (navTarget?.tab === "register") setTab("register");
+    if (navTarget?.tab === "analytics") setTab("analytics");
     if (navTarget?.classroomId) {
       setClassId(navTarget.classroomId);
       setTab("register");

@@ -33,6 +33,17 @@ export type HelpArticle = {
   tips?: string[];
 };
 
+/**
+ * Wave 124 — every guide ships with a real screenshot of the exact screen it
+ * walks through. The capture convention is deterministic: a full-page shot of
+ * the module (and tab, when the guide targets one) at /help/<module>[-<tab>].png,
+ * taken on the live app at 1440×900. Deriving the path from module+tab keeps
+ * the 34 guides and their 33 shots in lockstep with zero per-article upkeep.
+ */
+export function helpShotPath(m: ModuleId, t?: string): string {
+  return `/help/${m}${t ? `-${t}` : ""}.png`;
+}
+
 export const HELP_SECTIONS = [
   { id: "start", label: "Getting started" },
   { id: "learners", label: "Learners & admissions" },
@@ -112,7 +123,10 @@ export const HELP_ARTICLES: HelpArticle[] = [
       "To add staff: Settings → Staff creates the person; assign their role there. Logins follow the role.",
       "Every sensitive action is written to the Audit log (who, what, when) — search 'audit' to read it.",
     ],
-    tips: ["When a staff member leaves, revoke their login from Staff rather than deleting their history."],
+    tips: [
+      "When a staff member leaves, revoke their login from Staff rather than deleting their history.",
+      "Don't see Access Control? It needs the roles permission — that sits with the Super Admin / Proprietor (Level 1) account, not the day-to-day Head login.",
+    ],
   },
 
   // ── Learners & admissions ──────────────────────────────────────────────
@@ -621,10 +635,13 @@ export const HELP_ARTICLES: HelpArticle[] = [
     steps: [
       "Settings → Backups: Create backup writes a full snapshot (database, all schools in the group) with an optional note.",
       "Download keeps an off-machine copy — do this before term close and before any big import. Seriously.",
-      "Restore requires typing RESTORE — it is destructive by design (the snapshot replaces current data). Only the head/backup role sees this page.",
+      "Restore requires typing RESTORE — it is destructive by design (the snapshot replaces current data). Only accounts with the backup permission see this page.",
       "The list shows file sizes and who took each backup; old backups can be deleted individually or cleared.",
     ],
-    tips: ["A backup before results are locked is the cheapest insurance in the building."],
+    tips: [
+      "A backup before results are locked is the cheapest insurance in the building.",
+      "Don't see the Backups tab? It needs the backup permission — that sits with the Super Admin / Proprietor (Level 1) account, not the day-to-day Head login.",
+    ],
   },
   {
     id: "offline-sync",
