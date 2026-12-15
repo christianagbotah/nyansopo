@@ -1,0 +1,33 @@
+# Nyansapo edge — Caddy 2 reverse proxy (auto-HTTPS via Let's Encrypt)
+# Installed by deploy/bootstrap.sh to /etc/caddy/Caddyfile.
+# DNS: app.lightworldtech.com A → this server. Caddy handles the cert.
+
+app.lightworldtech.com {
+        encode zstd gzip
+
+        # the Next.js standalone server (systemd: nyansapo.service)
+        reverse_proxy 127.0.0.1:3000 {
+                # long-lived sockets for the offline-sync channel
+                transport http {
+                        flush_interval -1
+                }
+        }
+
+        header {
+                # defense in depth — the app also sets its own headers (next.config.ts)
+                Strict-Transport-Security "max-age=31536000; includeSubDomains"
+                X-Content-Type-Options "nosniff"
+                Referrer-Policy "strict-origin-when-cross-origin"
+                Permissions-Policy "camera=(), microphone=(), geolocation=(self)"
+        }
+
+        # installable PWA assets stay cacheable; the shell itself must not
+        @pwa {
+                path /icon.png /manifest.json /sw.js /_next/static/*
+        }
+        header @pwa Cache-Control "public, max-age=604800, immutable"
+
+        request_body {
+                max_size 32MB
+        }
+}

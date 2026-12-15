@@ -1,0 +1,37 @@
+# Nyansapo production service — runs the standalone Next.js bundle.
+# Installed by deploy/bootstrap.sh to /etc/systemd/system/nyansapo.service
+# Environment lives in /etc/nyansapo.env (600, root-owned).
+
+[Unit]
+Description=Nyansapo — Ghana School Management Cloud
+Documentation=https://github.com/christianagbotah/nyansopo
+After=network-online.target postgresql.service
+Wants=network-online.target
+Requires=postgresql.service
+
+[Service]
+Type=simple
+User=nyansapo
+Group=nyansapo
+WorkingDirectory=/opt/nyansapo
+EnvironmentFile=/etc/nyansapo.env
+# the standalone server honours PORT; keep in lockstep with the Caddy proxy
+ExecStart=/usr/local/bin/bun /opt/nyansapo/.next/standalone/server.js
+Restart=always
+RestartSec=5
+# harden: the app never needs to change identity or write outside its dir
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/nyansapo/backups /opt/nyansapo/logs
+# next standalone writes nothing to disk by itself; tenant DBs are remote
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=nyansapo
+
+# resource guardrails for a 4 GB VPS shared with PostgreSQL + Caddy
+MemoryMax=1536M
+
+[Install]
+WantedBy=multi-user.target
