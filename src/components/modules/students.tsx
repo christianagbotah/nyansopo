@@ -15,12 +15,12 @@ import { Textarea } from "@/components/ui/textarea";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ModuleHeader, LoadingBlock, StatusBadge, SeverityBadge, RiskPill, EmptyState, FilterBar, FilterSelect, FilterSearch } from "@/components/ui-helpers";
-import { fmtCedi, fmtDate, FLAG_LABELS, PAYMENT_LABELS, fmtDateTime } from "@/lib/format";
+import { fmtCedi, fmtDate, fmtAgo, FLAG_LABELS, PAYMENT_LABELS, fmtDateTime } from "@/lib/format";
 import { toast } from "@/hooks/use-toast";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { initials, avatarColor } from "@/lib/format";
 import { LegacyIdCardsSheet } from "@/components/legacy-prints";
-import { Search, UserPlus, Download, Flag, LogOut, Phone, Mail, MapPin, IdCard, GraduationCap, Banknote, ClipboardList, ArrowLeftRight, ShieldAlert, ArrowUpRight, Utensils, UserX, Undo2, ChevronRight, CheckSquare, Printer, Pencil, Users } from "lucide-react";
+import { Search, UserPlus, Download, Flag, LogOut, Phone, Mail, MapPin, IdCard, GraduationCap, Banknote, ClipboardList, ArrowLeftRight, ShieldAlert, ArrowUpRight, Utensils, UserX, Undo2, ChevronRight, CheckSquare, Printer, Pencil, Users, Send, RefreshCcw, SmartphoneNfc } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 type StudentRow = {
@@ -873,13 +873,66 @@ type ParentWard = {
 };
 type ParentEntry = { key: string; guardianName: string; guardianPhone: string; wards: ParentWard[] };
 
+/* ── wave 124 — Parent Open Day: portal coverage per guardian group ── */
+type PodWard = { id: string; name: string; nyansapoIndex: string; classroom: string };
+type PodGroup = {
+  key: string; phone: string; guardianName: string; email: string | null;
+  wards: PodWard[];
+  account: { id: string; email: string; lastLoginAt: string | null } | null;
+  invite: { sentAt: string; channel: string; status: string } | null;
+};
+type PodData = {
+  school: { id: string; name: string; slug: string };
+  groups: PodGroup[];
+  coverage: { guardians: number; withAccount: number; learners: number; learnersCovered: number; noPhone: number; pct: number };
+};
+const normalizePhone = (raw: string): string | null => {
+  const d = String(raw ?? "").replace(/\D+/g, "");
+  if (!d) return null;
+  let n = d;
+  if (n.startsWith("00233")) n = n.slice(2);
+  else if (n.startsWith("233")) n = n;
+  else if (n.startsWith("0")) n = `233${n.slice(1)}`;
+  else if (n.length === 9) n = `233${n}`;
+  return /^233\d{9}$/.test(n) ? n : (/^\d{7,15}$/.test(n) ? n : null);
+};
+
 function ParentsDirectory({ rows, onChanged }: { rows: StudentRow[]; onChanged: () => void }) {
-  const { currentSchoolId, online } = useStore();
+  const { currentSchoolId, online, session } = useStore();
   const [search, setSearch] = useState("");
   const [editFor, setEditFor] = useState<ParentEntry | null>(null);
   const [wardId, setWardId] = useState("");
   const [busy, setBusy] = useState(false);
   const [form, setForm] = useState({ guardianName: "", relationship: "Parent", guardianPhone: "", guardianAltPhone: "", whatsappPhone: "", guardianEmail: "", guardianOccupation: "", guardianAddress: "" });
+  /* parent open day — coverage board (fetched when the tab mounts) */
+  const [pod, setPod] = useState<PodData | null>(null);
+  const [podBusy, setPodBusy] = useState(false);
+  const [inviteAllOpen, setInviteAllOpen] = useState(false);
+  const canManagePortal = !!session?.permissions?.includes("students.manage");
+
+  const loadPod = () => {
+    if (!currentSchoolId) return;
+    apiGet<PodData>(`/api/school/${currentSchoolId}/ops/parents`)
+      .then(setPod)
+      .catch(() => setPod(null));
+  };
+  useEffect(() => { loadPod(); }, [currentSchoolId]);
+  const podByPhone = useMemo(() => {
+    const m = new Map<string, PodGroup>();
+    if (pod) for (const g of pod.groups) m.set(g.key, g);
+    return m;
+  }, [pod]);
+
+  async function podAct(action: "invite" | "resend" | "revoke", payload: Record<string, unknown>, label: string) {
+    if (!currentSchoolId) return;
+    if (!online) { toast({ title: "Needs a connection", description: "Portal invites send real messages — reconnect and try again.", variant: "destructive" }); return; }
+    setPodBusy(true);
+    try {
+      const res = await apiPost<{ message?: string }>(`/api/school/${currentSchoolId}/ops/parents`, { action, ...payload });
+      toast({ title: label, description: res.message ?? "Done." });
+      loadPod();
+    } catch (e: any) { toast({ title: "Could not complete", description: e.message, variant: "destructive" }); } finally { setPodBusy(false); }
+  }
 
   const parents = useMemo<ParentEntry[]>(() => {
     const map = new Map<string, ParentEntry>();
@@ -964,6 +1017,43 @@ function ParentsDirectory({ rows, onChanged }: { rows: StudentRow[]; onChanged: 
         <FilterSearch value={search} onChange={setSearch} placeholder="Guardian, phone, ward name or index…" className="min-w-52" />
       </FilterBar>
 
+      {/* ── wave 124 — Parent Open Day: portal coverage board ── */}
+      {pod && (
+        <Card className="border-primary/20 bg-primary/[0.03]">
+          <CardContent className="p-4 flex flex-col lg:flex-row lg:items-center gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="grid place-items-center size-11 rounded-xl bg-primary/10 text-primary shrink-0"><SmartphoneNfc className="size-5" /></div>
+              <div className="min-w-0">
+                <div className="font-semibold leading-none flex items-center gap-2">Parent Open Day — portal access</div>
+                <p className="text-xs text-muted-foreground mt-1.5">
+                  Guardians sign in to the Parent Portal with a phone-keyed account; credentials go by WhatsApp (SMS fallback).
+                  {pod.coverage.noPhone > 0 && ` ${pod.coverage.noPhone} learner${pod.coverage.noPhone > 1 ? "s have" : " has"} no guardian phone on record.`}
+                </p>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-2 lg:ml-auto shrink-0">
+              <div className="text-center">
+                <div className="text-2xl font-bold tabular-nums leading-none">{pod.coverage.pct}%</div>
+                <div className="text-[10px] uppercase tracking-wide text-muted-foreground mt-1">coverage</div>
+              </div>
+              <div className="text-center">
+                <div className="text-2xl font-bold tabular-nums leading-none">{pod.coverage.withAccount}<span className="text-sm text-muted-foreground font-normal">/{pod.coverage.guardians}</span></div>
+                <div className="text-[10px] uppercase tracking-wide text-muted-foreground mt-1">guardians on</div>
+              </div>
+              <div className="text-center">
+                <div className="text-2xl font-bold tabular-nums leading-none">{pod.coverage.learnersCovered}<span className="text-sm text-muted-foreground font-normal">/{pod.coverage.learners}</span></div>
+                <div className="text-[10px] uppercase tracking-wide text-muted-foreground mt-1">learners reached</div>
+              </div>
+              {canManagePortal && pod.coverage.withAccount < pod.coverage.guardians && (
+                <Button size="sm" className="gap-1.5" disabled={podBusy || !online} onClick={() => setInviteAllOpen(true)}>
+                  <Send className="size-4" /> Invite everyone
+                </Button>
+              )}
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
       <Card>
         <CardContent className="p-0">
           <div className="divide-y">
@@ -975,6 +1065,23 @@ function ParentsDirectory({ rows, onChanged }: { rows: StudentRow[]; onChanged: 
                     <div className="flex flex-wrap items-center gap-1.5">
                       <span className="font-medium">{p.guardianName || "—"}</span>
                       <Badge variant="outline" className="text-[10px]">{head?.relationship || "Guardian"}</Badge>
+                      {/* wave 124 — portal account chip: always visible, no hover */}
+                      {(() => {
+                        const g = podByPhone.get(normalizePhone(p.guardianPhone) ?? "");
+                        if (g?.account) return (
+                          <Badge className="gap-1 bg-emerald-600 text-white text-[10px]">
+                            <SmartphoneNfc className="size-3" /> Portal{g.account.lastLoginAt ? ` · seen ${fmtAgo(g.account.lastLoginAt)}` : " · invited"}
+                          </Badge>
+                        );
+                        if (g?.invite) return (
+                          <Badge variant="outline" className="gap-1 text-amber-700 dark:text-amber-400 border-amber-500/40 text-[10px]">
+                            <Send className="size-3" /> Invite sent {fmtDate(g.invite.sentAt)}
+                          </Badge>
+                        );
+                        return (
+                          <Badge variant="outline" className="text-[10px] text-muted-foreground">No portal account</Badge>
+                        );
+                      })()}
                     </div>
                     <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
                       {p.guardianPhone ? (
@@ -993,7 +1100,29 @@ function ParentsDirectory({ rows, onChanged }: { rows: StudentRow[]; onChanged: 
                       ))}
                     </div>
                   </div>
-                  <Button size="sm" variant="outline" className="h-8 gap-1.5 shrink-0 self-start sm:self-center" onClick={() => openEdit(p)}><Pencil className="size-3.5" /> Edit</Button>
+                  <div className="flex items-center gap-1.5 shrink-0 self-start sm:self-center">
+                    {(() => {
+                      const g = podByPhone.get(normalizePhone(p.guardianPhone) ?? "");
+                      if (!canManagePortal || !g) return null;
+                      if (!g.account) return (
+                        <Button size="sm" variant="outline" className="h-8 gap-1.5" disabled={podBusy || !online}
+                          onClick={() => podAct("invite", { keys: [g.key] }, "Invite sent")}>
+                          <Send className="size-3.5" /> Invite
+                        </Button>
+                      );
+                      return (<>
+                        <Button size="sm" variant="ghost" className="size-8 p-0" title="Send a fresh PIN" aria-label={`Resend portal PIN to ${p.guardianName}`}
+                          disabled={podBusy || !online} onClick={() => podAct("resend", { userId: g.account!.id }, "PIN re-sent")}>
+                          <RefreshCcw className="size-3.5" />
+                        </Button>
+                        <Button size="sm" variant="ghost" className="size-8 p-0 text-destructive hover:text-destructive" title="Revoke portal access" aria-label={`Revoke portal access for ${p.guardianName}`}
+                          disabled={podBusy || !online} onClick={() => podAct("revoke", { userId: g.account!.id }, "Access revoked")}>
+                          <UserX className="size-3.5" />
+                        </Button>
+                      </>);
+                    })()}
+                    <Button size="sm" variant="outline" className="h-8 gap-1.5" onClick={() => openEdit(p)}><Pencil className="size-3.5" /> Edit</Button>
+                  </div>
                 </div>
               );
             })}
@@ -1001,6 +1130,31 @@ function ParentsDirectory({ rows, onChanged }: { rows: StudentRow[]; onChanged: 
           </div>
         </CardContent>
       </Card>
+
+      {/* wave 124 — Parent Open Day: the invite-everyone confirmation */}
+      <Dialog open={inviteAllOpen} onOpenChange={setInviteAllOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Invite every guardian to the portal?</DialogTitle>
+            <DialogDescription>
+              {pod && (
+                <>
+                  Nyansapo will create <strong>{Math.max(0, pod.coverage.guardians - pod.coverage.withAccount)} parent account{pod.coverage.guardians - pod.coverage.withAccount !== 1 ? "s" : ""}</strong> (one per guardian, linking all their wards) and send each a 6-digit PIN by WhatsApp — SMS fallback where WhatsApp fails. Accounts without a usable guardian phone are skipped.
+                </>
+              )}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="gap-2 sm:gap-0">
+            <Button size="sm" variant="outline" onClick={() => setInviteAllOpen(false)}>Not now</Button>
+            <Button size="sm" disabled={podBusy || !online} onClick={async () => {
+              setInviteAllOpen(false);
+              await podAct("invite", { keys: ["*"] }, "Parent Open Day");
+            }}>
+              <Send className="size-4" /> Send the invites
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={!!editFor} onOpenChange={(o) => !o && setEditFor(null)}>
         <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto nice-scroll">

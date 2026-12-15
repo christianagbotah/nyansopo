@@ -2,6 +2,9 @@ import { tenantRoute } from "@/lib/tenant-route";
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { opsAuth } from "@/lib/ops-auth";
+import { hashPassword } from "@/lib/password";
+import { getRequestTenant } from "@/lib/tenant-als";
+import { control } from "@/lib/control";
 import {
   ROLE_DEFAULTS, ROLE_LEVELS, effectivePermissions, roleBasePerms, parseRolePerms, landingFor,
   ALL_PERM_IDS, PERMISSIONS,
@@ -141,16 +144,29 @@ async function POST_impl(req: NextRequest, { params }: { params: Promise<{ id: s
     const { email, password, fullName, phone, role, title, staffId, studentId, linkedStudentIds } = body;
     if (!email || !password || !fullName || !role) return NextResponse.json({ error: "Email, password, full name and role are required" }, { status: 400 });
     if (!(await assignableNow()).includes(role)) return NextResponse.json({ error: "This role is managed at network level and cannot be assigned here" }, { status: 400 });
-    const exists = await db.user.findUnique({ where: { email: String(email).trim().toLowerCase() } });
+    const cleanEmail = String(email).trim().toLowerCase();
+    const exists = await db.user.findUnique({ where: { email: cleanEmail } });
     if (exists) return NextResponse.json({ error: "A user with this email already exists" }, { status: 400 });
     const user = await db.user.create({
       data: {
-        email: String(email).trim().toLowerCase(), password: String(password), fullName, phone: phone ?? null,
+        // wave 124 — hash at creation (plaintext rows only exist as legacy
+        // seeds; the login route auto-upgrades those, but new accounts
+        // shouldn't join them)
+        email: cleanEmail, password: await hashPassword(String(password)), fullName, phone: phone ?? null,
         role, title: title ?? null, schoolId,
         staffId: staffId || null, studentId: studentId || null,
         linkedStudentIds: Array.isArray(linkedStudentIds) && linkedStudentIds.length ? JSON.stringify(linkedStudentIds) : null,
       },
     });
+    /* wave 124 — tenant schools: register the account in the control-plane
+       email→tenant index. Without it, resolveTenantByEmail at sign-in falls
+       through to the main database and the new user can never log in (the
+       proprietor's index row is written at provisioning; every later
+       account creation was missing this). */
+    const tenant = getRequestTenant();
+    if (tenant) {
+      await control.userIndex.create({ data: { email: cleanEmail, tenantId: tenant.id, userId: user.id, role: user.role } }).catch(() => null);
+    }
     return NextResponse.json({ user: { id: user.id, email: user.email, fullName: user.fullName, role: user.role } });
   }
 
@@ -198,7 +214,7 @@ async function POST_impl(req: NextRequest, { params }: { params: Promise<{ id: s
     if (!target) return NextResponse.json({ error: "User not found in this school" }, { status: 404 });
     if (target === "protected") return NextResponse.json({ error: "Network accounts are managed at group level" }, { status: 403 });
     if (!body.password || String(body.password).length < 4) return NextResponse.json({ error: "Password must be at least 4 characters" }, { status: 400 });
-    await db.user.update({ where: { id: target.id }, data: { password: String(body.password) } });
+    await db.user.update({ where: { id: target.id }, data: { password: await hashPassword(String(body.password)) } });
     return NextResponse.json({ ok: true });
   }
 
