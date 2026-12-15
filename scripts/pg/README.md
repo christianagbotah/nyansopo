@@ -22,8 +22,13 @@ DATABASE_URL=postgresql://nyansapo@127.0.0.1:5433/nyansapo?schema=public
 
 ## Daily use
 
-- Start: `bash scripts/pg/start-postgres.sh` (idempotent — no-op if running).
+- Start: `bash scripts/pg/start-postgres.sh` — self-healing and idempotent:
+  bootstraps a fresh cluster (initdb + role + app database) if `data/` was
+  wiped, no-ops when the TCP port is already serving, and always prints an
+  authoritative contract line: `UP: <url>` (exit 0) or `DOWN` (exit 1).
   `dev.sh` and the deploy `start.sh` both call it automatically.
+  `.zscripts/pg-start.sh` is a thin delegate kept for the safety-net/watchdog
+  callers — the implementation lives only here.
 - Schema sync: `DATABASE_URL=... npx prisma db push`
 - The stale `DATABASE_URL=file:...db/custom.db` shell env var (inherited in the
   sandbox) overrides `.env` — always export the postgres URL in ad-hoc commands.
@@ -57,24 +62,16 @@ that script can read the old file; the live schema is `prisma/schema.prisma`.
 
 ## Recycling recovery (sandbox wiped `data/`)
 
-The DB cluster (`scripts/pg/data/`) is NOT tracked. If it is missing:
+The DB cluster (`scripts/pg/data/`) is NOT tracked — but manual recovery is no
+longer needed. `start-postgres.sh` now bootstraps initdb + the app database by
+itself (see its step 1), and the 8h safety-net (`bash .zscripts/safety-net.sh`)
+restores the REAL data from the tracked snapshot `backups/latest-cluster.tar.gz`
+(`scripts/pg/restore-cluster.sh`) when it finds an empty cluster. So after a
+wipe, either run the safety-net (preferred — real data comes back) or just start
+the app (`bash .zscripts/dev.sh`) to get a working empty cluster.
 
-```bash
-export LD_LIBRARY_PATH=scripts/pg/lib:$LD_LIBRARY_PATH
-scripts/pg/bin/initdb -D scripts/pg/data -U nyansapo -A trust
-mkdir -p scripts/pg/data/pg_notify scripts/pg/data/pg_stat scripts/pg/data/pg_stat_tmp \
-  scripts/pg/data/pg_snapshots scripts/pg/data/pg_tblspc scripts/pg/data/pg_twophase \
-  scripts/pg/data/pg_logical/snapshots scripts/pg/data/pg_logical/mappings
-chmod 700 scripts/pg/data
-bash scripts/pg/start-postgres.sh
-node -e "const{Client}=require('pg');(async()=>{const c=new Client({connectionString:'postgresql://nyansapo@127.0.0.1:5433/postgres'});await c.connect();const r=await c.query(\"SELECT 1 FROM pg_database WHERE datname='nyansapo'\");if(!r.rowCount)await c.query('CREATE DATABASE nyansapo');await c.end();})()"
-export DATABASE_URL='postgresql://nyansapo@127.0.0.1:5433/nyansapo?schema=public'
-npx prisma db push --accept-data-loss
-for s in prisma/seed.ts prisma/seed-classes.ts prisma/seed-ops.ts prisma/seed-ops-extra.ts \
-         prisma/seed-rbac.ts prisma/seed-daily-ext.ts prisma/seed-exams.ts \
-         prisma/seed-fare-parity.ts prisma/seed-parity2.ts \
-         prisma/seed-bill-items.ts prisma/seed-curriculum.ts prisma/seed-framework.ts \
-         prisma/seed-creche.ts prisma/seed-credits.ts prisma/seed-momo.ts \
-         prisma/seed-discount-profiles.ts prisma/seed-attendance-extra.ts \
-         scripts/seed-jhs3-bece.ts scripts/seed-parity-extras.ts scripts/seed-pos-sales.ts; do bun "$s"; done
-```
+Historical note: before 2026-12-16 the launcher could not bootstrap, fell back
+to a nonexistent `../pg-data` directory, and exited 0 via a trailing `tail` even
+when pg_ctl failed — `dev.sh` (set -e) sailed past a dead database. Fixed by
+adopting the former `.zscripts/pg-start.sh` bootstrap logic as the single
+implementation (see git history for the old 12-step manual reseed chain).

@@ -123,7 +123,13 @@ fi
 log_step_start "Starting PostgreSQL"
 echo "[PG] Starting embedded PostgreSQL 17..."
 export DATABASE_URL="postgresql://nyansapo@127.0.0.1:5433/nyansapo?schema=public"
-"$PROJECT_DIR/scripts/pg/start-postgres.sh"
+# The launcher is self-healing (bootstraps a wiped cluster) and prints the
+# authoritative "UP:" line — fail fast on DOWN instead of sailing past a dead
+# database into a confusing first-page Prisma error.
+if ! "$PROJECT_DIR/scripts/pg/start-postgres.sh" | grep -q '^UP:'; then
+        echo "ERROR: PostgreSQL did not come up — aborting dev start"
+        exit 1
+fi
 log_step_end "Starting PostgreSQL"
 
 log_step_start "bun install"
