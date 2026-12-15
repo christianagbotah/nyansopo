@@ -38,20 +38,19 @@ PG=down SEEDED=unknown COMMIT=none PUSH=skipped LOCAL=unknown ORIGIN=unknown SER
 #         alive without manual intervention.
 if [ -z "${GH_TOKEN:-}" ]; then
   # Durability ladder (each recycle variant eats a different storage):
-  #   1. .log-suffixed file (some sweeps preserve *.log — not all)
+  #   1. .log-suffixed file (most sweeps preserve *.log; the 2026-12-15
+  #      variant still ate it — the 8h safety-net CRON JOB now re-seeds it
+  #      every run from its own payload: cron metadata is the one transport
+  #      that has survived every observed recycle variant)
   #   2. plain gh-token (original location)
-  #   3. base64 in the TRACKED .zscripts/gh-cred.b64 — tracked files are the
-  #      only artifacts proven to survive every recycle variant, and base64
-  #      keeps the raw credential out of secret-scanning patterns.
+  # NEVER add a tracked-file tier: GitHub secret scanning auto-revoked a PAT
+  # whose split-half base64 landed in this repo (2026-12-15) — token bytes
+  # (raw, base64, or halves) stay OUT of git entirely. .zscripts/gh-cred.b64
+  # is kept as an EMPTY tracked slot: a decoy documenting the dead end.
   if [ -s "$ROOT/.zscripts/gh-token.log" ]; then
     GH_TOKEN="$(cat "$ROOT/.zscripts/gh-token.log")"
   elif [ -s "$ROOT/.zscripts/gh-token" ]; then
     GH_TOKEN="$(cat "$ROOT/.zscripts/gh-token")"
-  elif [ -s "$ROOT/.zscripts/gh-cred.b64" ]; then
-    # split-half encoding: each line base64s HALF the token, so no blob in
-    # the file decodes to a credential pattern (GitHub push protection
-    # rejects whole-token base64 — learned the hard way); join at runtime.
-    GH_TOKEN="$(base64 -d <(sed -n 1p "$ROOT/.zscripts/gh-cred.b64") 2>/dev/null)$(base64 -d <(sed -n 2p "$ROOT/.zscripts/gh-cred.b64") 2>/dev/null)"
   fi
 fi
 #         GH_TOKEN, when present, ALWAYS wins over the stored credential: a stale
@@ -137,19 +136,6 @@ if [ "$PG" = "up" ] && [ "$SEEDED" != "0" ] && [ "$SEEDED" != "reseed-failed" ];
 fi
 
 # --- 4. commit + push ----------------------------------------------------------------
-# --- 4a. restore the tracked credential fallback if a recycle truncated it ----------
-#         (observed 2026-12-15: the sweep zeroed the worktree copy of the committed
-#         gh-cred.b64 and the very next `git add -A` below would have COMMITTED the
-#         truncation — destroying the only token store that survives every recycle
-#         variant. Git history is the one thing recycles never rewrite, so HEAD is
-#         the recovery source; only restore when the worktree copy is empty AND the
-#         committed copy has content, so a deliberate rotation commit is never
-#         clobbered by a stale HEAD.)
-if ! [ -s "$ROOT/.zscripts/gh-cred.b64" ] \
-   && [ -n "$(git show HEAD:.zscripts/gh-cred.b64 2>/dev/null)" ]; then
-  echo "--- gh-cred.b64 truncated by recycle: restoring from HEAD ---"
-  git checkout HEAD -- .zscripts/gh-cred.b64 2>/dev/null || true
-fi
 git add -A 2>/dev/null || true
 if ! git diff --cached --quiet 2>/dev/null; then
   if git commit -m "chore(auto): daily safety-net commit $(date +%F)" >/dev/null 2>&1; then
