@@ -77,8 +77,17 @@ export function SaasBilling() {
   const [payCh, setPayCh] = useState("MOMO");
   const [platRef, setPlatRef] = useState("");
 
-  const { schools, session } = useStore();
+  const { schools, session, navTarget } = useStore();
   const isPlatformOperator = session?.role === "SYSTEM_ADMIN";
+  /* wave 122 — billing tab deep links (Start search / All-pages browse); the
+     operator-only tabs fall back to Overview for group owners */
+  const [appliedTarget, setAppliedTarget] = useState<any>(null);
+  if (navTarget !== appliedTarget) {
+    setAppliedTarget(navTarget);
+    const t = navTarget?.tab;
+    const allowed = ["overview", "plans", "subscriptions", "invoices", ...(isPlatformOperator ? ["operator", "ledger"] : [])];
+    if (t && allowed.includes(t)) setTab(t);
+  }
   const loadOperator = () => {
     apiGet<OperatorData>("/api/platform/tenants")
       .then(setOperator)

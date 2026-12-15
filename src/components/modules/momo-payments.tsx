@@ -105,8 +105,15 @@ const PURPOSES: { id: string; label: string; hint: string; icon: any }[] = [
 ];
 
 export function MomoPayments() {
-  const { currentSchoolId } = useStore();
+  const { currentSchoolId, navTarget } = useStore();
   const [data, setData] = useState<MomoData | null>(null);
+  const [tab, setTab] = useState("requests");
+  /* wave 122 — Hubtel setup deep link (Start search / All-pages browse) */
+  const [appliedTarget, setAppliedTarget] = useState<any>(null);
+  if (navTarget !== appliedTarget) {
+    setAppliedTarget(navTarget);
+    if (["requests", "setup"].includes(navTarget?.tab)) setTab(navTarget.tab);
+  }
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("ALL");
@@ -208,7 +215,7 @@ export function MomoPayments() {
         </div>
       ) : null}
 
-      <Tabs defaultValue="requests">
+      <Tabs value={tab} onValueChange={setTab}>
         <TabsList>
           <TabsTrigger value="requests">Requests</TabsTrigger>
           <TabsTrigger value="setup">Hubtel setup</TabsTrigger>

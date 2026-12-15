@@ -15,8 +15,15 @@ import { cn } from "@/lib/utils";
 type Insight = { severity: string; title: string; detail: string };
 
 export function AiCenter() {
-  const { currentSchoolId } = useStore();
+  const { currentSchoolId, navTarget } = useStore();
   const [tab, setTab] = useState("chat");
+  /* wave 122 — insights deep link (Start search / All-pages browse) */
+  const [appliedTarget, setAppliedTarget] = useState<any>(null);
+  if (navTarget !== appliedTarget) {
+    setAppliedTarget(navTarget);
+    if (navTarget?.tab === "insights") setTab("insights");
+    if (navTarget?.tab === "chat") setTab("chat");
+  }
   return (
     <div>
       <ModuleHeader

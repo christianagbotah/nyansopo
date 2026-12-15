@@ -779,10 +779,12 @@ export function AppShell() {
     if (!navItems.some((i) => i.id === module)) setModule(navItems[0].id);
   }, [navItems, module, setModule]);
 
-  /* ── Metro Start sections (CI3 metro_menu.php): every section holds EXACTLY
-     6 square tiles — candidates are permission-filtered, first 6 allowed win,
-     and a section with fewer than 6 reachable tiles is skipped entirely so no
-     section is ever longer or shorter than another. ── */
+  /* ── Metro Start sections (CI3 metro_menu.php): every section holds AT MOST
+     6 square tiles — candidates are permission-filtered and the first 6 allowed
+     win, so a full-permission wall is a perfectly uniform 2×3 grid where no
+     section is ever longer or shorter than another. Sections keep whatever
+     they can reach (a narrow role never loses a whole group), but never exceed
+     6 tiles — the wall stays aligned, the full catalogue handles the rest. ── */
   /* ── Metro page catalogue (wave 10): every page in the app, permission-filtered
      for this session — searched by the Start screen so a user can find any page. ── */
   const metroPages = useMemo(() => {
@@ -1022,13 +1024,16 @@ export function AppShell() {
       ] : [];
     const tileOut = ({ key, label, icon, module: m, target, color }: { key: string; label: string; icon: any; module: string; target?: any; color: string }) =>
       ({ id: key, label, icon, module: m, target, color });
-    /* wave 87 — sections are sized by what the role can actually reach: the
-       old "exactly 6 tiles or the section disappears" rule silently deleted
-       whole groups from narrower roles' Start walls (a cashier lost Quick
-       Access, a teacher lost Finance). Tiles stay permission-filtered and a
-       section only drops when it has nothing to show. */
+    /* wave 87 → wave 122 — sections keep whatever the role can reach (the old
+       "exactly 6 tiles or the section disappears" rule silently deleted whole
+       groups from narrower roles' Start walls: a cashier lost Quick Access, a
+       teacher lost Finance), but the wall is capped at 6 tiles per section
+       again: a full-permission wall renders nine uniform 2×3 groups with no
+       orphan tile and no ragged column bottoms — the CI3 Start screen users
+       know. Everything beyond the cap stays reachable via the sidebar, the
+       Start search and the A–Z "All pages" catalogue. */
     const staffSections = defs
-      .map((d) => ({ title: d.title, tiles: d.tiles.filter((t) => t.when !== false && (!planModules || planModules.includes(t.module))).map(tileOut) }))
+      .map((d) => ({ title: d.title, tiles: d.tiles.filter((t) => t.when !== false && (!planModules || planModules.includes(t.module))).slice(0, 6).map(tileOut) }))
       .filter((d) => d.tiles.length > 0);
     const parentSections = parentDefs
       .map((d) => ({ title: d.title, tiles: d.tiles.map(tileOut) }))

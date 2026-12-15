@@ -18,8 +18,14 @@ import { CURRICULUM_BADGE } from "@/lib/format";
 import { Landmark, School, Flag, ArrowLeftRight, Megaphone, ShieldCheck, Search, BadgeCheck, FileSearch, Building2 } from "lucide-react";
 
 export function AssociationPortal() {
-  const { session } = useStore();
+  const { session, navTarget } = useStore();
   const [tab, setTab] = useState("overview");
+  /* wave 122 — association portal tab deep links (Start search / All-pages browse) */
+  const [appliedTarget, setAppliedTarget] = useState<any>(null);
+  if (navTarget !== appliedTarget) {
+    setAppliedTarget(navTarget);
+    if (["overview", "schools", "flags", "transfers", "announcements"].includes(navTarget?.tab)) setTab(navTarget.tab);
+  }
   const [overview, setOverview] = useState<any | null>(null);
   const [schools, setSchools] = useState<any[] | null>(null);
   const [verifyFor, setVerifyFor] = useState<any | null>(null);

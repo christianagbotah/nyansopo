@@ -43,7 +43,7 @@ type TransportData = {
 };
 
 export function Transportation() {
-  const { currentSchoolId } = useStore();
+  const { currentSchoolId, navTarget } = useStore();
   const [data, setData] = useState<TransportData | null>(null);
   const [routeDialog, setRouteDialog] = useState<Route | "new" | null>(null);
   const [assignFor, setAssignFor] = useState<Route | null>(null);
@@ -53,6 +53,12 @@ export function Transportation() {
   const [receipt, setReceipt] = useState<any | null>(null);
   const [busy, setBusy] = useState(false);
   const [tab, setTab] = useState("routes");
+  /* wave 122 — fleet & fare report deep links (Start search / All-pages browse) */
+  const [appliedTarget, setAppliedTarget] = useState<any>(null);
+  if (navTarget !== appliedTarget) {
+    setAppliedTarget(navTarget);
+    if (["routes", "fleet", "fares"].includes(navTarget?.tab)) setTab(navTarget.tab);
+  }
 
   const load = () => {
     if (!currentSchoolId) return;

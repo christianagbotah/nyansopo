@@ -110,6 +110,8 @@ export function SmsCenter() {
     setAppliedTarget(navTarget);
     if (navTarget?.tab === "marks") setTab("marks");
     else if (navTarget?.tab === "email" && canEmail) setTab("email");
+    /* wave 122 — the remaining SMS centre tabs as deep links */
+    else if (["templates", "history", "noticeboard", "settings"].includes(navTarget?.tab)) setTab(navTarget.tab);
   }
 
   const load = (c?: string) => {

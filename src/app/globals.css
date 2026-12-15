@@ -397,6 +397,39 @@ input[type="url"], input[type="search"], input[type="password"], textarea { curs
   background: rgb(255 255 255 / 0.12);
   opacity: 1;
 }
+/* gradient-header buttons — outline chips (e.g. "Mute (off roll)" on the student
+   360° sheet) carry bg-background pills with the header's inherited #fffdf4
+   ink, so their labels rendered light-on-light and only appeared on hover.
+   Give them the same translucent-light treatment as the top-bar chips. */
+[data-slot="sheet-header"] [data-slot="button"].bg-background,
+[data-slot="dialog-header"] [data-slot="button"].bg-background,
+[data-slot="alert-dialog-header"] [data-slot="button"].bg-background {
+  background: rgb(255 253 244 / 0.16) !important;
+  color: #fffdf4 !important;
+  border-color: rgb(255 253 244 / 0.32) !important;
+}
+[data-slot="sheet-header"] [data-slot="button"].bg-background:hover,
+[data-slot="dialog-header"] [data-slot="button"].bg-background:hover,
+[data-slot="alert-dialog-header"] [data-slot="button"].bg-background:hover {
+  background: rgb(255 253 244 / 0.26) !important;
+}
+/* secondary/ghost chips directly on the gradient (no own surface) read poorly
+   in the header's inherited light ink — muted ink on green. Flip them light. */
+[data-slot="sheet-header"] [data-slot="button"].bg-secondary,
+[data-slot="dialog-header"] [data-slot="button"].bg-secondary,
+[data-slot="alert-dialog-header"] [data-slot="button"].bg-secondary {
+  background: rgb(255 253 244 / 0.12) !important;
+  color: #fffdf4 !important;
+  border-color: rgb(255 253 244 / 0.25) !important;
+}
+/* muted sub-lines inside gradient titles (e.g. the learner's Nyansapo index
+   under a student name) rendered dark-on-dark — soften to translucent light.
+   Scoped to titles so muted text on light cards inside headers is untouched. */
+[data-slot="sheet-title"] .text-muted-foreground,
+[data-slot="dialog-title"] .text-muted-foreground,
+[data-slot="alert-dialog-title"] .text-muted-foreground {
+  color: rgb(255 253 244 / 0.75) !important;
+}
 
 /* CI3 panel headings — card headers carry a gentle theme tint + accent rail */
 [data-slot="card-header"] {

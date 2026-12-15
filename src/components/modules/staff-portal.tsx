@@ -54,8 +54,15 @@ const ATT_CHIP: Record<string, string> = {
 };
 
 export function StaffPortal() {
-  const { currentSchoolId, setModule } = useStore();
+  const { currentSchoolId, setModule, navTarget } = useStore();
   const [data, setData] = useState<StaffData | null>(null);
+  const [tab, setTab] = useState("profile");
+  /* wave 122 — self-service tab deep links (Start search / All-pages browse) */
+  const [appliedTarget, setAppliedTarget] = useState<any>(null);
+  if (navTarget !== appliedTarget) {
+    setAppliedTarget(navTarget);
+    if (["profile", "payslips", "routine", "attendance", "notices"].includes(navTarget?.tab)) setTab(navTarget.tab);
+  }
   const [err, setErr] = useState<string | null>(null);
   const [payslip, setPayslip] = useState<Payslip | null>(null);
   const [myClasses, setMyClasses] = useState<MyClass[] | null>(null);
@@ -92,7 +99,7 @@ export function StaffPortal() {
         <Tile icon={<Clock className="size-4" />} label="Weekly periods" value={me.timetable.length} sub={me.classrooms.length ? me.classrooms.join(", ") : me.subjects.length ? me.subjects.join(", ") : me.timetable.length ? "teaching this term" : "no classes assigned"} />
       </div>
 
-      <Tabs defaultValue="profile">
+      <Tabs value={tab} onValueChange={setTab}>
         <TabsList>
           <TabsTrigger value="profile">My profile</TabsTrigger>
           <TabsTrigger value="payslips">Payslips ({me.payslips.length})</TabsTrigger>

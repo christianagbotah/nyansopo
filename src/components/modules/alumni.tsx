@@ -115,10 +115,16 @@ const PATHWAY_TONE: Record<string, string> = {
 };
 
 export function Alumni() {
-  const { session, currentSchoolId } = useStore();
+  const { session, currentSchoolId, navTarget } = useStore();
   const [center, setCenter] = useState<CenterData | null>(null);
   const [data, setData] = useState<AlumniData | null>(null);
   const [tab, setTab] = useState("overview");
+  /* wave 122 — Graduation Center tab deep links (Start search / All-pages browse) */
+  const [appliedTarget, setAppliedTarget] = useState<any>(null);
+  if (navTarget !== appliedTarget) {
+    setAppliedTarget(navTarget);
+    if (["overview", "stage", "terminal", "register", "certs"].includes(navTarget?.tab)) setTab(navTarget.tab);
+  }
   const canManage = canAny(session?.permissions, ["alumni.manage"]);
   const canSms = canAny(session?.permissions, ["sms.send"]);
 

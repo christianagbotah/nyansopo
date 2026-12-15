@@ -96,9 +96,16 @@ const EMPTY_HINT: Record<string, string> = {
 const COUNTER_METHODS = ["CASH", "MOMO_MTN", "MOMO_TELECEL", "MOMO_AT", "BANK", "CHEQUE", "CARD"];
 
 export function ShopPortal() {
-  const { currentSchoolId, session } = useStore();
+  const { currentSchoolId, session, navTarget } = useStore();
   const canManage = canAny(session?.permissions, ["shop.manage"]);
   const [data, setData] = useState<ShopData | null>(null);
+  const [tab, setTab] = useState("orders");
+  /* wave 122 — catalog deep link (Start search / All-pages browse) */
+  const [appliedTarget, setAppliedTarget] = useState<any>(null);
+  if (navTarget !== appliedTarget) {
+    setAppliedTarget(navTarget);
+    if (["orders", "catalog"].includes(navTarget?.tab)) setTab(navTarget.tab);
+  }
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState<string | null>(null);
   const [filter, setFilter] = useState("all");
@@ -281,7 +288,7 @@ export function ShopPortal() {
         </div>
       )}
 
-      <Tabs defaultValue="orders">
+      <Tabs value={tab} onValueChange={setTab}>
         <TabsList>
           <TabsTrigger value="orders" className="gap-1.5">
             Orders

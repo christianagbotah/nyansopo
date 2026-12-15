@@ -106,6 +106,9 @@ export function Finance() {
     /* wave 93 — item-monthly & ap-aging statement deep links */
     if (t && ["statements", "receivables", "payables", "income-expenditure", "item-monthly", "ap-aging"].includes(t)) setTab("statements");
     if (t === "alerts") setTab("alerts");
+    /* wave 122 — the remaining finance tabs as deep links (income, cashier,
+       ledger, aging, bills, expenditure, advanced previously opened Overview) */
+    if (t && ["income", "cashier", "ledger", "aging", "bills", "expenditure", "advanced"].includes(t)) setTab(t);
   }
 
   /* wave 36 — alerts re-evaluate live every visit to the tab (loading is

@@ -79,6 +79,9 @@ export function Reports() {
     setAppliedTarget(navTarget);
     if (navTarget?.tab === "cumulative") setTab("cumulative");
     if (navTarget?.tab === "papers") setTab("papers");
+    /* wave 122 — results control & financial statements deep links */
+    if (navTarget?.tab === "control") setTab("control");
+    if (navTarget?.tab === "finance") setTab("finance");
   }
 
   const load = (t?: string) => {

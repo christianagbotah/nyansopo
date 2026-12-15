@@ -42,8 +42,15 @@ type StudentLite = { id: string; name: string; nyansapoIndex: string; classroom:
 const CATEGORIES = ["Storybook", "Textbook", "Reference", "Fiction", "Science", "History", "Language", "General"];
 
 export function LibraryPortal() {
-  const { currentSchoolId } = useStore();
+  const { currentSchoolId, navTarget } = useStore();
   const [data, setData] = useState<LibData | null>(null);
+  const [tab, setTab] = useState("catalogue");
+  /* wave 122 — circulation tab deep links (Start search / All-pages browse) */
+  const [appliedTarget, setAppliedTarget] = useState<any>(null);
+  if (navTarget !== appliedTarget) {
+    setAppliedTarget(navTarget);
+    if (["catalogue", "circulation", "overdue", "requests", "history"].includes(navTarget?.tab)) setTab(navTarget.tab);
+  }
   const [loading, setLoading] = useState(true);
   const [bookDialog, setBookDialog] = useState<{ open: boolean; book: Book | null }>({ open: false, book: null });
   const [issueOpen, setIssueOpen] = useState(false);
@@ -163,7 +170,7 @@ export function LibraryPortal() {
         ))}
       </div>
 
-      <Tabs defaultValue="catalogue">
+      <Tabs value={tab} onValueChange={setTab}>
         <TabsList>
           <TabsTrigger value="catalogue">Catalogue ({data.books.length})</TabsTrigger>
           <TabsTrigger value="circulation">On loan ({activeLoans.length})</TabsTrigger>

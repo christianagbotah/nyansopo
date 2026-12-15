@@ -61,6 +61,8 @@ export function Students() {
     setAppliedTarget(navTarget);
     if (navTarget?.classroomId) setClassId(navTarget.classroomId);
     if (navTarget?.tab === "idcards") setTab("idcards");
+    /* wave 122 — parents-directory deep link (Start search / All-pages browse) */
+    if (navTarget?.tab === "parents") setTab("parents");
   }
 
   const load = () => {
