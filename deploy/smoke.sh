@@ -122,13 +122,20 @@ if [ "$EDGE" = "1" ]; then
   else
     bad "no HSTS header on an HTTPS origin — Caddy header block not active"
   fi
+  # wave 133 — CSP ships only when NODE_ENV=production (next.config.ts),
+  # so an HTTPS origin (always the production server) must carry it.
+  if printf '%s' "$HDRS" | grep -qi '^content-security-policy:.*frame-ancestors'; then
+    ok "Content-Security-Policy present with frame-ancestors"
+  else
+    bad "no Content-Security-Policy on the production origin — next.config.ts edge block or Caddy stripped it"
+  fi
   if printf '%s' "$HDRS" | grep -qi '^content-encoding: *\(gzip\|zstd\)'; then
     ok "response body compressed (gzip/zstd)"
   else
     bad "no Content-Encoding on / with Accept-Encoding: gzip — Caddy 'encode' not active"
   fi
 else
-  skip "HSTS + compression probes (edge-only — run against the https origin)"
+  skip "HSTS + CSP + compression probes (edge-only — run against the https origin)"
 fi
 
 # ── 4 · real login ────────────────────────────────────────────────────────

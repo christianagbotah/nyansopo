@@ -18,6 +18,43 @@ if (process.env.NODE_ENV === "production") {
   // clickjacking protection; the sandbox dev server must not send it.
   securityHeaders.push({ key: "X-Frame-Options", value: "SAMEORIGIN" });
   securityHeaders.push({ key: "Strict-Transport-Security", value: "max-age=31536000; includeSubDomains" });
+  /* wave 133 — Content-Security-Policy. Production-only for the same
+     preview-panel reason as XFO (frame-ancestors 'self' would block the
+     sandbox's cross-origin embed) and because dev needs Turbopack's HMR
+     (eval + inline). The policy is deliberately pragmatic:
+     · script-src keeps 'unsafe-inline' — Next.js App Router hydrates via
+       inline JSON + bootstrap scripts; nonce plumbing needs middleware
+       on every response and is the documented future tightening step.
+     · 'unsafe-eval' is kept because the production bundle has never been
+       exercised WITHOUT it in this sandbox (no prod build available);
+       drop it first when tightening (most React code never evaluates).
+     · the real wins already banked: object-src 'none' (no plugin
+       embeds), base-uri + form-action 'self' (no hijacked form posts or
+       <base> injection), connect-src 'self' (exfiltration + rogue API
+       calls blocked), frame-ancestors 'self' (clickjacking, alongside
+       XFO), img/font data: for the PWA icons and the website builder's
+       data-URL uploads.
+     Media all self-hosts (next/font self-hosts Geist; the site builder
+     converts uploads to data URLs; media serves from /api/media), and
+     payment checkouts are top-level navigations (redirects), which CSP
+     fetch directives do not restrict — so no third-party hosts are
+     needed in any directive. */
+  securityHeaders.push({
+    key: "Content-Security-Policy",
+    value: [
+      "default-src 'self'",
+      "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
+      "style-src 'self' 'unsafe-inline'",
+      "img-src 'self' data: blob:",
+      "font-src 'self' data:",
+      "connect-src 'self'",
+      "frame-src 'self'",
+      "frame-ancestors 'self'",
+      "object-src 'none'",
+      "base-uri 'self'",
+      "form-action 'self'",
+    ].join("; "),
+  });
 }
 
 const nextConfig: NextConfig = {
