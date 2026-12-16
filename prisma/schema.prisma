@@ -52,6 +52,13 @@ model User {
   status            String           @default("ACTIVE") // ACTIVE | SUSPENDED
   permissionsJson   String? // JSON { extra: string[], denied: string[] } — overrides on top of role defaults
   lastLoginAt       DateTime?
+  // ── Wave 132 · account lockout ── 5 consecutive failed sign-ins lock the
+  //    account for 15 minutes (defense-in-depth under the per-IP limiter, so
+  //    distributed brute force against ONE account still hits the wall).
+  //    failedLogins resets when the lock triggers; a correct password during
+  //    the lock gets a 423 — random email probes always stay generic 401.
+  failedLogins      Int              @default(0)
+  lockedUntil      DateTime?
   notificationsLastReadAt DateTime? // notification-bell read baseline — synced across devices (localStorage is the offline fallback)
   staffId           String? // link to Staff record — staff self-service portal (payslips, profile)
   staff             Staff?           @relation("UserStaff", fields: [staffId], references: [id])

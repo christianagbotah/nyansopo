@@ -18,11 +18,13 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "@/hooks/use-toast";
 import { initials } from "@/lib/format";
-import { ShieldCheck, UserPlus, MoreHorizontal, KeyRound, ShieldX, BadgeCheck, Pencil, Search, Link2, RotateCcw, Users, CheckCircle2, PauseCircle, Layers, Trash2, Sparkles } from "lucide-react";
+import { ShieldCheck, UserPlus, MoreHorizontal, KeyRound, ShieldX, BadgeCheck, Pencil, Search, Link2, RotateCcw, Users, CheckCircle2, PauseCircle, Layers, Trash2, Sparkles, Lock, LockOpen } from "lucide-react";
 
 type RbacUser = {
   id: string; email: string; fullName: string; phone: string | null; role: string; title: string | null;
   status: string; lastLoginAt: string | null; permissions: string[];
+  // wave 132 — lockout state (Locked badge / Unlock action)
+  failedLogins?: number; lockedUntil?: string | null;
   roleBase?: string[]; roleLabel?: string | null;
   overrides: { extra?: string[]; denied?: string[] };
   staffId: string | null; studentId: string | null; linkedStudentIds: string[];
@@ -204,7 +206,12 @@ export function RbacConsole() {
                   </TableCell>
                   <TableCell className="hidden md:table-cell text-xs text-muted-foreground">{u.lastLoginAt ? fmtDateTime(u.lastLoginAt) : "never"}</TableCell>
                   <TableCell>
-                    <Badge className={u.status === "ACTIVE" ? "bg-emerald-600" : "bg-zinc-500"}>{u.status === "ACTIVE" ? "Active" : "Suspended"}</Badge>
+                    <div className="flex items-center gap-1.5">
+                      <Badge className={u.status === "ACTIVE" ? "bg-emerald-600" : "bg-zinc-500"}>{u.status === "ACTIVE" ? "Active" : "Suspended"}</Badge>
+                      {u.lockedUntil && new Date(u.lockedUntil) > new Date() && (
+                        <Badge variant="outline" className="text-[9px] px-1.5 gap-1 text-amber-700 dark:text-amber-400 border-amber-500/60 bg-amber-500/10"><Lock className="size-2.5" /> locked</Badge>
+                      )}
+                    </div>
                   </TableCell>
                   <TableCell>
                     <DropdownMenu>
@@ -212,9 +219,14 @@ export function RbacConsole() {
                       <DropdownMenuContent align="end">
                         <DropdownMenuItem onClick={() => setEditUser(u)}><Pencil className="size-4" /> Edit details</DropdownMenuItem>
                         <DropdownMenuItem onClick={() => setPermUser(u)}><ShieldCheck className="size-4" /> Permissions{custom ? " (custom)" : ""}</DropdownMenuItem>
-                        <DropdownMenuItem onClick={() => { const pw = prompt(`New password for ${u.fullName}:`); if (pw) act({ action: "user.password", id: u.id, password: pw }, "Password reset"); }}>
+                        <DropdownMenuItem onClick={() => { const pw = prompt(`New password for ${u.fullName}:`); if (pw) act({ action: "user.password", id: u.id, password: pw }, "Password reset — account unlocked"); }}>
                           <KeyRound className="size-4" /> Reset password
                         </DropdownMenuItem>
+                        {u.lockedUntil && new Date(u.lockedUntil) > new Date() && (
+                          <DropdownMenuItem onClick={() => act({ action: "user.unlock", id: u.id }, `${u.fullName} can sign in again`)}>
+                            <LockOpen className="size-4" /> Unlock sign-in
+                          </DropdownMenuItem>
+                        )}
                         <DropdownMenuSeparator />
                         {u.id !== session?.id && (
                           u.status === "ACTIVE" ? (

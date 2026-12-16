@@ -2,6 +2,7 @@ import { tenantRoute } from "@/lib/tenant-route";
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { opsAuth } from "@/lib/ops-auth";
+import { audit } from "@/lib/audit";
 import { hashPassword } from "@/lib/password";
 import { getRequestTenant } from "@/lib/tenant-als";
 import { control } from "@/lib/control";
@@ -100,6 +101,9 @@ async function GET_impl(req: NextRequest, { params }: { params: Promise<{ id: st
       return {
         id: u.id, email: u.email, fullName: u.fullName, phone: u.phone, role: u.role, title: u.title,
         status: u.status, lastLoginAt: u.lastLoginAt,
+        // wave 132 — lockout state for the console's Locked badge / Unlock action
+        failedLogins: u.failedLogins,
+        lockedUntil: u.lockedUntil,
         permissions: effectivePermissions(u.role, u.permissionsJson, activePerms),
         roleBase: roleBasePerms(u.role, activePerms),
         roleLabel: cfg?.isCustom ? cfg.label : (cfg?.label && cfg.active ? cfg.label : null),
@@ -214,7 +218,32 @@ async function POST_impl(req: NextRequest, { params }: { params: Promise<{ id: s
     if (!target) return NextResponse.json({ error: "User not found in this school" }, { status: 404 });
     if (target === "protected") return NextResponse.json({ error: "Network accounts are managed at group level" }, { status: 403 });
     if (!body.password || String(body.password).length < 4) return NextResponse.json({ error: "Password must be at least 4 characters" }, { status: 400 });
-    await db.user.update({ where: { id: target.id }, data: { password: await hashPassword(String(body.password)) } });
+    // wave 132 — an admin resetting a forgotten password for a locked-out
+    // user implies the lock ends now: clear the counter and window with it
+    await db.user.update({
+      where: { id: target.id },
+      data: { password: await hashPassword(String(body.password)), failedLogins: 0, lockedUntil: null },
+    });
+    return NextResponse.json({ ok: true });
+  }
+
+  /* wave 132 — helpdesk unlock: clears the failed-attempt counter and lock
+   * window without touching the password. The user's next sign-in works. */
+  if (action === "user.unlock") {
+    const target = await findTarget(body.id);
+    if (!target) return NextResponse.json({ error: "User not found in this school" }, { status: 404 });
+    if (target === "protected") return NextResponse.json({ error: "Network accounts are managed at group level" }, { status: 403 });
+    await db.user.update({ where: { id: target.id }, data: { failedLogins: 0, lockedUntil: null } });
+    await audit({
+      schoolId,
+      actor: { id: me.id, fullName: me.fullName, role: me.role },
+      action: "UNLOCK",
+      entityType: "auth",
+      entityId: target.id,
+      entityLabel: target.email,
+      summary: `Unlocked sign-in account for ${target.fullName} (was locked after repeated failed attempts)`,
+      req,
+    });
     return NextResponse.json({ ok: true });
   }
 

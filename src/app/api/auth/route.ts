@@ -15,11 +15,20 @@ import { parseJsonBody } from "@/lib/api-helpers";
  * session minted as an HTTP-only signed cookie, and the event — success or
  * failure — lands in the audit trail. Generic error copy either way so the
  * endpoint never confirms which emails exist.
+ *
+ * Wave 132 · account lockout: 5 consecutive wrong passwords for ONE user
+ * lock that account 15 minutes regardless of source IP (the IP limiter
+ * alone is bypassed by distributed brute force). Enumeration discipline:
+ * probes and wrong passwords ALWAYS get the generic 401; only a CORRECT
+ * password during a lock learns the account is locked (423) — the holder
+ * of the right password is the legitimate user who needs to know.
  * DELETE: clears the cookie (the logout endpoint the client's sign-out calls).
  * ──────────────────────────────────────────────────────────────────── */
 
 const LOGIN_LIMIT = 10;
 const LOGIN_WINDOW_MS = 5 * 60 * 1000;
+const ACCOUNT_LOCK_THRESHOLD = 5;
+const ACCOUNT_LOCK_MS = 15 * 60 * 1000;
 
 function secureCookies(req: NextRequest): boolean {
   return req.headers.get("x-forwarded-proto") === "https";
@@ -66,6 +75,31 @@ export async function POST(req: NextRequest) {
     });
     const ok = !!user && (await verifyPassword(user.password, String(password ?? "")));
     if (!user || !ok) {
+      // wave 132 — count consecutive failures on the account and lock at the
+      // threshold. Locked accounts do not extend the lock on further wrong
+      // passwords (the window stands), and every branch returns the SAME
+      // generic copy so probes learn nothing.
+      if (user && (!user.lockedUntil || user.lockedUntil.getTime() <= Date.now())) {
+        const failed = (user.failedLogins ?? 0) + 1;
+        if (failed >= ACCOUNT_LOCK_THRESHOLD) {
+          await db.user.update({
+            where: { id: user.id },
+            data: { failedLogins: 0, lockedUntil: new Date(Date.now() + ACCOUNT_LOCK_MS) },
+          });
+          await audit({
+            schoolId: user.schoolId ?? "",
+            actor: { id: user.id, fullName: user.fullName, role: user.role },
+            action: "LOCK",
+            entityType: "auth",
+            entityId: user.id,
+            entityLabel: user.email,
+            summary: `Account locked for 15 minutes after ${ACCOUNT_LOCK_THRESHOLD} failed sign-in attempts`,
+            req,
+          });
+        } else {
+          await db.user.update({ where: { id: user.id }, data: { failedLogins: failed } });
+        }
+      }
       await audit({
         schoolId: user?.schoolId ?? "",
         actor: { id: user?.id ?? null, fullName: cleanEmail || "(blank email)", role: null },
@@ -78,13 +112,28 @@ export async function POST(req: NextRequest) {
       });
       return NextResponse.json({ error: "Invalid email or password" }, { status: 401 });
     }
+    // correct password — but a live lock still refuses (only the rightful
+    // user ever sees this message; probes above stayed generic)
+    if (user.lockedUntil && user.lockedUntil.getTime() > Date.now()) {
+      const mins = Math.ceil((user.lockedUntil.getTime() - Date.now()) / 60000);
+      return NextResponse.json(
+        { error: `Too many failed attempts — this account is locked for ${mins} more minute${mins === 1 ? "" : "s"}. Ask an administrator to unlock it, or try again later.` },
+        { status: 423 }
+      );
+    }
     if (user.status === "SUSPENDED") {
       return NextResponse.json({ error: "This account is suspended. Contact your administrator." }, { status: 403 });
     }
 
     // transparent migration: pre-wave-82 plaintext rows hash on first good login
-    const data: { lastLoginAt: Date; password?: string } = { lastLoginAt: new Date() };
+    const data: { lastLoginAt: Date; password?: string; failedLogins?: number; lockedUntil?: null } = { lastLoginAt: new Date() };
     if (!isHashed(user.password)) data.password = await hashPassword(String(password));
+    // wave 132 — a successful sign-in clears the failure counter and any
+    // expired lock residue
+    if (user.failedLogins !== 0 || user.lockedUntil) {
+      data.failedLogins = 0;
+      data.lockedUntil = null;
+    }
 
     await db.user.update({ where: { id: user.id }, data });
 
