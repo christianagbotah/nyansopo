@@ -40,6 +40,7 @@ SCRIPTS=(
   prisma/seed-marksheet.ts
   prisma/seed-beneficiaries.ts
   prisma/seed-biometric.ts
+  prisma/seed-cctv.ts
   prisma/seed-sync.ts
 )
 fail=0

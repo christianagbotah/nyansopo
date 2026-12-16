@@ -19,7 +19,7 @@ import {
   Trophy, Medal, BookUser, Footprints, Truck, AlarmClock, Target,
   DoorOpen, CalendarClock, PhoneCall, Mailbox, CalendarRange, BellRing, FileBadge, Stamp, Gauge, GitMerge, History,
   Table2, Database, Globe, Newspaper, Image, Inbox, FileText, IdCard, Megaphone, BookPlus, UserCheck, Grid3x3,
-  HandHeart, Radar, CreditCard, KeyRound, Rocket, HeartHandshake, Car, ArrowUpRight, Fingerprint,
+  HandHeart, Radar, CreditCard, KeyRound, Rocket, HeartHandshake, Car, ArrowUpRight, Fingerprint, Cctv,
 } from "lucide-react";
 
 export type PageEntry = {
@@ -93,6 +93,8 @@ export const PAGE_INDEX: PageEntry[] = [
   { id: "pg-bio-devices", label: "Attendance Devices", section: S.people, module: "biometric", perm: ["biometric.view"], icon: Fingerprint, keywords: ["biometric", "zkteco", "fingerprint", "face terminal", "attendance device", "clock in machine", "terminal", "simulator"] },
   { id: "pg-bio-mappings", label: "Device Staff Mapping", section: S.people, module: "biometric", target: { tab: "mappings" }, perm: ["biometric.view"], icon: UserCheck, keywords: ["device user id", "map staff", "biometric mapping", "enroll"] },
   { id: "pg-bio-punches", label: "Biometric Punch Log", section: S.people, module: "biometric", target: { tab: "punches" }, perm: ["biometric.view"], icon: Fingerprint, keywords: ["punches", "clock in log", "live feed", "verify finger face card"] },
+  /* wave 137 — the CCTV camera wall */
+  { id: "pg-cctv-wall", label: "Campus Cameras", section: S.people, module: "cctv", perm: ["cctv.view"], icon: Cctv, keywords: ["cctv", "cameras", "surveillance", "live view", "security", "nvr", "hls", "mjpeg", "gate camera", "fullscreen"] },
   { id: "pg-staff-cover", label: "Cover & Substitutions", section: S.people, module: "staffduty", target: { tab: "cover" }, perm: ["staffduty.view"], icon: GitMerge, keywords: ["cover lesson", "absent teacher", "substitute", "substitution book"] },
   { id: "pg-front-desk", label: "Front Desk Board", section: S.people, module: "frontoffice", target: { tab: "board" }, perm: ["frontoffice.view"], icon: BellRing, keywords: ["front desk", "reception", "gate", "today", "on site", "concierge"] },
   { id: "pg-visitors", label: "Visitors Book", section: S.people, module: "frontoffice", target: { tab: "visitors" }, perm: ["frontoffice.view"], icon: DoorOpen, keywords: ["visitor", "guest", "pass", "check in", "check out", "gate book", "who is on site"] },

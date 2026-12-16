@@ -81,6 +81,7 @@ const Counsel = dynamic(() => import("@/components/modules/counsel").then((m: an
 const Clubs = dynamic(() => import("@/components/modules/clubs").then((m: any) => m.Clubs), { loading: () => <ModuleSkeleton /> });
 const StaffDaily = dynamic(() => import("@/components/modules/staff-daily").then((m: any) => m.StaffDaily), { loading: () => <ModuleSkeleton /> });
 const BiometricDevices = dynamic(() => import("@/components/modules/biometric-devices").then((m: any) => m.BiometricDevices), { loading: () => <ModuleSkeleton /> });
+const CampusCameras = dynamic(() => import("@/components/modules/cctv").then((m: any) => m.CampusCameras), { loading: () => <ModuleSkeleton /> });
 const TimetableIntel = dynamic(() => import("@/components/modules/timetable-intel").then((m: any) => m.TimetableIntel), { loading: () => <ModuleSkeleton /> });
 const FrontOffice = dynamic(() => import("@/components/modules/front-office").then((m: any) => m.FrontOffice), { loading: () => <ModuleSkeleton /> });
 const Certificates = dynamic(() => import("@/components/modules/certificates").then((m: any) => m.Certificates), { loading: () => <ModuleSkeleton /> });
@@ -112,7 +113,7 @@ import {
   MessagesSquare, Landmark as LedgerIcon, DatabaseBackup, Gavel, HeartPulse, Stethoscope, Ruler, Trophy, Footprints,
   DoorOpen, CalendarClock, FileBadge, History, Truck, AlarmClock, Globe, BadgeCheck, ClipboardCheck,
   BookPlus, HandHeart, Store, Radar, BadgePercent, CreditCard, KeyRound, Rocket, ScrollText, Megaphone,
-  UsersRound, CircleHelp, Fingerprint,
+  UsersRound, CircleHelp, Fingerprint, Cctv,
 } from "lucide-react";
 
 type NavLeaf = { id: string; label: string; icon?: any; target?: NavTarget };
@@ -137,6 +138,7 @@ const SCHOOL_NAV: NavItem[] = [
   { id: "daily", label: "Daily Services & Tuck", icon: UtensilsCrossed, section: "Finance" },
   { id: "transport", label: "Transportation", icon: Bus, section: "Finance" },
   { id: "boarding", label: "Boarding Houses", icon: BedDouble, section: "Facilities" },
+  { id: "cctv", label: "Campus Cameras", icon: Cctv, section: "Facilities" },
   { id: "payroll", label: "HR & Payroll", icon: Calculator, section: "Finance" },
   { id: "inventory", label: "Inventory & Stores", icon: Package, section: "Finance" },
   { id: "shop", label: "School Shop", icon: Store, section: "Finance" },
@@ -1375,6 +1377,7 @@ export function AppShell() {
              module === "clubs" && show("clubs") ? <Clubs /> :
              module === "staffduty" && show("staffduty") ? <StaffDaily /> :
              module === "biometric" && show("biometric") ? <BiometricDevices /> :
+             module === "cctv" && show("cctv") ? <CampusCameras /> :
              module === "frontoffice" && show("frontoffice") ? <FrontOffice /> :
              module === "certificates" && show("certificates") ? <Certificates /> :
              module === "alumni" && show("alumni") ? <Alumni /> :

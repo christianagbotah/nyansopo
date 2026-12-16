@@ -283,6 +283,9 @@ model School {
   biometricMappings     BiometricMapping[]
   biometricPunches      BiometricPunch[]
   biometricSyncLogs     BiometricSyncLog[]
+  // ── wave 137 — campus cameras & the security event feed ──
+  cctvCameras           CctvCamera[]
+  cctvEvents            CctvEvent[]
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -3124,6 +3127,50 @@ model BiometricSyncLog {
   createdAt  DateTime @default(now())
 
   @@index([schoolId, startedAt])
+}
+
+// ─────────────────────────────────────────────────────────────
+// CAMPUS CAMERAS (wave 137 — CCTV live view & the security feed)
+// Schools keep IP cameras at the gate, corridors and assembly hall.
+// The registry holds each camera's stream (HLS .m3u8 for browser-ready
+// encoders, MJPEG for IP cams that serve it natively, SIMULATED for the
+// demo wall); the browser plays them in a responsive grid with
+// fullscreen. RTSP-only cameras are supported through the documented
+// transcode step (go2rtc/mediamtx → HLS) — the browser cannot speak
+// RTSP. CctvEvent is the security ticker: motion, camera up/down,
+// tamper and door-access notices from the terminals.
+// ─────────────────────────────────────────────────────────────
+model CctvCamera {
+  id         String    @id @default(cuid())
+  schoolId   String
+  school     School    @relation(fields: [schoolId], references: [id])
+  name       String // "Main Gate"
+  zone       String? // "Perimeter", "Block A"
+  streamType String    @default("SIMULATED") // HLS | MJPEG | SIMULATED
+  streamUrl  String? // https://…/stream.m3u8 | http://…/video (mjpeg)
+  status     String    @default("OFFLINE") // ONLINE | OFFLINE | UNKNOWN
+  lastSeenAt DateTime?
+  sortOrder  Int       @default(0)
+  active     Boolean   @default(true)
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  events     CctvEvent[]
+
+  @@index([schoolId, active])
+}
+
+model CctvEvent {
+  id        String     @id @default(cuid())
+  schoolId  String
+  school    School     @relation(fields: [schoolId], references: [id])
+  cameraId  String?
+  camera    CctvCamera? @relation(fields: [cameraId], references: [id])
+  kind      String // MOTION | CAMERA_ONLINE | CAMERA_OFFLINE | TAMPER | DOOR_ACCESS
+  detail    String?
+  at        DateTime   @default(now())
+
+  @@index([schoolId, at])
 }
 
 model LeaveRequest {
