@@ -328,6 +328,21 @@ if [ -x "$ROOT/.zscripts/typecheck.sh" ]; then
   esac
 fi
 
+# --- 7a. post-typecheck server re-probe (2026-12-17) ---------------------------------
+# typecheck.sh pauses the dev server and revives it just ~2s before returning,
+# so step 6's SERVER value is stale whenever a typecheck ran (observed:
+# revive at T-2s → REPORT said down(000) while the server booted green 20s
+# later). Re-probe with a patient window — cold Turbopack compiles can take
+# 20s+ per route — so the REPORT reflects reality at emit time.
+if [ "$TSC_STATUS" != "skipped" ]; then
+  for i in $(seq 1 15); do
+    code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 20 http://localhost:3000/ || true)
+    [ "$code" = "200" ] && break
+    sleep 5
+  done
+  case "$code" in 200) SERVER=up ;; *) SERVER="down($code)"; tail -5 dev.log 2>/dev/null ;; esac
+fi
+
 echo "REPORT $(date '+%F %T') PG=$PG DEPS=$DEPS SEEDED=$SEEDED CONTROL=$CONTROL BK=$BK COMMIT=$COMMIT PUSH=$PUSH LOCAL=$LOCAL ORIGIN=$ORIGIN SERVER=$SERVER TSC=$TSC_STATUS"
 # full health = the cron contract: PG up, control plane ok, dev server up,
 # push ok, backup ok, git in sync. (wave 87 fix: the old verdict ignored BK and
