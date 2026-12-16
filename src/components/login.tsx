@@ -10,7 +10,7 @@ import { useStore, ROLE_LABELS, ModuleId } from "@/lib/store";
 import { DEEPLINK_MODULES } from "@/lib/rbac";
 import { apiGet, apiPost } from "@/lib/api";
 import { toast } from "@/hooks/use-toast";
-import { ArrowLeft, KeyRound, Loader2, LogIn, ShieldCheck, Users } from "lucide-react";
+import { ArrowLeft, KeyRound, Loader2, LogIn, ShieldCheck, Timer, Users } from "lucide-react";
 
 // grouped one-click demo accounts — every portal in the ecosystem
 // (rendered only when the deployment opts into demo mode)
@@ -74,6 +74,10 @@ const panelStagger: Variants = {
 
 export function Login() {
   const { setSession, setSchools, setScreen } = useStore();
+  // wave 131 — the API client set this when a live session hit a 401 (expired
+  // cookie / rotated secret): explain the sudden return to the sign-in door.
+  const sessionExpired = useStore((s) => s.sessionExpired);
+  const clearSessionExpired = useStore((s) => s.clearSessionExpired);
   const prefersReduced = useReducedMotion();
   const [email, setEmail] = useState(DEMO_MODE ? "super@nyansapo.gh" : "");
   const [password, setPassword] = useState(DEMO_MODE ? "nyansapo" : "");
@@ -89,6 +93,7 @@ export function Login() {
 
   async function signIn(em: string, pw: string) {
     setBusy(true);
+    clearSessionExpired(); // user is acting on the notice — retire it
     try {
       const res = await apiPost<{ user: any }>(`/api/auth`, { email: em, password: pw });
       setSession(res.user);
@@ -172,6 +177,20 @@ export function Login() {
           >
           <Card>
             <KenteStrip className="rounded-t-lg" />
+            {sessionExpired && (
+              <motion.div
+                initial={{ opacity: 0, y: -6 }}
+                animate={{ opacity: 1, y: 0 }}
+                className="mx-6 mt-4 flex items-start gap-2.5 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2.5 text-amber-700 dark:text-amber-400"
+                role="status"
+              >
+                <Timer className="size-4 mt-0.5 shrink-0" />
+                <div className="text-sm leading-snug">
+                  <span className="font-semibold">Your session ended.</span>{" "}
+                  Sessions sign out automatically after 7 days — nothing was lost. Sign in again to continue.
+                </div>
+              </motion.div>
+            )}
             <CardHeader>
               <motion.div
                 initial={{ opacity: 0, scale: 0.6 }}

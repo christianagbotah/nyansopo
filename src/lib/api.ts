@@ -17,9 +17,22 @@ export function getHeaders(): Record<string, string> {
   return { "content-type": "application/json", ...(uid ? { "x-user-id": uid } : {}) };
 }
 
+/* wave 131 — session-expiry gate. A 401 while the client still holds a session
+ * means the server-side cookie is dead (expired TTL, rotated secret, revoked).
+ * Instead of toasting "Request failed (401)" on every module and leaving the
+ * user on a broken shell, expire the session once: local state clears, the
+ * shell swaps to the login screen and the sign-in card explains what happened.
+ * Login's own 401 (wrong password) never trips this — session is null there. */
+function unauthorized(): Error {
+  const { session, expireSession } = useStore.getState();
+  if (session) expireSession();
+  return new Error("Your session ended — please sign in again");
+}
+
 export async function apiGet<T>(path: string): Promise<T> {
   const res = await fetch(path, { headers: getHeaders(), cache: "no-store" });
   if (!res.ok) {
+    if (res.status === 401) throw unauthorized();
     const body = await res.json().catch(() => ({}));
     throw new Error(body.error ?? `Request failed (${res.status})`);
   }
@@ -107,15 +120,21 @@ export async function apiPostQueueable<T = any>(
   }
   const res = await fetch(path, { method: "POST", headers: getHeaders(), body: JSON.stringify(payload) });
   const body = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(body.error ?? `Request failed (${res.status})`);
+  if (!res.ok) {
+    if (res.status === 401) throw unauthorized();
+    throw new Error(body.error ?? `Request failed (${res.status})`);
+  }
   return { data: body };
 }
 
 export async function apiPost<T = any>(path: string, bodyData?: any): Promise<T> {
   const res = await fetch(path, { method: "POST", headers: getHeaders(), body: JSON.stringify(bodyData ?? {}) });
-  const body = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(body.error ?? `Request failed (${res.status})`);
-  return body;
+  if (!res.ok) {
+    if (res.status === 401) throw unauthorized();
+    const body = await res.json().catch(() => ({}));
+    throw new Error(body.error ?? `Request failed (${res.status})`);
+  }
+  return await res.json();
 }
 
 /** Flush queued offline ops to /api/sync.
@@ -143,6 +162,9 @@ export async function flushQueue(opts?: { force?: boolean }): Promise<{ synced: 
       headers: getHeaders(),
       body: JSON.stringify({ ops, device: { code: deviceCode, name: `${deviceName()} — this workstation`, kind: "BROWSER" } }),
     });
+    if (res.status === 401) {
+      throw unauthorized();
+    }
     if (res.status === 403) {
       const body = await res.json().catch(() => ({}));
       return { synced: 0, failed: ops.length, conflicts: 0, held: 0, messages: [body.error ?? "Flush rejected — this device is revoked"] };

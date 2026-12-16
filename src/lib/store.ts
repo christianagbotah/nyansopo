@@ -58,6 +58,11 @@ type Store = {
   lastSyncAt: number | null;
   packAt: number | null; // newest offline data-pack section served/stored (wave 40)
   aiOpen: boolean;
+  /* wave 131 · session-expiry UX — set when a 401 from the API client ended
+   * a session the UI still believed in (cookie expired / server restarted with
+   * a rotated secret). The login screen reads it to explain WHY the user is
+   * suddenly back at the sign-in door instead of showing a broken shell. */
+  sessionExpired: boolean;
   // wave 111 · SaaS plan scope — the module allowlist the school's package
   // unlocks (null = platform/demo session: every module). The shell filters
   // both the sidebar and the metro tiles through it.
@@ -81,6 +86,8 @@ type Store = {
   removeFromQueue: (clientId: string) => void;
   patchOp: (clientId: string, patch: Partial<QueuedOp>) => void;
   setAiOpen: (v: boolean) => void;
+  expireSession: () => void;
+  clearSessionExpired: () => void;
   logout: () => void;
 };
 
@@ -100,10 +107,11 @@ export const useStore = create<Store>()(
       lastSyncAt: null,
       packAt: null,
       aiOpen: false,
+      sessionExpired: false,
       planModules: null,
       planName: null,
       planStatus: null,
-      setSession: (u) => set({ session: u, screen: u ? "app" : "landing" }),
+      setSession: (u) => set({ session: u, screen: u ? "app" : "landing", sessionExpired: false }),
       setPlan: (p) => set({ planModules: p?.modules ?? null, planName: p?.name ?? null, planStatus: p?.status ?? null }),
       setSchools: (s) => {
         set({ schools: s });
@@ -127,12 +135,20 @@ export const useStore = create<Store>()(
       removeFromQueue: (clientId) => set((st) => ({ queue: st.queue.filter((q) => q.clientId !== clientId) })),
       patchOp: (clientId, patch) => set((st) => ({ queue: st.queue.map((q) => (q.clientId === clientId ? { ...q, ...patch } : q)) })),
       setAiOpen: (aiOpen) => set({ aiOpen }),
+      /* wave 131 — server said 401 while a session was live: wipe local state,
+       * drop the dead cookie best-effort and land on the login screen with the
+       * explanation flag set. Idempotent (parallel 401s all call this). */
+      expireSession: () => {
+        try { fetch("/api/auth", { method: "DELETE" }).catch(() => {}); } catch { /* ignore */ }
+        set((st) => st.session ? { session: null, schools: [], currentSchoolId: null, screen: "login", module: "dashboard", navTarget: null, cashierTab: "collect", queue: [], packAt: null, planModules: null, planName: null, planStatus: null, sessionExpired: true } : { sessionExpired: st.sessionExpired });
+      },
+      clearSessionExpired: () => set({ sessionExpired: false }),
       logout: () => {
         // wave 82: also retire the server session cookie (HTTP-only — the
         // client can't clear it itself). Fire-and-forget; local state clears
         // regardless so sign-out never waits on the network.
         try { fetch("/api/auth", { method: "DELETE" }).catch(() => {}); } catch { /* ignore */ }
-        set({ session: null, schools: [], currentSchoolId: null, screen: "landing", module: "dashboard", navTarget: null, cashierTab: "collect", queue: [], packAt: null, planModules: null, planName: null, planStatus: null });
+        set({ session: null, schools: [], currentSchoolId: null, screen: "landing", module: "dashboard", navTarget: null, cashierTab: "collect", queue: [], packAt: null, planModules: null, planName: null, planStatus: null, sessionExpired: false });
       },
     }),
     {
