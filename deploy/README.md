@@ -136,15 +136,30 @@ the server (S3/rsync) on at least a nightly schedule:
 Restore drill (test it once before you need it): stop the app, replace
 `scripts/pg/data`, run `scripts/pg/restore-cluster.sh`, start the app.
 
-## 6. Release artifacts (APK / desktop installers)
+## 6. Cutting a release (artifacts: APK / desktop installers)
 
-CI builds them on `v*` tags: `git tag v0.1.0 && git push origin v0.1.0` →
-GitHub Actions attaches the Android APK and Windows/macOS/Linux installers
-to a draft release. The installers embed `NYANSAPO_APP_ORIGIN`
-(repo variable; default `https://app.lightworldtech.com`) — set the repo
-variable before tagging if the origin differs.
+CI builds native installers on `v*` tags. The full procedure:
 
-## 7. Signing notes
+```bash
+# 1. decide the version (semver; v1.0.0 = first production go-live)
+# 2. update CHANGELOG.md (move "Unreleased" items under the version + date)
+# 3. tag and push
+git tag v1.0.0
+git push origin v1.0.0
+```
+
+GitHub Actions (`.github/workflows/release.yml`) attaches to a **draft
+release**: Android APK + Windows/macOS/Linux desktop installers. The
+installers embed `NYANSAPO_APP_ORIGIN` (repo variable; default
+`https://app.lightworldtech.com`) — **set the repo variable before
+tagging** if the origin differs.
+
+```bash
+# 4. review the draft release, then publish it
+gh release edit v1.0.0 --draft=false     # or the GitHub UI
+```
+
+### Signing notes
 
 - Android release APK: set repo secrets `ANDROID_KEYSTORE_B64`,
   `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`
@@ -152,3 +167,5 @@ variable before tagging if the origin differs.
   for Play Store).
 - Play Store / App Store submission and iOS builds happen from a macOS
   runner with your Apple credentials — out of scope for this runbook.
+- Signing keys are the one secret that must NEVER live in this repo —
+  store them in the platform's secret store, not files.
