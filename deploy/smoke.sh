@@ -46,6 +46,10 @@ CURL="curl -sS --max-time 30 --connect-timeout 10"
 JAR="$(mktemp)"
 trap 'rm -f "$JAR"' EXIT
 
+# http_code <url> [extra curl args…] — curl prints 000 itself on failure;
+# no `|| echo 000` fallback (that concatenated into "000000").
+probe() { $CURL -w '%{http_code}' "$@" || true; }
+
 ok()   { PASS=$((PASS + 1)); printf '  PASS  %s\n' "$1"; }
 bad()  { FAIL=$((FAIL + 1)); FAILED_PROBES="$FAILED_PROBES$1; "; printf '  FAIL  %s\n' "$1"; }
 skip() { SKIPPED=$((SKIPPED + 1)); printf '  SKIP  %s\n' "$1"; }
@@ -54,7 +58,7 @@ head() { printf '\n%s\n' "$1"; }
 # json_get <file> <key> — small, dependency-free JSON string/number read.
 json_get() { # $1=json file $2=key
   if command -v python3 >/dev/null 2>&1; then
-    python3 -c "import json,sys; d=json.load(open(sys.argv[1])); v=d.get(sys.argv[2]); print('' if v is None else v)" "$1" 2>/dev/null
+    python3 -c "import json,sys; d=json.load(open(sys.argv[1])); v=d.get(sys.argv[2]); print('' if v is None else v)" "$1" "$2" 2>/dev/null
   else
     # crude fallback: first-level "key":"value" / "key":number
     sed -n 's/.*"'"$2"'"[[:space:]]*:[[:space:]]*"\{0,1\}\([^",}]*\)"\{0,1\}.*/\1/p' "$1" | head -1
@@ -71,10 +75,17 @@ echo "────────────────────────�
 # ── 1 · health endpoint ───────────────────────────────────────────────────
 head "1 · Health endpoint (GET /api/health)"
 BODY="$(mktemp)"
-CODE=$($CURL -w '%{http_code}' -o "$BODY" "$ORIGIN/api/health" || echo 000)
+CODE=$(probe -o "$BODY" "$ORIGIN/api/health")
 if [ "$CODE" = "200" ]; then
   ok "GET /api/health → 200"
   DBOK="$(json_get "$BODY" db)"
+  if [ "$DBOK" != "True" ] && [ "$DBOK" != "true" ] && [ "$DBOK" != "1" ]; then
+    # cold-start grace: the first DB touch right after a boot can fail while
+    # the Prisma engine initialises — one retry before declaring the DB down
+    sleep 3
+    CODE=$(probe -o "$BODY" "$ORIGIN/api/health")
+    DBOK="$(json_get "$BODY" db)"
+  fi
   LAT="$(json_get "$BODY" dbLatencyMs)"
   if [ "$DBOK" = "True" ] || [ "$DBOK" = "true" ] || [ "$DBOK" = "1" ]; then
     ok "database reachable (dbLatencyMs=${LAT}ms)"
@@ -89,7 +100,7 @@ rm -f "$BODY"
 # ── 2 · landing renders ───────────────────────────────────────────────────
 head "2 · Landing page (GET /)"
 BODY="$(mktemp)"
-CODE=$($CURL -w '%{http_code}' -o "$BODY" "$ORIGIN/" || echo 000)
+CODE=$(probe -o "$BODY" "$ORIGIN/")
 if [ "$CODE" = "200" ] && grep -q "Nyansapo" "$BODY"; then
   ok "GET / → 200 and renders the Nyansapo landing"
 else
@@ -123,10 +134,10 @@ fi
 # ── 4 · real login ────────────────────────────────────────────────────────
 head "4 · Authentication (POST /api/auth)"
 BODY="$(mktemp)"
-CODE=$($CURL -w '%{http_code}' -o "$BODY" -c "$JAR" \
+CODE=$(probe -o "$BODY" -c "$JAR" \
   -H 'Content-Type: application/json' \
   -X POST -d "{\"email\":\"$EMAIL\",\"password\":\"$PASSWORD\"}" \
-  "$ORIGIN/api/auth" || echo 000)
+  "$ORIGIN/api/auth")
 if [ "$CODE" = "200" ] && grep -q 'nyansapo_session' "$JAR"; then
   ok "login as $EMAIL → 200, session cookie issued"
 else
@@ -139,12 +150,12 @@ rm -f "$BODY"
 if grep -q 'nyansapo_session' "$JAR" 2>/dev/null; then
   head "5 · Session data (GET /api/context, school dashboard)"
   BODY="$(mktemp)"
-  CODE=$($CURL -w '%{http_code}' -o "$BODY" -b "$JAR" "$ORIGIN/api/context" || echo 000)
+  CODE=$(probe -o "$BODY" -b "$JAR" "$ORIGIN/api/context")
   if [ "$CODE" = "200" ]; then
     ok "GET /api/context → 200 (session valid)"
     SCHOOL_ID="$(python3 -c "import json,sys; d=json.load(open(sys.argv[1])); s=d.get('schools') or []; print(s[0]['id'] if s else '')" "$BODY" 2>/dev/null || true)"
     if [ -n "$SCHOOL_ID" ]; then
-      CODE2=$($CURL -w '%{http_code}' -o /dev/null -b "$JAR" "$ORIGIN/api/school/$SCHOOL_ID/dashboard" || echo 000)
+      CODE2=$(probe -o /dev/null -b "$JAR" "$ORIGIN/api/school/$SCHOOL_ID/dashboard")
       if [ "$CODE2" = "200" ]; then
         ok "GET /api/school/{id}/dashboard → 200 (tenant routing + RBAC working)"
       else
@@ -162,7 +173,7 @@ fi
 # ── 6 · public school site ────────────────────────────────────────────────
 head "6 · Public school site (GET /site/GEA)"
 BODY="$(mktemp)"
-CODE=$($CURL -w '%{http_code}' -o "$BODY" "$ORIGIN/site/GEA" || echo 000)
+CODE=$(probe -o "$BODY" "$ORIGIN/site/GEA")
 if [ "$CODE" = "200" ]; then
   if grep -q "Golden Excellence" "$BODY"; then
     ok "GET /site/GEA → 200, published site renders"
@@ -177,14 +188,14 @@ rm -f "$BODY"
 # ── 7 · installable PWA assets ────────────────────────────────────────────
 head "7 · PWA assets"
 for ASSET in /manifest.webmanifest /sw.js /offline.html /icon-192.png /icon-512.png; do
-  CODE=$($CURL -w '%{http_code}' -o /dev/null "$ORIGIN$ASSET" || echo 000)
+  CODE=$(probe -o /dev/null "$ORIGIN$ASSET")
   if [ "$CODE" = "200" ]; then ok "GET $ASSET → 200"
   else bad "GET $ASSET → $CODE (expected 200)"; fi
 done
 
 # ── 8 · branded 404 ──────────────────────────────────────────────────────
 head "8 · Unknown route (branded 404)"
-CODE=$($CURL -w '%{http_code}' -o /dev/null "$ORIGIN/definitely-not-a-page" || echo 000)
+CODE=$(probe -o /dev/null "$ORIGIN/definitely-not-a-page")
 if [ "$CODE" = "404" ]; then
   ok "unknown route → 404 (not a 500, not a silent 200)"
 else

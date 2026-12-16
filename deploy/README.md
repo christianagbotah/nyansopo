@@ -7,6 +7,7 @@ Tested shape: Ubuntu 24.04 LTS, 4 GB RAM, 2 vCPU.
 deploy/
   README.md                     ← this runbook (start here)
   bootstrap.sh                  first-install script (idempotent, run as root)
+  smoke.sh                      post-deploy verification (run after every deploy)
   nyansapo.service              systemd unit for the app
   Caddyfile                     reverse proxy for app.lightworldtech.com
   env.production.example        every production env var, documented
@@ -83,7 +84,42 @@ sudo -u nyansapo git pull --ff-only
 sudo -u nyansapo bun install --frozen-lockfile
 sudo -u nyansapo bash deploy/bootstrap.sh   # re-pushes schemas if changed
 sudo systemctl restart nyansapo
+bash deploy/smoke.sh                        # §4b — prove the deploy is live
 ```
+
+## 4b. Verify your deployment (smoke test)
+
+`check:prod` proves the **environment** is right; the smoke kit proves the
+**deployment** actually answers. Run it after the first install, after every
+update, and whenever you touch Caddy/DNS/Postgres — before announcing
+anything to schools:
+
+```bash
+# against the live origin, with a real admin account:
+bash deploy/smoke.sh https://app.lightworldtech.com head@your-school.edu.gh 'the-password'
+
+# env-var form (also picks up staging origins):
+SMOKE_ORIGIN=https://staging.example.com bash deploy/smoke.sh
+```
+
+It walks the exact paths real traffic takes, in ~15 seconds:
+
+| # | Probe                                                | Catches                     |
+|---|------------------------------------------------------|-----------------------------|
+| 1 | `GET /api/health` — 200, db reachable, latency      | dead app / dead Postgres    |
+| 2 | `GET /` — 200, Nyansapo landing renders             | blank/broken shell          |
+| 3 | edge headers + compression (https origins only)     | misconfigured Caddy / no TLS|
+| 4 | `POST /api/auth` — real login, session cookie       | broken auth, wrong password |
+| 5 | `GET /api/context` + school dashboard (session)     | session, tenant routing, RBAC|
+| 6 | `GET /site/GEA` — public school site                 | broken school websites      |
+| 7 | manifest / service worker / offline / icons         | PWA install broken          |
+| 8 | unknown route → 404 (not 500, not silent 200)        | error handling regressions  |
+
+Exit code `0` = every probe passed. Any `FAIL` line names where to look
+(`journalctl -u nyansapo`, Caddy logs, §5 restore). The demo credentials
+(`head@nyansapo.gh`) work only where demo seed data exists — on real
+deployments pass a real head/admin account.
+
 
 ## 5. Backups (do not skip)
 
