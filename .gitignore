@@ -114,3 +114,7 @@ scripts/iedupro-research/auth.json
 
 # durable GitHub PAT for scheduled safety-net pushes (recycles wipe ~/.git-credentials)
 .zscripts/gh-token
+
+# wave 125 — daily cluster backups are disk artifacts, never git history
+# (110 x ~20MB blobs had ballooned .git to 4.9GB and starved the box)
+/backups/
