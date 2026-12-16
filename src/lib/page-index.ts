@@ -50,6 +50,8 @@ const S = {
 export const PAGE_INDEX: PageEntry[] = [
   // ── Dashboard & Quick Access ──
   { id: "pg-dash", label: "Dashboard", section: S.quick, module: "dashboard", icon: LayoutDashboard, keywords: ["home", "overview", "kpi"] },
+  /* wave 138 — the head's single-screen view of the whole school */
+  { id: "pg-command", label: "Command Center", section: S.quick, module: "command", icon: Gauge, keywords: ["command center", "live activity", "today at a glance", "palm", "phone view", "kpi", "head view", "everything today"] },
   { id: "pg-branches", label: "Branch Console", section: S.quick, module: "branches", roles: ["GROUP_OWNER"], icon: Building2, keywords: ["proprietor", "schools", "group"] },
   { id: "pg-billing", label: "Platform Billing", section: S.quick, module: "billing", roles: ["GROUP_OWNER", "SYSTEM_ADMIN"], icon: CreditCard, keywords: ["saas", "subscription", "plans", "invoices", "billing", "monetization"] },
   /* wave 122 — every billing tab as its own deep-link page (operator tabs are

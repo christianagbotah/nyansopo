@@ -82,6 +82,7 @@ const Clubs = dynamic(() => import("@/components/modules/clubs").then((m: any) =
 const StaffDaily = dynamic(() => import("@/components/modules/staff-daily").then((m: any) => m.StaffDaily), { loading: () => <ModuleSkeleton /> });
 const BiometricDevices = dynamic(() => import("@/components/modules/biometric-devices").then((m: any) => m.BiometricDevices), { loading: () => <ModuleSkeleton /> });
 const CampusCameras = dynamic(() => import("@/components/modules/cctv").then((m: any) => m.CampusCameras), { loading: () => <ModuleSkeleton /> });
+const CommandCenter = dynamic(() => import("@/components/modules/command-center").then((m: any) => m.CommandCenter), { loading: () => <ModuleSkeleton /> });
 const TimetableIntel = dynamic(() => import("@/components/modules/timetable-intel").then((m: any) => m.TimetableIntel), { loading: () => <ModuleSkeleton /> });
 const FrontOffice = dynamic(() => import("@/components/modules/front-office").then((m: any) => m.FrontOffice), { loading: () => <ModuleSkeleton /> });
 const Certificates = dynamic(() => import("@/components/modules/certificates").then((m: any) => m.Certificates), { loading: () => <ModuleSkeleton /> });
@@ -113,7 +114,7 @@ import {
   MessagesSquare, Landmark as LedgerIcon, DatabaseBackup, Gavel, HeartPulse, Stethoscope, Ruler, Trophy, Footprints,
   DoorOpen, CalendarClock, FileBadge, History, Truck, AlarmClock, Globe, BadgeCheck, ClipboardCheck,
   BookPlus, HandHeart, Store, Radar, BadgePercent, CreditCard, KeyRound, Rocket, ScrollText, Megaphone,
-  UsersRound, CircleHelp, Fingerprint, Cctv,
+  UsersRound, CircleHelp, Fingerprint, Cctv, Gauge,
 } from "lucide-react";
 
 type NavLeaf = { id: string; label: string; icon?: any; target?: NavTarget };
@@ -124,6 +125,7 @@ type NavItem = { id: ModuleId; label: string; icon: any; section?: string; targe
    effective permissions — role defaults plus any per-user overrides from the
    Users & Access console. iEduPro admin levels 1–5 map onto the same rules. */
 const SCHOOL_NAV: NavItem[] = [
+  { id: "command", label: "Command Center", icon: Gauge, section: "Overview" },
   { id: "dashboard", label: "Dashboard", icon: LayoutDashboard, section: "Overview" },
   { id: "cashier", label: "Cashier Console", icon: Receipt, section: "Overview" },
   { id: "conductor", label: "Conductor Portal", icon: Route, section: "Overview" },
@@ -1356,7 +1358,8 @@ export function AppShell() {
           )}
           <div className="mx-auto max-w-7xl">
             <PageTransition moduleKey={module}>
-            {module === "association" && assocScope ? <AssociationPortal /> :
+            {module === "command" && show("command") ? <CommandCenter /> :
+             module === "association" && assocScope ? <AssociationPortal /> :
              module === "students" && show("students") ? <Students /> :
              module === "admissions" && show("admissions") ? <Admissions /> :
              module === "fees" && show("fees") ? <Fees /> :
