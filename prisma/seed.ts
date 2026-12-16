@@ -644,6 +644,48 @@ async function main() {
     await db.school.update({ where: { id: schools[code].id }, data: { studentsOnRoll: n } });
   }
 
+  // ── public school websites (wave 127) — publish the flagship demo sites ──
+  // A fresh deployment should show what a published school website looks
+  // like (and give /sitemap.xml real entries) without an admin having to
+  // find the Website module first. GEA + SGI carry the demo; every other
+  // school stays "not published" so the fallback is also demonstrable.
+  const siteSeeds: { code: string; aboutUs: string; terms: string; privacy: string }[] = [
+    {
+      code: "GEA",
+      aboutUs: "Golden Excellence Academy has served families in Madina since 2009 with the Ghanaian curriculum from Creèche through JHS. We keep classes small, our teachers close, and our doors open to parents — knowledge, excellence, service.",
+      terms: "Enrolment at Golden Excellence Academy is governed by the school's admission contract. Fees are billed per term and payable by MoMo, bank transfer or at the bursar's office. The school reserves the right to amend policies each academic year.",
+      privacy: "We collect only the information needed to teach and safeguard your child. Records are kept on the school's Nyansapo system, access is restricted to authorised staff, and data is never sold or shared outside the school's service providers.",
+    },
+    {
+      code: "SGI",
+      aboutUs: "Sika Gold International School, Cantonments — Cambridge-assessed education from Early Years to IGCSE. Lux in Tenebris: light in darkness, since 2006.",
+      terms: "Enrolment is governed by the Sika Gold admissions contract; termly fees are invoiced in advance and payable by the first day of term.",
+      privacy: "Student and family data is held under the school's data-protection policy in line with Ghana's Data Protection Act, 2012 (Act 843).",
+    },
+  ];
+  for (const s of siteSeeds) {
+    await db.siteSetting.upsert({
+      where: { schoolId: schools[s.code].id },
+      create: {
+        schoolId: schools[s.code].id,
+        published: true,
+        aboutUs: s.aboutUs,
+        terms: s.terms,
+        privacy: s.privacy,
+        // contact details are filled from the school row itself, below
+      },
+      update: { published: true, aboutUs: s.aboutUs, terms: s.terms, privacy: s.privacy },
+    });
+  }
+  // contact details come from the school rows themselves
+  for (const code of ["GEA", "SGI"]) {
+    const sch = await db.school.findUnique({ where: { id: schools[code].id }, select: { email: true, phone: true } });
+    await db.siteSetting.update({
+      where: { schoolId: schools[code].id },
+      data: { contactEmail: sch?.email ?? null, contactPhone: sch?.phone ?? null },
+    });
+  }
+
   const counts = { schools: await db.school.count(), students: await db.student.count(), invoices: await db.invoice.count(), payments: await db.payment.count(), flags: await db.studentFlag.count(), transfers: await db.transferRecord.count(), users: await db.user.count(), attendance: await db.attendanceRecord.count() };
   console.log("✅ Seed complete", JSON.stringify(counts, null, 2));
 

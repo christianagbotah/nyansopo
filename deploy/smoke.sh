@@ -174,11 +174,11 @@ fi
 head "6 · Public school site (GET /site/GEA)"
 BODY="$(mktemp)"
 CODE=$(probe -o "$BODY" "$ORIGIN/site/GEA")
-if [ "$CODE" = "200" ]; then
-  if grep -q "Golden Excellence" "$BODY"; then
-    ok "GET /site/GEA → 200, published site renders"
+if [ "$CODE" = "200" ] && grep -q "Golden Excellence" "$BODY"; then
+  if grep -q "not published yet" "$BODY"; then
+    ok "GET /site/GEA → 200, site route works (site exists but is not published yet — normal on fresh installs)"
   else
-    ok "GET /site/GEA → 200 (site exists; content is 'not published yet' — expected for schools that never turned it on)"
+    ok "GET /site/GEA → 200, published site renders"
   fi
 else
   bad "GET /site/GEA → $CODE (expected 200)"
