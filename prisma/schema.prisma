@@ -278,6 +278,11 @@ model School {
   paymentPlans          PaymentPlan[]
   counselCases          CounselCase[]
   scannerScanEvents     ScannerScanEvent[]
+  // ── wave 136 — biometric attendance devices (ZKTeco & compatible) ──
+  biometricDevices      BiometricDevice[]
+  biometricMappings     BiometricMapping[]
+  biometricPunches      BiometricPunch[]
+  biometricSyncLogs     BiometricSyncLog[]
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -499,6 +504,8 @@ model Staff {
   studyMaterials StudyMaterial[]
   attendanceRows StaffAttendance[]
   leaveRequests  LeaveRequest[]
+  biometricMappings BiometricMapping[]
+  biometricPunches  BiometricPunch[] @relation("PunchStaff")
   dutySlots      DutyAssignment[]
   movements      StaffMovement[]
   coversMade     SubstitutionLog[] @relation("SubstituteStaff")
@@ -3014,11 +3021,109 @@ model StaffAttendance {
   clockOut     DateTime?
   note         String?
   markedByName String?
+  // wave 136 — the terminal that wrote this row: manual register vs biometric
+  // punch (ZKTeco-style fingerprint/face/card device auto clock-in/out)
+  source       String    @default("MANUAL") // MANUAL | BIOMETRIC
+  deviceId     String? // BiometricDevice.id that supplied the punches
+  device       BiometricDevice? @relation(fields: [deviceId], references: [id])
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
 
   @@unique([staffId, date])
   @@index([schoolId, date])
+}
+
+// ─────────────────────────────────────────────────────────────
+// BIOMETRIC ATTENDANCE DEVICES (wave 136 — ZKTeco & compatible)
+// Professional fingerprint/face/card terminals at the staff entrance.
+// The campus bridge (mini-services/biometric-sync, TCP 4370 ZK protocol)
+// pulls attendance logs off each terminal and pushes them to the ingest
+// API with the device key; HTTP-push capable gateways can post directly.
+// Punches map through BiometricMapping onto the staff register: the first
+// punch of the day becomes the clock-in (GES 08:00 punctuality rule), the
+// latest punch updates the clock-out. Raw punches stay for the live feed
+// and the audit trail; punchKey dedupes re-sent device logs.
+// ─────────────────────────────────────────────────────────────
+model BiometricDevice {
+  id          String   @id @default(cuid())
+  schoolId    String
+  school      School   @relation(fields: [schoolId], references: [id])
+  name        String // "Staff Entrance Terminal"
+  kind        String   @default("FINGERPRINT") // FINGERPRINT | FACE | CARD | MULTI
+  mode        String   @default("ZKTECO_TCP") // ZKTECO_TCP | SIMULATED
+  location    String? // "Main Gate", "Staff Room"
+  host        String? // terminal IP on the school network
+  port        Int      @default(4370) // ZK protocol port
+  serialNo    String? // reported by the terminal on connect
+  firmware    String?
+  userCount   Int      @default(0) // users enrolled on the terminal
+  ingestKey   String   @unique @default(cuid()) // shared secret for the ingest API
+  status      String   @default("OFFLINE") // ONLINE | OFFLINE | ERROR
+  lastSyncAt  DateTime?
+  lastPunchAt DateTime?
+  punchCount  Int      @default(0) // lifetime punches imported
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  mappings        BiometricMapping[]
+  punches         BiometricPunch[]
+  syncLogs        BiometricSyncLog[]
+  attendanceRows  StaffAttendance[]
+
+  @@index([schoolId, active])
+}
+
+model BiometricMapping {
+  id           String   @id @default(cuid())
+  schoolId     String
+  school       School   @relation(fields: [schoolId], references: [id])
+  deviceId     String
+  device       BiometricDevice @relation(fields: [deviceId], references: [id])
+  deviceUserId String // the user ID enrolled on the terminal (e.g. 1001)
+  staffId      String
+  staff        Staff    @relation(fields: [staffId], references: [id])
+  createdAt    DateTime @default(now())
+
+  @@unique([deviceId, deviceUserId])
+  @@index([schoolId, staffId])
+}
+
+model BiometricPunch {
+  id           String   @id @default(cuid())
+  schoolId     String
+  school       School   @relation(fields: [schoolId], references: [id])
+  deviceId     String
+  device       BiometricDevice @relation(fields: [deviceId], references: [id])
+  deviceUserId String
+  staffId      String? // resolved through the mapping, if any
+  staff        Staff?   @relation("PunchStaff", fields: [staffId], references: [id])
+  punchedAt    DateTime
+  punchKey     String   @unique // deviceId:deviceUserId:epochSec — re-sent device logs dedupe here
+  verifyMode   String   @default("FINGER") // FINGER | FACE | CARD | PIN | UNKNOWN
+  direction    String   @default("IN") // IN | OUT — first punch of the day is IN
+  ingestedAt   DateTime @default(now())
+
+  @@index([schoolId, punchedAt])
+  @@index([deviceId, punchedAt])
+}
+
+model BiometricSyncLog {
+  id         String   @id @default(cuid())
+  schoolId   String
+  school     School   @relation(fields: [schoolId], references: [id])
+  deviceId   String
+  device     BiometricDevice @relation(fields: [deviceId], references: [id])
+  startedAt  DateTime
+  finishedAt DateTime?
+  pulled     Int      @default(0) // logs read off the terminal
+  imported   Int      @default(0) // new punches written
+  skipped    Int      @default(0) // duplicates + unmapped users
+  status     String   @default("OK") // OK | PARTIAL | ERROR
+  message    String?
+  createdAt  DateTime @default(now())
+
+  @@index([schoolId, startedAt])
 }
 
 model LeaveRequest {

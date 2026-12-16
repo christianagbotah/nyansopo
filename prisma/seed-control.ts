@@ -70,6 +70,8 @@ const CORE_MODULES = [
   "dashboard", "students", "admissions", "classes", "attendance", "gradebook",
   "reports", "results", "exams", "fees", "homework", "timetable", "portal",
   "messages", "sms", "certificates", "daily", "rbac", "settings", "billing", "setup",
+  // wave 138 — the head's single-screen view ships for every package
+  "command",
 ] as const;
 
 const GROWTH_MODULES = [
@@ -79,6 +81,9 @@ const GROWTH_MODULES = [
   "cashier", "conductor", "staffhub", "curriculum", "ai", "office", "website",
   "siren", "campus", "staffcpd", "counsel", "shop", "alumni", "audit", "sync", "waec",
   "branches",
+  // wave 136/137 — biometric terminals & the camera wall are campus
+  // infrastructure: Growth-tier (multi-terminal schools, boarding sites)
+  "biometric", "cctv",
 ] as const;
 
 const ASSOCIATION_MODULES = [...GROWTH_MODULES, "association", "radar", "emis", "providers"];
@@ -97,6 +102,7 @@ const PLAN_BULLETS: Record<string, string[]> = {
     "Unlimited students & branches",
     "MoMo / Paystack / Flutterwave live collections",
     "Payroll, inventory, transport, boarding & health",
+    "Biometric attendance terminals (ZKTeco) & CCTV camera wall",
     "AI assistant, exam studio & office suite",
     "Siren bell system + offline sync",
     "Priority WhatsApp support",

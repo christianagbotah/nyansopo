@@ -75,6 +75,7 @@ function toRow(r: any) {
     clockOut: iso(r.clockOut),
     note: r.note ?? null,
     markedByName: r.markedByName ?? null,
+    source: r.source ?? "MANUAL",
     date: isoDay(r.date),
   };
 }

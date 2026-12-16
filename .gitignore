@@ -59,7 +59,10 @@ server.log
 /download/
 /tool-results/
 /examples/
-/mini-services/
+# mini-services are product code (dev.sh auto-discovers them) — only their
+# runtime deps and per-service secrets stay untracked
+/mini-services/*/node_modules/
+/mini-services/*/.env
 /dev.log
 
 # embedded PostgreSQL runtime — binaries tracked (bin/lib/share) so a recycled

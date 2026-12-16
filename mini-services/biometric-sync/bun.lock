@@ -1,0 +1,19 @@
+{
+  "lockfileVersion": 1,
+  "configVersion": 1,
+  "workspaces": {
+    "": {
+      "name": "nyansapo-biometric-sync",
+      "dependencies": {
+        "zklib": "^0.2.11",
+      },
+    },
+  },
+  "packages": {
+    "async": ["async@2.6.4", "", { "dependencies": { "lodash": "^4.17.14" } }, "sha512-mzo5dfJYwAn29PeiJ0zvwTo04zj8HDJj0Mn8TD7sno7q12prdbnasKJHhkm2c1LgrhlJ0teaea8860oxi51mGA=="],
+
+    "lodash": ["lodash@4.18.1", "", {}, "sha512-dMInicTPVE8d1e5otfwmmjlxkZoUpiVLwyeTdUsi/Caj/gfzzblBcCE5sRHV/AsjuCmxWrte2TNGSYuCeCq+0Q=="],
+
+    "zklib": ["zklib@0.2.11", "", { "dependencies": { "async": "^2.6.0" } }, "sha512-Kdrpk9Nz6fhJmx/CZD0isYvSvI4R3devXWw7rzdoVEUOi+/ZLNnA3x82rdteqMkp/lQPOjTb2L/slvKLLmSF9A=="],
+  }
+}

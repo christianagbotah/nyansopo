@@ -1,0 +1,13 @@
+{
+  "name": "nyansapo-biometric-sync",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Nyansapo campus bridge — polls ZKTeco-style biometric terminals (TCP/UDP 4370 ZK protocol) and pushes attendance punches to the main app's ingest API. Simulator mode included for demos and integration tests.",
+  "scripts": {
+    "dev": "bun --hot index.ts",
+    "start": "bun index.ts"
+  },
+  "dependencies": {
+    "zklib": "^0.2.11"
+  }
+}

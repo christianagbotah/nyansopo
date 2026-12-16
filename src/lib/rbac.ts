@@ -89,6 +89,12 @@ export const PERMISSIONS: PermDef[] = [
   // Staff attendance & duty (wave 28 — the staff movement book)
   { id: "staffduty.view", label: "View staff attendance, duty roster & movement book", group: "Staff Operations" },
   { id: "staffduty.manage", label: "Mark staff register, assign duty, approve leave & record cover", group: "Staff Operations" },
+  // Biometric attendance devices (wave 136 — ZKTeco-style terminals)
+  { id: "biometric.view", label: "View biometric devices, staff mappings & punch log", group: "Staff Operations" },
+  { id: "biometric.manage", label: "Register terminals, map staff to device IDs & run syncs", group: "Staff Operations" },
+  // Campus cameras (wave 137 — CCTV live view & security events)
+  { id: "cctv.view", label: "View the camera wall & security events", group: "Campus & Security" },
+  { id: "cctv.manage", label: "Register cameras, zones & stream settings", group: "Campus & Security" },
   // Front office (wave 29 — the front desk books)
   { id: "frontoffice.view", label: "View visitors book, appointments, call log, postal register & events", group: "Front Office" },
   { id: "frontoffice.manage", label: "Book visitors & appointments, log calls, register mail & publish events", group: "Front Office" },
@@ -303,6 +309,8 @@ export const PERM_IMPLIES: Record<string, string[]> = {
   "counsel.manage": ["counsel.view"],
   "clubs.manage": ["clubs.view"],
   "staffduty.manage": ["staffduty.view"],
+  "biometric.manage": ["biometric.view"],
+  "cctv.manage": ["cctv.view"],
   "staffcpd.manage": ["staffcpd.view"],
   "frontoffice.manage": ["frontoffice.view"],
   "certificates.manage": ["certificates.view"],
@@ -398,6 +406,8 @@ export const MODULE_PERMS: Record<string, string[]> = {
   counsel: ["counsel.view"],
   clubs: ["clubs.view"],
   staffduty: ["staffduty.view"],
+  biometric: ["biometric.view"],
+  cctv: ["cctv.view"],
   staffcpd: ["staffcpd.view"],
   emis: ["emis.manage"],
   frontoffice: ["frontoffice.view"],
@@ -442,6 +452,9 @@ export function canModule(role: string | undefined | null, perms: string[] | und
   if (m === "setup") return ["GROUP_OWNER", "SUPER_ADMIN", "SCHOOL_ADMIN", "SYSTEM_ADMIN"].includes(role);
   if (m === "portal") return role === "PARENT"; // self-service portals are per-role
   if (m === "campus") return role === "STUDENT";
+  // wave 138 — the Command Center is the head's single-screen view of the
+  // school; same audience as the dashboard
+  if (m === "command") return DASHBOARD_ROLES.includes(role);
   const need = MODULE_PERMS[m];
   if (!need) return true;
   return canAny(perms, need);
@@ -485,4 +498,6 @@ export const DEEPLINK_MODULES = [
   // wave 124 — setup & shop were missing (deep links to the Setup Wizard and
   // the POS were silently ignored on page load)
   "setup", "shop",
+  // wave 136/137/138 — biometric terminals, campus cameras & the command center
+  "biometric", "cctv", "command",
 ];

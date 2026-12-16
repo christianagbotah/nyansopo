@@ -29,7 +29,7 @@ import { cn } from "@/lib/utils";
 import {
   CalendarCheck, CalendarX, ClipboardList, Clock, CircleCheck, CircleDashed, DoorOpen,
   LogIn, LogOut, MapPin, Percent, Plus, Printer, Repeat, Timer, UserCheck, UserX, Users, X,
-  BarChart3,
+  BarChart3, Fingerprint,
 } from "lucide-react";
 import {
   ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip,
@@ -43,6 +43,7 @@ type RegRow = {
   staffId: string; name: string; role: string | null; title: string | null;
   category: string | null; position: string | null; staffCode: string | null;
   status: string | null; clockIn: string | null; clockOut: string | null;
+  source?: string | null;
   note: string | null; duty?: string[]; markedByName?: string | null;
 };
 
@@ -604,7 +605,10 @@ export function StaffDaily() {
                                 </Badge>
                               </td>
                               <td className="py-2.5 px-3 whitespace-nowrap text-xs tabular-nums">
-                                <span className={cn(row.clockIn ? "text-emerald-600 dark:text-emerald-400" : "text-muted-foreground")}>in {fmtClock(row.clockIn)}</span>
+                                <span className={cn("inline-flex items-center gap-1", row.clockIn ? "text-emerald-600 dark:text-emerald-400" : "text-muted-foreground")}>
+                                  {row.source === "BIOMETRIC" && <Fingerprint className="size-3.5" aria-label="clocked by biometric terminal" />}
+                                  in {fmtClock(row.clockIn)}
+                                </span>
                                 <span className="text-muted-foreground"> · out {fmtClock(row.clockOut)}</span>
                               </td>
                               <td className="py-2.5 px-3 no-print">
