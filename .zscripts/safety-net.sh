@@ -117,11 +117,18 @@ fi
 
 # --- 3a-2. SaaS control plane (wave 111) — plans, tenants, the login index ---
 #           idempotent; recycles wipe the control database along with everything
-#           else, so it is re-created/seeded on every cycle
+#           else, so it is re-created/seeded on every cycle.
+#           (2026-12-17: CONTROL was log-only, so a recycle that dropped
+#           nyansapo_control still printed a green REPORT while every sign-in
+#           401'd — sign-in routes through the control-plane email→tenant
+#           index. CONTROL now feeds the REPORT line AND the verdict.)
+CONTROL=skipped
 if [ "$PG" = "up" ]; then
   if bash "$ROOT/scripts/pg/init-control.sh" >/dev/null 2>&1; then
+    CONTROL=ok
     echo "CONTROL=ok"
   else
+    CONTROL=failed
     echo "CONTROL=failed"
   fi
 fi
@@ -321,11 +328,13 @@ if [ -x "$ROOT/.zscripts/typecheck.sh" ]; then
   esac
 fi
 
-echo "REPORT $(date '+%F %T') PG=$PG DEPS=$DEPS SEEDED=$SEEDED BK=$BK COMMIT=$COMMIT PUSH=$PUSH LOCAL=$LOCAL ORIGIN=$ORIGIN SERVER=$SERVER TSC=$TSC_STATUS"
-# full health = the cron contract: PG up, dev server up, push ok, backup ok,
-# git in sync. (wave 87 fix: the old verdict ignored BK and PUSH, so a failed
-# backup or failed push still printed OK.)
-if [ "$PG" = "up" ] && [ "$SERVER" = "up" ] && [ "$PUSH" = "ok" ] && [[ "$BK" == ok* ]] && [ "$LOCAL" = "$ORIGIN" ]; then
+echo "REPORT $(date '+%F %T') PG=$PG DEPS=$DEPS SEEDED=$SEEDED CONTROL=$CONTROL BK=$BK COMMIT=$COMMIT PUSH=$PUSH LOCAL=$LOCAL ORIGIN=$ORIGIN SERVER=$SERVER TSC=$TSC_STATUS"
+# full health = the cron contract: PG up, control plane ok, dev server up,
+# push ok, backup ok, git in sync. (wave 87 fix: the old verdict ignored BK and
+# PUSH, so a failed backup or failed push still printed OK. 2026-12-17: CONTROL
+# joined the gate — without it a wiped control DB printed green while sign-in
+# was down.)
+if [ "$PG" = "up" ] && [ "$CONTROL" = "ok" ] && [ "$SERVER" = "up" ] && [ "$PUSH" = "ok" ] && [[ "$BK" == ok* ]] && [ "$LOCAL" = "$ORIGIN" ]; then
   echo "=== safety-net OK ==="
 else
   echo "=== safety-net DEGRADED ==="
