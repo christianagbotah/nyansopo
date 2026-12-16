@@ -100,6 +100,38 @@ any schema drift.
   `npx cap sync`. It must point at THIS deployment, never a foreign site.
 - CI builds installers from tags (see `.github/workflows/`).
 
+## Campus hardware — biometric terminals & cameras
+
+**Biometric attendance bridge** (`mini-services/biometric-sync`, port 3010):
+
+- ZKTeco-style terminals (iClock / SpeedFace / K40 family) speak the ZK
+  protocol on TCP/UDP 4370. The bridge polls each registered terminal
+  every 45s and pushes punches to the app's ingest API with the device's
+  own ingest key — the register updates itself (first punch = clock-in,
+  GES 08:00 rule, afternoon punch = clock-out).
+- Run it beside the app on the school's network (the terminal IP must be
+  reachable from it): `cd mini-services/biometric-sync && bun install && bun run start`.
+- Env: `BIOMETRIC_SERVICE_KEY` (must match the app's — set it in the
+  app's environment or Provider Settings), `MAIN_APP_URL` (default
+  `http://127.0.0.1:3000`), `POLL_SECONDS` (default 45),
+  `ZK_TRANSPORT` (`udp` default; `tcp` if the site blocks UDP).
+- HTTP-push devices (no bridge needed): anything that can POST
+  `{"punches":[{"uid":"1001","at":"2026-12-16T07:42:00Z","verify":"FINGER"}]}`
+  to `/api/biometric/ingest` with the device's `x-ingest-key` header works
+  directly. Keys rotate from the Attendance Devices console.
+- Simulator mode (`mode: SIMULATED`) exercises the identical pipeline with
+  deterministic punches — use it for training and staging before hardware
+  arrives. On-site validation with a physical terminal is the documented
+  first-deploy step (the sandbox cannot speak to hardware).
+
+**CCTV cameras** — the Campus Cameras wall plays browser-native streams:
+HLS (`.m3u8`) via hls.js and MJPEG directly. RTSP-only cameras need a
+transcode step on the school network — `go2rtc` or `mediamtx` turns each
+RTSP feed into HLS in one config line. Camera liveness can be reported by
+any NVR/gateway via the `heartbeat` action (status flips write the
+security feed). Keep streams on the school LAN; the registry stores only
+the URL.
+
 ## Troubleshooting
 
 | Symptom | First check |

@@ -8,6 +8,38 @@ this file is the curated record — the full commit log has the details.
 new heading of the form `## [vX.Y.Z] — YYYY-MM-DD` at the top of this file —
 release CI extracts exactly that section as the GitHub release notes.
 
+## Campus-intelligence era — waves 136–139 (2026-12-16)
+
+The school in the head's palm: hardware-grade attendance, the camera
+wall, and one screen that carries the whole day.
+
+### Added
+- **Biometric teacher attendance (wave 136)** — ZKTeco-style terminals
+  (fingerprint / face / card, ZK protocol TCP/UDP 4370) wired into the
+  staff register: terminal registry, staff↔device-ID mapping, campus
+  bridge mini-service (`mini-services/biometric-sync`, 45s poll loop,
+  deterministic simulator mode), keyed ingest API (HTTP-push devices work
+  without the bridge), punch log + sync journal, GES 08:00 clock-in rule,
+  afternoon-only clock-outs, punchKey dedupe, audit trail.
+- **Campus Cameras (wave 137)** — the CCTV wall: HLS (hls.js) / MJPEG /
+  simulated canvas feeds in a responsive grid with fullscreen, security
+  event ticker (motion, camera up/down, tamper, door access), camera
+  manager with NVR heartbeat + RTSP transcode guidance.
+- **Command Center (wave 138)** — the head's single screen: learners
+  present, staff on post (with biometric auto clock-in count), fees
+  collected today, device health, buses, library, visitors, actionable
+  alerts with deep links, and a merged live-activity feed refreshing
+  every 60s. Mobile-first; ships in every package.
+- Help Center: 4 new guides (terminals, mapping, camera wall, command
+  center) with real screenshots; DEPLOY.md campus-hardware section.
+
+### Changed
+- Growth package now includes biometric terminals + the camera wall
+  (55 modules); landing copy updated.
+- Turbopack memory limit 1664 → 2048: waves 136-138 grew the app-shell
+  past 1664 on cold compiles (boot-die OOM loop, cache-wiped first
+  compile verified at 2048 with the browser closed).
+
 ## Production-readiness era — waves 110–127 (2026-12-14 → 2026-12-16)
 
 The push from "feature-complete" to "professionally deployable".

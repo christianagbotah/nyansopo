@@ -79,10 +79,16 @@ const nextConfig: NextConfig = {
     /* wave 85 note — 768 was tried before and silently died mid-"Compiling /";
        1280 was the floor until wave 90 added the SaaS billing + provider
        settings modules, whose first compile of / now trips 1280 (silent death
-       mid-"Compiling /"). 1664 completes the first compile while staying under
+       mid-"Compiling /"). 1664 completed the first compile while staying under
        the 4 GB sandbox's real ceiling (2048 got cgroup-OOM-killed); the watchdog
-       revives the server when long sessions push Turbopack past it. */
-    turbopackMemoryLimit: 1664,
+       revives the server when long sessions push Turbopack past it.
+       wave 139 — the app-shell graph outgrew 1664 on COLD compiles (wave 136-138
+       added biometric/cctv/command modules + hls.js): a cache-wiped first
+       compile at 1664 OOM-locked the server in a boot-die loop. 2048 lets the
+       cold compile finish (verified with every auxiliary process killed —
+       the old 2048 failure was WITH the browser + extras resident); once the
+       fs cache is warm, boots return to incremental and stay well under it. */
+    turbopackMemoryLimit: 2048,
     /* wave 109 experiment — persist the dev module graph to disk so restarts
        restore from the cache instead of recompiling the whole app in memory
        (the cold / compile is what pushes next-server to the ~2.9 GB steady
