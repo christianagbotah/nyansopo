@@ -1,7 +1,9 @@
 // ── Double-entry accounts seed (CI3 Accounts parity — task 3-b).
 // Ghana private-school chart of accounts + demo ledger: posted/draft journals,
 // two bank feeds, one in-progress reconciliation with auto-matchable lines.
-// Idempotent: skips when the school already has a chart of accounts.
+// Idempotent: tops up any chart codes the school is missing (older layouts are
+// common after cluster restores), then seeds the demo ledger only when that
+// ledger itself was never seeded.
 // Run: DATABASE_URL=postgresql://… bun prisma/seed-accounts.ts
 import { PrismaClient } from "@prisma/client";
 
@@ -12,19 +14,6 @@ async function main() {
   const school = await db.school.findUnique({ where: { code: "GEA" } });
   if (!school) { console.log("GEA school missing — run the main seed first"); return; }
   const schoolId = school.id;
-  const existing = await db.chartAccount.count({ where: { schoolId } });
-  if (existing > 0) { console.log(`already seeded (${existing} accounts) — skipping`); return; }
-
-  const bursar = await db.user.findUnique({ where: { email: "bursar@nyansapo.gh" } });
-  const byName = bursar?.fullName ?? "Bursar";
-
-  // UTC-midnight date n days ago
-  const now = new Date();
-  const base = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
-  const day = (n: number) => new Date(base - n * DAY);
-  // a date INSIDE the current calendar month (clamped to today) so MTD
-  // dashboard metrics are non-zero whenever the seed is run
-  const monthDay = (d: number) => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), Math.min(d, now.getUTCDate())));
 
   // ── chart of accounts (Ghana private-school layout) ──
   const CHART: { code: string; name: string; type: string; isBank?: boolean }[] = [
@@ -65,11 +54,43 @@ async function main() {
     { code: "5700", name: "Cleaning & Sanitation", type: "EXPENSE" },
     { code: "5900", name: "Miscellaneous", type: "EXPENSE" },
   ];
-  const A = new Map<string, string>();
-  for (const c of CHART) {
-    const row = await db.chartAccount.create({ data: { schoolId, code: c.code, name: c.name, type: c.type, isBank: c.isBank === true } });
-    A.set(c.code, row.id);
+
+  // chart of accounts: top-up semantics (observed 2026-12: a restored cluster
+  // held 27 accounts from an older layout without 5200/5400, which broke
+  // seed-budgets). Create only the missing codes — never skip a shortfall.
+  const existingRows = await db.chartAccount.findMany({ where: { schoolId }, select: { code: true } });
+  const have = new Set(existingRows.map((r) => r.code));
+  const missing = CHART.filter((c) => !have.has(c.code));
+  for (const c of missing) {
+    await db.chartAccount.create({ data: { schoolId, code: c.code, name: c.name, type: c.type, isBank: c.isBank === true } });
   }
+  // code → id map straight from the DB (covers pre-existing codes too)
+  const A = new Map<string, string>(
+    (await db.chartAccount.findMany({ where: { schoolId }, select: { id: true, code: true } })).map((a) => [a.code, a.id]),
+  );
+
+  // demo ledger (banks/journals/txns/recon): seed only when never seeded
+  const ledgerRows =
+    (await db.journalEntry.count({ where: { schoolId } })) + (await db.bankAccount.count({ where: { schoolId } }));
+  if (ledgerRows > 0) {
+    console.log(
+      missing.length > 0
+        ? `chart topped up (+${missing.length}: ${missing.map((c) => c.code).join(", ")}) — ledger already seeded, skipping`
+        : `already seeded (${have.size} accounts, ledger present) — skipping`,
+    );
+    return;
+  }
+
+  const bursar = await db.user.findUnique({ where: { email: "bursar@nyansapo.gh" } });
+  const byName = bursar?.fullName ?? "Bursar";
+
+  // UTC-midnight date n days ago
+  const now = new Date();
+  const base = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+  const day = (n: number) => new Date(base - n * DAY);
+  // a date INSIDE the current calendar month (clamped to today) so MTD
+  // dashboard metrics are non-zero whenever the seed is run
+  const monthDay = (d: number) => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), Math.min(d, now.getUTCDate())));
 
   // ── bank accounts ──
   const mainBank = await db.bankAccount.create({
