@@ -5,12 +5,31 @@
  * nav stay mounted, only the failing segment swaps to this panel) so one
  * broken widget never blanks the whole school console.
  * global-error.tsx is the last-resort variant for root-layout failures.
+ *
+ * 2026-12-17 incident follow-up: an open tab that survives a dev-server
+ * restart (safety-net typecheck revive, OOM kill + watchdog restart, or a
+ * production deploy) keeps fetching lazy chunks from the OLD manifest — the
+ * next next/dynamic import then throws "Failed to load chunk …", which is
+ * not a code bug and always heals on reload. The boundary now auto-reloads
+ * once for that error class (session-guarded, max one per 5 min so a real
+ * failure never loops), and the copy only mentions the support reference
+ * when a digest actually exists (client-side errors have none — "note the
+ * reference below" with nothing below misled the 00:09 reporter).
  * ────────────────────────────────────────────────────────────────────── */
 
 import { useEffect } from "react";
 import Link from "next/link";
 import { AlertTriangle, RefreshCw, Home } from "lucide-react";
 import { Button } from "@/components/ui/button";
+
+const CHUNK_RELOAD_KEY = "nyansapo:chunk-reload-at";
+const CHUNK_RELOAD_COOLDOWN_MS = 5 * 60 * 1000;
+
+/** Stale-manifest lazy-load failures (Turbopack + webpack phrasings). */
+function isChunkLoadFailure(message?: string): boolean {
+  if (!message) return false;
+  return /Failed to load chunk|Loading chunk \d+ failed|Loading CSS chunk \d+ failed|Importing a module script failed/i.test(message);
+}
 
 export default function SegmentError({
   error,
@@ -19,10 +38,23 @@ export default function SegmentError({
   error: Error & { digest?: string };
   reset: () => void;
 }) {
+  const chunkFailure = isChunkLoadFailure(error.message);
+
   useEffect(() => {
     // Server already logs the real cause; surface the digest for support.
     console.error("[nyansapo] segment error", error.digest ?? error.message);
-  }, [error]);
+    if (!chunkFailure) return;
+    // one self-heal per cooldown — a stale tab reloads itself clean, a
+    // genuinely broken view never reload-loops
+    try {
+      const last = Number(sessionStorage.getItem(CHUNK_RELOAD_KEY) ?? 0);
+      if (Date.now() - last < CHUNK_RELOAD_COOLDOWN_MS) return;
+      sessionStorage.setItem(CHUNK_RELOAD_KEY, String(Date.now()));
+      window.location.reload();
+    } catch {
+      /* private-browsing sessionStorage — fall through to the manual panel */
+    }
+  }, [error, chunkFailure]);
 
   return (
     <div
@@ -36,11 +68,21 @@ export default function SegmentError({
           </span>
           <div className="min-w-0">
             <h1 className="text-lg font-semibold leading-snug">
-              Something broke on this page
+              {chunkFailure ? "Nyansapo just refreshed itself" : "Something broke on this page"}
             </h1>
             <p className="mt-2 text-sm text-muted-foreground">
-              The rest of Nyansapo is still working. Retry this section first —
-              if it keeps failing, note the reference below and contact support.
+              {chunkFailure ? (
+                <>
+                  A new version was deployed while this page was open. It is
+                  reloading automatically — if it doesn’t come back in a few
+                  seconds, use Try again.
+                </>
+              ) : (
+                <>
+                  The rest of Nyansapo is still working. Retry this section first
+                  {error.digest ? " — if it keeps failing, note the reference below and contact support." : " — if it keeps failing, contact support."}
+                </>
+              )}
             </p>
           </div>
         </div>
