@@ -15,14 +15,15 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogClose } from "@/components/ui/dialog";
 import { ModuleHeader, LoadingBlock, EmptyState, StatCard, FormGrid } from "@/components/ui-helpers";
 import { canAny } from "@/lib/rbac";
 import { toast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 import {
-  Cctv as CctvIcon, Video, Plus, Maximize2, Pencil, Trash2, RefreshCcw, Radio,
+  Cctv as CctvIcon, Video, Plus, Maximize2, Minimize2, Pencil, Trash2, RefreshCcw, Radio,
   DoorOpen, Footprints, TriangleAlert, CircleCheck, CircleAlert, ShieldAlert, Clock3,
+  ZoomIn, ZoomOut, X,
 } from "lucide-react";
 
 const OPS = "/ops/cctv";
@@ -183,34 +184,18 @@ export function CampusCameras() {
         </CardContent>
       </Card>
 
-      {/* fullscreen view */}
+      {/* fullscreen view — fills the whole screen, zoom + pan enabled */}
       {expanded && (
         <Dialog open onOpenChange={(o) => !o && setExpanded(null)}>
-          <DialogContent className="max-w-3xl">
-            <DialogHeader>
-              <DialogTitle className="flex items-center gap-2">
-                <CctvIcon className="size-5" /> {expanded.name}
-              </DialogTitle>
-              <DialogDescription>
-                {expanded.zone ?? "General"} · {expanded.streamType === "SIMULATED" ? "simulated feed" : expanded.streamType.toLowerCase() + " stream"} ·{" "}
-                <span className={expanded.status === "ONLINE" ? "text-emerald-600 dark:text-emerald-300" : "text-red-600 dark:text-red-300"}>
-                  {expanded.status.toLowerCase()}
-                </span>
-                {expanded.lastSeenAt ? ` · seen ${fmtAgo(expanded.lastSeenAt)}` : ""}
-              </DialogDescription>
-            </DialogHeader>
-            <div className="overflow-hidden rounded-lg bg-slate-950">
-              <div className="aspect-video w-full">
-                <CameraFeed camera={expanded} />
-              </div>
-            </div>
-            {canManage && (
-              <DialogFooter>
-                <Button variant="outline" size="sm" className="min-h-9" onClick={() => { setEditDialog(expanded); setExpanded(null); }}>
-                  <Pencil className="size-4" /> Edit camera
-                </Button>
-              </DialogFooter>
-            )}
+          <DialogContent
+            showCloseButton={false}
+            className="top-0 left-0 h-[100dvh] max-h-[100dvh] w-full max-w-full sm:max-w-full translate-x-0 translate-y-0 flex flex-col gap-0 overflow-hidden overflow-y-hidden rounded-none border-0 p-0 bg-slate-950"
+          >
+            <CameraFullscreen
+              camera={expanded}
+              canManage={canManage}
+              onEdit={() => { setEditDialog(expanded); setExpanded(null); }}
+            />
           </DialogContent>
         </Dialog>
       )}
@@ -236,6 +221,244 @@ export function CampusCameras() {
           }}
         />
       )}
+    </div>
+  );
+}
+
+/* ── fullscreen single-camera view — fills the viewport, zoom + pan ── */
+function CameraFullscreen({ camera, canManage, onEdit }: {
+  camera: Camera;
+  canManage: boolean;
+  onEdit: () => void;
+}) {
+  const shellRef = useRef<HTMLDivElement>(null);
+  const [nativeFs, setNativeFs] = useState(false);
+
+  useEffect(() => {
+    const h = () => setNativeFs(!!document.fullscreenElement);
+    document.addEventListener("fullscreenchange", h);
+    return () => document.removeEventListener("fullscreenchange", h);
+  }, []);
+
+  const toggleNative = async () => {
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen();
+      else await shellRef.current?.requestFullscreen();
+    } catch {
+      toast({ title: "Native fullscreen blocked", description: "The browser refused it — the viewer already fills the whole page." });
+    }
+  };
+
+  return (
+    <div ref={shellRef} className="relative min-h-0 flex-1 overflow-hidden bg-slate-950">
+      <ZoomStage>
+        <CameraFeed camera={camera} />
+      </ZoomStage>
+
+      {/* overlay header */}
+      <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex items-start justify-between gap-3 bg-gradient-to-b from-black/70 to-transparent p-4 pr-4">
+        <div className="min-w-0">
+          <DialogTitle className="flex items-center gap-2 truncate text-base font-semibold text-white sm:text-lg">
+            <CctvIcon className="size-5 shrink-0" /> {camera.name}
+          </DialogTitle>
+          <DialogDescription className="mt-0.5 truncate text-xs text-white/70 sm:text-sm">
+            {camera.zone ?? "General"} · {camera.streamType === "SIMULATED" ? "simulated feed" : camera.streamType.toLowerCase() + " stream"} ·{" "}
+            <span className={camera.status === "ONLINE" ? "text-emerald-300" : "text-red-300"}>{camera.status.toLowerCase()}</span>
+            {camera.lastSeenAt ? ` · seen ${fmtAgo(camera.lastSeenAt)}` : ""}
+          </DialogDescription>
+        </div>
+        <div className="pointer-events-auto flex shrink-0 items-center gap-1.5">
+          {canManage && (
+            <Button size="sm" className="min-h-9 bg-white/15 text-white hover:bg-white/30" onClick={onEdit}>
+              <Pencil className="size-4" /> <span className="hidden sm:inline">Edit</span>
+            </Button>
+          )}
+          <Button
+            size="sm" aria-label="Toggle native fullscreen" className="min-h-9 bg-white/15 text-white hover:bg-white/30"
+            onClick={toggleNative}
+          >
+            {nativeFs ? <Minimize2 className="size-4" /> : <Maximize2 className="size-4" />}
+          </Button>
+          <DialogClose asChild>
+            <Button size="sm" aria-label="Close camera view" className="min-h-9 bg-white/15 text-white hover:bg-white/30">
+              <X className="size-4" />
+            </Button>
+          </DialogClose>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* zoomable stage — pinch / scroll / buttons zoom (1–6×), drag to pan,
+   double-tap resets; used by the fullscreen camera view */
+function ZoomStage({ children }: { children: React.ReactNode }) {
+  const stageRef = useRef<HTMLDivElement>(null);
+  const [zoom, setZoom] = useState(1);
+  const [pan, setPan] = useState({ x: 0, y: 0 });
+  const [size, setSize] = useState({ w: 0, h: 0 });
+  const [glide, setGlide] = useState(false); // smooth transition for button/wheel zooms
+  const ptrs = useRef(new Map<number, { x: number; y: number }>());
+  const gesture = useRef({
+    mode: null as "pan" | "pinch" | null,
+    startX: 0, startY: 0,
+    startPan: { x: 0, y: 0 },
+    startDist: 0, startZoom: 1,
+    startMid: { x: 0, y: 0 },
+  });
+  const lastTap = useRef(0);
+
+  const clampZoom = (z: number) => Math.min(6, Math.max(1, z));
+  const clampPan = (z: number, p: { x: number; y: number }) => {
+    if (z <= 1 || size.w === 0) return { x: 0, y: 0 };
+    const maxX = (size.w * (z - 1)) / 2;
+    const maxY = (size.h * (z - 1)) / 2;
+    return { x: Math.max(-maxX, Math.min(maxX, p.x)), y: Math.max(-maxY, Math.min(maxY, p.y)) };
+  };
+
+  const zoomTo = (z: number) => {
+    const nz = clampZoom(z);
+    setZoom(nz);
+    setPan((p) => (nz <= 1 ? { x: 0, y: 0 } : clampPan(nz, p)));
+  };
+
+  // pan is clamped at render time — no effect, no cascading renders
+  const safePan = zoom <= 1 ? { x: 0, y: 0 } : clampPan(zoom, pan);
+
+  // track stage size for pan clamping (rotation / resize safe)
+  useEffect(() => {
+    const el = stageRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setSize({ w: el.clientWidth, h: el.clientHeight }));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  // wheel zoom — native listener so the page doesn't scroll instead
+  useEffect(() => {
+    const el = stageRef.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      setGlide(true);
+      setZoom((z) => clampZoom(z * (e.deltaY < 0 ? 1.18 : 1 / 1.18)));
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, []);
+
+  const onPointerDown = (e: React.PointerEvent) => {
+    try { (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); } catch { /* capture is best-effort — gestures work without it */ }
+    ptrs.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    setGlide(false);
+    if (ptrs.current.size === 1) {
+      gesture.current = { ...gesture.current, mode: "pan", startX: e.clientX, startY: e.clientY, startPan: { ...safePan } };
+    } else if (ptrs.current.size === 2) {
+      const [a, b] = [...ptrs.current.values()];
+      gesture.current = {
+        mode: "pinch",
+        startDist: Math.hypot(a.x - b.x, a.y - b.y),
+        startZoom: zoom,
+        startMid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 },
+        startPan: { ...safePan },
+        startX: 0, startY: 0,
+      };
+    }
+  };
+
+  const onPointerMove = (e: React.PointerEvent) => {
+    if (!ptrs.current.has(e.pointerId)) return;
+    ptrs.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const g = gesture.current;
+    if (g.mode === "pan" && ptrs.current.size === 1) {
+      setPan({ x: g.startPan.x + (e.clientX - g.startX), y: g.startPan.y + (e.clientY - g.startY) });
+    } else if (g.mode === "pinch" && ptrs.current.size >= 2) {
+      const [a, b] = [...ptrs.current.values()];
+      const dist = Math.hypot(a.x - b.x, a.y - b.y);
+      const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+      setZoom(clampZoom(g.startZoom * (dist / (g.startDist || 1))));
+      setPan({ x: g.startPan.x + (mid.x - g.startMid.x), y: g.startPan.y + (mid.y - g.startMid.y) });
+    }
+  };
+
+  const onPointerUp = (e: React.PointerEvent) => {
+    ptrs.current.delete(e.pointerId);
+    const g = gesture.current;
+    if (ptrs.current.size === 1) {
+      // pinch → keep panning with the remaining finger
+      const [r] = [...ptrs.current.values()];
+      gesture.current = { ...g, mode: "pan", startX: r.x, startY: r.y, startPan: { ...safePan } };
+      return;
+    }
+    if (ptrs.current.size === 0) {
+      const wasPan = g.mode === "pan";
+      gesture.current.mode = null;
+      setGlide(true);
+      setPan((p) => clampPan(zoom, p));
+      // double-tap / double-click: reset when zoomed, punch in when not
+      const moved = Math.hypot(e.clientX - g.startX, e.clientY - g.startY);
+      const now = Date.now();
+      if (wasPan && moved < 8 && now - lastTap.current < 320) {
+        if (zoom > 1) { setZoom(1); setPan({ x: 0, y: 0 }); }
+        else zoomTo(2.5);
+        lastTap.current = 0;
+      } else if (wasPan && moved < 8) {
+        lastTap.current = now;
+      } else {
+        lastTap.current = 0;
+      }
+    }
+  };
+
+  return (
+    <div
+      ref={stageRef}
+      className={cn("absolute inset-0 touch-none select-none overflow-hidden", zoom > 1 && "cursor-grab active:cursor-grabbing")}
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={onPointerUp}
+      onPointerCancel={onPointerUp}
+    >
+      <div
+        className="size-full"
+        style={{
+          transform: `translate(${safePan.x}px, ${safePan.y}px) scale(${zoom})`,
+          transformOrigin: "center center",
+          transition: glide ? "transform 200ms ease-out" : undefined,
+        }}
+      >
+        {children}
+      </div>
+
+      {/* zoom controls — stay fixed above the feed while it zooms */}
+      <div className="absolute bottom-4 right-4 z-10 flex flex-col items-center gap-1.5" onPointerDown={(e) => e.stopPropagation()}>
+        <Button
+          size="icon" aria-label="Zoom in"
+          className="rounded-full bg-black/60 text-white hover:bg-black/80"
+          onClick={() => { setGlide(true); zoomTo(zoom * 1.5); }}
+        >
+          <ZoomIn className="size-4" />
+        </Button>
+        <Button
+          size="sm" aria-label="Reset zoom" title="Reset zoom"
+          className="min-w-11 rounded-full bg-black/60 px-2 text-xs tabular-nums text-white hover:bg-black/80"
+          onClick={() => { setGlide(true); setZoom(1); setPan({ x: 0, y: 0 }); }}
+        >
+          {Math.round(zoom * 100)}%
+        </Button>
+        <Button
+          size="icon" aria-label="Zoom out"
+          className="rounded-full bg-black/60 text-white hover:bg-black/80"
+          onClick={() => { setGlide(true); zoomTo(zoom / 1.5); }}
+        >
+          <ZoomOut className="size-4" />
+        </Button>
+      </div>
+
+      {/* gesture hint */}
+      <p className="pointer-events-none absolute bottom-4 left-4 z-10 hidden rounded-md bg-black/55 px-2.5 py-1.5 text-[11px] text-white/80 sm:block">
+        Pinch or scroll to zoom · drag to pan · double-tap to reset
+      </p>
     </div>
   );
 }

@@ -221,6 +221,20 @@ function ExamEditor({ exam, onOpenChange, onDone }: { exam: Exam | "new" | null;
     setQuestions((qs) => qs.map((q, j) => (j === i ? { ...blankQuestion(type), prompt: q.prompt, marks: q.marks } : q)));
   }
 
+  /* sticky-footer add: append the question, then glide the list to it */
+  const listRef = useRef<HTMLDivElement>(null);
+  const scrollToEnd = useRef(false);
+  function addQuestion() {
+    scrollToEnd.current = true;
+    setQuestions((qs) => [...qs, blankQuestion()]);
+  }
+  useEffect(() => {
+    if (scrollToEnd.current && listRef.current) {
+      scrollToEnd.current = false;
+      listRef.current.scrollTo({ top: listRef.current.scrollHeight, behavior: "smooth" });
+    }
+  }, [questions]);
+
   async function save() {
     if (!title.trim() || !subject.trim()) { toast({ title: "Title and subject are required" }); return; }
     setBusy(true);
@@ -239,11 +253,12 @@ function ExamEditor({ exam, onOpenChange, onDone }: { exam: Exam | "new" | null;
 
   return (
     <Dialog open={!!exam} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl max-h-[92vh] overflow-y-auto nice-scroll">
-        <DialogHeader>
+      <DialogContent className="max-w-2xl sm:max-w-2xl max-h-[92vh] p-0 gap-0 flex flex-col overflow-hidden overflow-y-hidden">
+        <DialogHeader className="shrink-0 border-b px-6 pt-6 pb-4 text-left">
           <DialogTitle>{exam && exam !== "new" ? "Edit exam" : "Create online exam"}</DialogTitle>
           <DialogDescription>Multiple choice, true/false and fill-in-the-blanks questions — marking is automatic.</DialogDescription>
         </DialogHeader>
+        <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto nice-scroll px-6 py-4">
         <div className="grid sm:grid-cols-2 gap-3">
           <div className="space-y-1.5">
             <Label>Title *</Label>
@@ -273,10 +288,7 @@ function ExamEditor({ exam, onOpenChange, onDone }: { exam: Exam | "new" | null;
           </div>
         </div>
         <div className="pt-2 space-y-3">
-          <div className="flex items-center justify-between">
-            <Label className="text-sm font-semibold">Questions ({questions.length})</Label>
-            <Button size="sm" variant="outline" className="h-7 gap-1" onClick={() => setQuestions((qs) => [...qs, blankQuestion()])}><Plus className="size-3.5" /> Add</Button>
-          </div>
+          <Label className="text-sm font-semibold">Questions ({questions.length})</Label>
           {questions.map((q, i) => {
             const blanks = q.prompt ? q.prompt.split("-").length - 1 : 0;
             const words = (q.blankAnswers ?? "").split(",").map((w) => w.trim()).filter(Boolean).length;
@@ -352,10 +364,17 @@ function ExamEditor({ exam, onOpenChange, onDone }: { exam: Exam | "new" | null;
             );
           })}
         </div>
-        <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
-          <Button onClick={save} disabled={busy} className="gap-1.5">{busy ? "Saving…" : <><CheckCircle2 className="size-4" /> Save draft</>}</Button>
-        </DialogFooter>
+        </div>
+        {/* sticky footer — the add-question button never scrolls out of view */}
+        <div className="flex shrink-0 flex-col gap-2 border-t bg-background px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
+          <Button variant="outline" onClick={addQuestion} className="min-h-9">
+            <Plus className="size-4" /> Add question
+          </Button>
+          <div className="flex flex-col-reverse gap-2 sm:flex-row">
+            <Button variant="outline" className="min-h-9" onClick={() => onOpenChange(false)}>Cancel</Button>
+            <Button onClick={save} disabled={busy} className="min-h-9 gap-1.5">{busy ? "Saving…" : <><CheckCircle2 className="size-4" /> Save draft</>}</Button>
+          </div>
+        </div>
       </DialogContent>
     </Dialog>
   );
