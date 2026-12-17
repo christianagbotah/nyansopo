@@ -8,6 +8,7 @@ import { nextOrderNo } from "@/lib/shop";
 import { rateLimit } from "@/lib/rate-limit";
 import { audit } from "@/lib/audit";
 import { hashPassword, verifyPassword } from "@/lib/password";
+import { APPRAISAL_CRITERIA } from "@/lib/appraisal-core";
 
 // ── GET /api/school/[id]/ops/portal?view=parent|student|staff
 //    Self-service portal data — strictly scoped to the signed-in account:
@@ -470,9 +471,27 @@ async function GET_impl(req: NextRequest, { params }: { params: Promise<{ id: st
     ]);
     const announcements = await db.announcement.findMany({ where: { schoolId }, orderBy: { postedAt: "desc" }, take: 6 });
     const school = await db.school.findUnique({ where: { id: schoolId }, select: { name: true, motto: true, town: true, region: true, phone: true } });
+    // wave 140 — the staff member's own appraisal (latest period first).
+    // Self-service: read the cycle, fill/save/submit the self-assessment,
+    // acknowledge after the head's review. Ownership is enforced by
+    // user.staffId — no appraisal.view permission needed.
+    const myAppraisals = await db.staffAppraisal.findMany({
+      where: { schoolId, staffId: st.id },
+      orderBy: { periodLabel: "desc" },
+    });
     const mask = (v?: string | null) => (v && v.length > 5 ? `${v.slice(0, 3)}${"•".repeat(v.length - 5)}${v.slice(-2)}` : v ? "••••" : null);
     return NextResponse.json({
       role: "STAFF", school, announcements,
+      appraisal: myAppraisals.map((a) => ({
+        id: a.id, periodLabel: a.periodLabel, status: a.status,
+        selfScores: a.selfScores ? JSON.parse(a.selfScores) : null,
+        selfAchievements: a.selfAchievements, selfChallenges: a.selfChallenges, selfGoals: a.selfGoals,
+        headScores: a.headScores ? JSON.parse(a.headScores) : null, headComment: a.headComment,
+        rating: a.rating, band: a.band,
+        reviewedByName: a.reviewedByName,
+        submittedAt: a.submittedAt?.toISOString() ?? null, reviewedAt: a.reviewedAt?.toISOString() ?? null,
+        acknowledgedAt: a.acknowledgedAt?.toISOString() ?? null,
+      })),
       staffduty: {
         recent: myAttRows.slice(0, 14).map((r) => ({
           date: r.date.toISOString().slice(0, 10), weekday: ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][r.date.getUTCDay()],
@@ -871,6 +890,48 @@ async function POST_impl(req: NextRequest, { params }: { params: Promise<{ id: s
     }
     const updated = await db.staff.update({ where: { id: st.id }, data: { smsNotify: enabled } });
     return NextResponse.json({ smsNotify: updated.smsNotify });
+  }
+
+  // ── staff self-service: the appraisal lifecycle for ONE'S OWN record
+  //    (wave 140 — save/submit the self-assessment, acknowledge the
+  //    head's review; every action is ownership-checked on user.staffId) ──
+  if (body.action === "appraisal.save-self" || body.action === "appraisal.submit-self" || body.action === "appraisal.acknowledge") {
+    if (!user.staffId) return NextResponse.json({ error: "This account is not linked to a staff record" }, { status: 403 });
+    const a = await db.staffAppraisal.findUnique({ where: { id: String(body.id ?? "") } });
+    if (!a || a.schoolId !== schoolId || a.staffId !== user.staffId) {
+      return NextResponse.json({ error: "Appraisal record not found" }, { status: 404 });
+    }
+    if (body.action === "appraisal.save-self" || body.action === "appraisal.submit-self") {
+      if (a.status !== "DRAFT") return NextResponse.json({ error: "Your self-assessment has already been submitted." }, { status: 400 });
+      const raw = (body.selfScores ?? {}) as Record<string, unknown>;
+      const scores: Record<string, number> = {};
+      for (const c of APPRAISAL_CRITERIA) {
+        const n = Number(raw[c.key]);
+        if (Number.isFinite(n) && n >= 1 && n <= 5) scores[c.key] = Math.round(n);
+      }
+      const complete = APPRAISAL_CRITERIA.every((c) => scores[c.key] != null);
+      if (body.action === "appraisal.submit-self" && !complete) {
+        return NextResponse.json({ error: "Score all seven criteria before submitting." }, { status: 400 });
+      }
+      const txt = (v: unknown) => (typeof v === "string" ? v.trim().slice(0, 3000) || null : null);
+      await db.staffAppraisal.update({
+        where: { id: a.id },
+        data: {
+          selfScores: Object.keys(scores).length ? JSON.stringify(scores) : undefined,
+          selfAchievements: body.selfAchievements !== undefined ? txt(body.selfAchievements) : undefined,
+          selfChallenges: body.selfChallenges !== undefined ? txt(body.selfChallenges) : undefined,
+          selfGoals: body.selfGoals !== undefined ? txt(body.selfGoals) : undefined,
+          ...(body.action === "appraisal.submit-self" ? { status: "SUBMITTED", submittedAt: new Date() } : {}),
+        },
+      });
+      await audit({ schoolId, actor: { id: user.id, fullName: user.fullName ?? "Staff", role: user.role }, action: body.action === "appraisal.submit-self" ? "APPROVE" : "UPDATE", entityType: "StaffAppraisal", entityId: a.id, entityLabel: a.periodLabel, summary: `Self-assessment ${body.action === "appraisal.submit-self" ? "submitted" : "saved"} from the staff hub` });
+      return NextResponse.json({ ok: true });
+    }
+    // acknowledge — the staff sign-off after the head's review
+    if (a.status !== "REVIEWED") return NextResponse.json({ error: "The head's review is not complete yet." }, { status: 400 });
+    await db.staffAppraisal.update({ where: { id: a.id }, data: { status: "ACKNOWLEDGED", acknowledgedAt: new Date() } });
+    await audit({ schoolId, actor: { id: user.id, fullName: user.fullName ?? "Staff", role: user.role }, action: "ISSUE", entityType: "StaffAppraisal", entityId: a.id, entityLabel: a.periodLabel, summary: "Appraisal acknowledged from the staff hub" });
+    return NextResponse.json({ ok: true });
   }
 
   // ── account.change-password — iEduPro manage_profile parity: any portal

@@ -8,6 +8,31 @@ this file is the curated record — the full commit log has the details.
 new heading of the form `## [vX.Y.Z] — YYYY-MM-DD` at the top of this file —
 release CI extracts exactly that section as the GitHub release notes.
 
+## Staff-development era — waves 140+ (2026-12-17)
+
+Completing the people story: the staff side gains the appraisal cycle
+that completes every GES staff file.
+
+### Added
+- **Staff Performance Appraisals (wave 140)** — the GES cycle, end to
+  end: `startCycle` bulk-creates a period for every active staff member
+  (idempotent per staff×period); self-assessment (seven criteria 1–5 +
+  achievements/challenges/goals) from the staff's own portal tab or
+  recorded by the head on their behalf; the head's review scores the
+  seven GES criteria — preparation & planning (15%), professional
+  competence (20%), punctuality & attendance (15%), learner performance
+  (15%), professional development (10%), conduct & relationships (15%),
+  school community life (10%) — weighted to a 1–5 rating and band
+  (Outstanding → Needs improvement); live evidence signals (attendance
+  & punctuality from the staff register incl. biometric clock-ins,
+  verified NTC CPD points) shown beside the scores and snapshotted
+  onto the record at review time; staff sign-off (acknowledge) closes
+  the cycle; an A4 print form with signature rows for the GES district
+  file; analytics (band distribution, average rating by unit, punctuality
+  watch-list). Lifecycle DRAFT → SUBMITTED → REVIEWED → ACKNOWLEDGED,
+  audit-trailed; ownership-checked self-service in the staff hub;
+  appraisal.view/manage RBAC (Growth package and above).
+
 ## Campus-intelligence era — waves 136–139 (2026-12-16)
 
 The school in the head's palm: hardware-grade attendance, the camera

@@ -39,7 +39,9 @@ export type ModuleId =
   | "timetable" | "counsel" | "shop" | "radar" | "billing" | "providers" | "setup"
   | "alumni"
   // wave 136/137/138 — biometric terminals, campus cameras & the head's command center
-  | "biometric" | "cctv" | "command";
+  | "biometric" | "cctv" | "command"
+  // wave 140 — the GES staff appraisal cycle
+  | "appraisal";
 
 /** Deep-link target within a module (iedupro nested navigation):
  *  tab — a named tab inside the module (e.g. daily → rates / recon)

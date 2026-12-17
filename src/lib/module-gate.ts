@@ -102,6 +102,8 @@ const OPS_MODULE: Record<string, string> = {
   biometric: "biometric",
   cctv: "cctv",
   command: "command",
+  // wave 140
+  appraisal: "appraisal",
 };
 
 /** Human labels for denial messages — only the modules a plan can LACK
@@ -121,6 +123,7 @@ const MODULE_LABELS: Record<string, string> = {
   staffduty: "Staff duties",
   biometric: "Biometric devices",
   cctv: "Campus cameras",
+  appraisal: "Staff appraisals",
   frontoffice: "Front office",
   momo: "MoMo live collections",
   accounts: "Accounts ledger",

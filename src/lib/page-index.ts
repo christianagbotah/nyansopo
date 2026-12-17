@@ -20,6 +20,7 @@ import {
   DoorOpen, CalendarClock, PhoneCall, Mailbox, CalendarRange, BellRing, FileBadge, Stamp, Gauge, GitMerge, History,
   Table2, Database, Globe, Newspaper, Image, Inbox, FileText, IdCard, Megaphone, BookPlus, UserCheck, Grid3x3,
   HandHeart, Radar, CreditCard, KeyRound, Rocket, HeartHandshake, Car, ArrowUpRight, Fingerprint, Cctv,
+  ClipboardCheck,
 } from "lucide-react";
 
 export type PageEntry = {
@@ -98,6 +99,9 @@ export const PAGE_INDEX: PageEntry[] = [
   /* wave 137 — the CCTV camera wall */
   { id: "pg-cctv-wall", label: "Campus Cameras", section: S.people, module: "cctv", perm: ["cctv.view"], icon: Cctv, keywords: ["cctv", "cameras", "surveillance", "live view", "security", "nvr", "hls", "mjpeg", "gate camera", "fullscreen"] },
   { id: "pg-staff-cover", label: "Cover & Substitutions", section: S.people, module: "staffduty", target: { tab: "cover" }, perm: ["staffduty.view"], icon: GitMerge, keywords: ["cover lesson", "absent teacher", "substitute", "substitution book"] },
+  /* wave 140 — the GES staff appraisal cycle */
+  { id: "pg-appraisal", label: "Staff Appraisals", section: S.people, module: "appraisal", perm: ["appraisal.view"], icon: ClipboardCheck, keywords: ["appraisal", "performance review", "staff rating", "ges", "self assessment", "annual review", "headteacher review", "band", "outstanding", "district file"] },
+  { id: "pg-hub-appraisal", label: "My Appraisal", section: S.people, module: "staffhub", target: { tab: "appraisal" }, perm: ["staffhub.self"], icon: ClipboardCheck, keywords: ["my appraisal", "my performance", "self assessment", "my rating", "sign off", "acknowledge review"] },
   { id: "pg-front-desk", label: "Front Desk Board", section: S.people, module: "frontoffice", target: { tab: "board" }, perm: ["frontoffice.view"], icon: BellRing, keywords: ["front desk", "reception", "gate", "today", "on site", "concierge"] },
   { id: "pg-visitors", label: "Visitors Book", section: S.people, module: "frontoffice", target: { tab: "visitors" }, perm: ["frontoffice.view"], icon: DoorOpen, keywords: ["visitor", "guest", "pass", "check in", "check out", "gate book", "who is on site"] },
   { id: "pg-appointments", label: "Appointments Book", section: S.people, module: "frontoffice", target: { tab: "appointments" }, perm: ["frontoffice.view"], icon: CalendarClock, keywords: ["meeting", "appointment", "schedule", "parent meeting", "book", "booking", "visitor", "accept", "decline", "reschedule", "headmaster"] },
@@ -386,4 +390,5 @@ export const MODULE_LABELS: Record<string, string> = {
   website: "Website", staffcpd: "NTC & CPD", counsel: "Guidance", alumni: "Graduation",
   radar: "Early-Warning", timetable: "Timetable", shop: "School Shop", setup: "Setup",
   billing: "Platform Billing", providers: "Providers", conduct: "Conduct",
+  appraisal: "Appraisals",
 };

@@ -286,6 +286,8 @@ model School {
   // ── wave 137 — campus cameras & the security event feed ──
   cctvCameras           CctvCamera[]
   cctvEvents            CctvEvent[]
+  // ── wave 140 — the GES staff appraisal cycle ──
+  staffAppraisals       StaffAppraisal[]
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -509,6 +511,7 @@ model Staff {
   leaveRequests  LeaveRequest[]
   biometricMappings BiometricMapping[]
   biometricPunches  BiometricPunch[] @relation("PunchStaff")
+  appraisals     StaffAppraisal[]
   dutySlots      DutyAssignment[]
   movements      StaffMovement[]
   coversMade     SubstitutionLog[] @relation("SubstituteStaff")
@@ -3127,6 +3130,51 @@ model BiometricSyncLog {
   createdAt  DateTime @default(now())
 
   @@index([schoolId, startedAt])
+}
+
+// ─────────────────────────────────────────────────────────────
+// STAFF PERFORMANCE APPRAISALS (wave 140 — the GES cycle)
+// The annual/termly appraisal every Ghanaian head runs for staff:
+// self-assessment, the head's scored review across seven criteria
+// (preparation, competence, punctuality, learner performance, CPD,
+// conduct, school-community life), weighted to an overall 1–5 rating
+// and band. Biometric punctuality/attendance and NTC CPD points are
+// auto-computed signals the head sees while scoring. Lifecycle:
+// DRAFT → SUBMITTED (self-assessment done) → REVIEWED (head scored)
+// → ACKNOWLEDGED (staff sign-off; the printed form goes to the GES
+// district file).
+// ─────────────────────────────────────────────────────────────
+model StaffAppraisal {
+  id          String   @id @default(cuid())
+  schoolId    String
+  school      School   @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  staffId     String
+  staff       Staff    @relation(fields: [staffId], references: [id], onDelete: Cascade)
+  periodLabel String // e.g. "2026/27 — Annual"
+  status      String   @default("DRAFT") // DRAFT | SUBMITTED | REVIEWED | ACKNOWLEDGED
+  // self-assessment (staff member fills; the head may assist on paper)
+  selfScores  String? // JSON {preparation,competence,punctuality,learners,development,conduct,community} 1–5
+  selfAchievements String?
+  selfChallenges   String?
+  selfGoals        String? // development goals for the next period
+  // head's assessment — the official GES record
+  headScores  String? // same shape as selfScores
+  headComment String?
+  rating      Float? // weighted overall, 1.00–5.00 (2dp)
+  band        String? // OUTSTANDING | VERY_GOOD | GOOD | AVERAGE | NEEDS_IMPROVEMENT
+  // auto-signal snapshots at review time (the printed form keeps them)
+  attendanceRate  Float? // % of school days clocked in
+  punctualityRate Float? // % of clock-ins by the GES 08:15 grace
+  cpdPoints       Float? // verified NTC points in the period
+  reviewedByName  String?
+  submittedAt    DateTime?
+  reviewedAt     DateTime?
+  acknowledgedAt DateTime?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@unique([schoolId, staffId, periodLabel])
+  @@index([schoolId, periodLabel])
 }
 
 // ─────────────────────────────────────────────────────────────

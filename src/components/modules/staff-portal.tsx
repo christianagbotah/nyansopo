@@ -10,9 +10,13 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
-import { UserRound, Receipt, Megaphone, Clock, BadgeCheck, CalendarDays, CalendarCheck, Wallet, TrendingDown, School, MessageSquareWarning, Plane } from "lucide-react";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
+import { Label } from "@/components/ui/label";
+import { UserRound, Receipt, Megaphone, Clock, BadgeCheck, CalendarDays, CalendarCheck, Wallet, TrendingDown, School, MessageSquareWarning, Plane, ClipboardCheck } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 import { toast } from "@/hooks/use-toast";
+import { APPRAISAL_CRITERIA, BAND_LABEL, STATUS_LABEL, type Band, type CriterionKey, type ScoreMap } from "@/lib/appraisal-core";
 
 type Allowance = { name: string; amountCents: number };
 type Payslip = {
@@ -20,8 +24,16 @@ type Payslip = {
   base: number; allowances: Allowance[]; gross: number; ssnit: number; paye: number;
   otherDeductions: Allowance[]; deductions: number; net: number; workingDays: number | null; daysPresent: number | null;
 };
+type MyAppraisal = {
+  id: string; periodLabel: string; status: string;
+  selfScores: Record<string, number> | null; selfAchievements: string | null; selfChallenges: string | null; selfGoals: string | null;
+  headScores: Record<string, number> | null; headComment: string | null;
+  rating: number | null; band: string | null; reviewedByName: string | null;
+  submittedAt: string | null; reviewedAt: string | null; acknowledgedAt: string | null;
+};
 type StaffData = {
   role: string; school: { name: string; motto: string | null; town: string; region: string; phone: string | null } | null;
+  appraisal?: MyAppraisal[];
   staffduty?: {
     recent: { date: string; weekday: string; status: string; clockIn: string | null; clockOut: string | null; note: string | null }[];
     stats: { marked: number; present: number; late: number; absent: number; leave: number; rate: number | null };
@@ -61,7 +73,7 @@ export function StaffPortal() {
   const [appliedTarget, setAppliedTarget] = useState<any>(null);
   if (navTarget !== appliedTarget) {
     setAppliedTarget(navTarget);
-    if (navTarget?.tab && ["profile", "payslips", "routine", "attendance", "notices"].includes(navTarget?.tab)) setTab(navTarget.tab);
+    if (navTarget?.tab && ["profile", "payslips", "routine", "attendance", "appraisal", "notices"].includes(navTarget?.tab)) setTab(navTarget.tab);
   }
   const [err, setErr] = useState<string | null>(null);
   const [payslip, setPayslip] = useState<Payslip | null>(null);
@@ -105,6 +117,7 @@ export function StaffPortal() {
           <TabsTrigger value="payslips">Payslips ({me.payslips.length})</TabsTrigger>
           {me.timetable.length > 0 && <TabsTrigger value="routine">My routine</TabsTrigger>}
           {data.staffduty && <TabsTrigger value="attendance">My attendance</TabsTrigger>}
+          {data.appraisal?.length ? <TabsTrigger value="appraisal">My appraisal</TabsTrigger> : null}
           <TabsTrigger value="notices">Notices {data.announcements?.length ? <span className="ml-1 inline-flex items-center justify-center rounded-full bg-primary px-1.5 min-w-4 h-4 text-[10px] font-bold text-primary-foreground">{data.announcements.length}</span> : null}</TabsTrigger>
         </TabsList>
 
@@ -314,6 +327,13 @@ export function StaffPortal() {
             </CardContent>
           </Card>
         </TabsContent>
+        {data.appraisal?.length ? (
+          <TabsContent value="appraisal" className="mt-3">
+            <MyAppraisalTab data={data.appraisal} schoolId={currentSchoolId!} onSaved={() => {
+              apiGet<StaffData>(`/api/school/${currentSchoolId}/ops/portal?view=staff`).then(setData).catch(() => undefined);
+            }} />
+          </TabsContent>
+        ) : null}
       </Tabs>
 
       {/* payslip detail */}
@@ -410,5 +430,146 @@ function SmsAlertsCard({ phone, initial }: { phone: string | null; initial: bool
         </p>
       </CardContent>
     </Card>
+  );
+}
+
+/* ── wave 140 — My appraisal: the staff member's own GES cycle ──
+ * Read the head's review, fill and submit the self-assessment,
+ * acknowledge the final appraisal. Strictly one's own record — the
+ * portal API ownership-checks every action on the linked staffId. */
+function MyAppraisalTab({ data, schoolId, onSaved }: { data: MyAppraisal[]; schoolId: string; onSaved: () => void }) {
+  const [sel, setSel] = useState(0);
+  const a = data[sel];
+  const [scores, setScores] = useState<ScoreMap>(a?.selfScores ?? {});
+  const [ach, setAch] = useState(a?.selfAchievements ?? "");
+  const [chal, setChal] = useState(a?.selfChallenges ?? "");
+  const [goals, setGoals] = useState(a?.selfGoals ?? "");
+  const [busy, setBusy] = useState(false);
+  const [dirty, setDirty] = useState(false);
+
+  // switching period resets the form to that record's stored state
+  useEffect(() => {
+    const next = data[sel];
+    setScores(next?.selfScores ?? {});
+    setAch(next?.selfAchievements ?? "");
+    setChal(next?.selfChallenges ?? "");
+    setGoals(next?.selfGoals ?? "");
+    setDirty(false);
+  }, [sel, data]);  
+
+  const complete = APPRAISAL_CRITERIA.every((c) => scores[c.key] != null);
+  const editable = a?.status === "DRAFT";
+
+  const act = async (action: string, extra: Record<string, unknown> = {}, okMsg: string) => {
+    setBusy(true);
+    try {
+      await apiPost(`/api/school/${schoolId}/ops/portal`, { action, id: a.id, ...extra });
+      toast({ title: okMsg });
+      setDirty(false);
+      onSaved();
+    } catch (e: any) {
+      toast({ title: "Action failed", description: e.message, variant: "destructive" });
+    } finally { setBusy(false); }
+  };
+
+  if (!a) return <EmptyState title="No appraisal on file" />;
+
+  return (
+    <div className="space-y-3">
+      {data.length > 1 && (
+        <div className="flex items-center gap-2">
+          <Select value={String(sel)} onValueChange={(v) => setSel(Number(v))}>
+            <SelectTrigger className="w-64"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              {data.map((x, i) => <SelectItem key={x.id} value={String(i)}>{x.periodLabel}</SelectItem>)}
+            </SelectContent>
+          </Select>
+        </div>
+      )}
+
+      <Card>
+        <CardHeader className="pb-2">
+          <CardTitle className="text-base flex flex-wrap items-center gap-2">
+            <ClipboardCheck className="size-4" /> {a.periodLabel}
+            <Badge variant="outline">{STATUS_LABEL[a.status] ?? a.status}</Badge>
+            {a.band && <Badge className="bg-primary text-primary-foreground">{BAND_LABEL[a.band as Band]} · {a.rating?.toFixed(2)}</Badge>}
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {a.status === "DRAFT" && (
+            <p className="text-sm text-muted-foreground rounded-lg border bg-secondary/30 p-3">
+              Score yourself honestly on the seven criteria and add your narrative — the head reviews it with your live punctuality, attendance and CPD evidence.
+            </p>
+          )}
+          {a.status === "SUBMITTED" && (
+            <p className="text-sm text-muted-foreground rounded-lg border bg-amber-500/10 p-3">
+              Your self-assessment is in — {a.reviewedByName ? `${a.reviewedByName}` : "the head"} is reviewing. You'll see the result here.
+            </p>
+          )}
+
+          {/* criteria — self column editable while DRAFT, head's column read-only */}
+          <div className="rounded-lg border">
+            <div className="grid grid-cols-[1fr_auto_auto] gap-2 border-b bg-secondary/50 px-3 py-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+              <span>Criterion (weight)</span><span className="w-20 text-center">Self</span><span className="w-20 text-center">Head</span>
+            </div>
+            {APPRAISAL_CRITERIA.map((c) => (
+              <div key={c.key} className="grid grid-cols-[1fr_auto_auto] items-center gap-2 border-b last:border-0 px-3 py-2">
+                <div className="min-w-0">
+                  <p className="text-sm font-medium truncate">{c.label} <span className="text-muted-foreground font-normal">({c.weight}%)</span></p>
+                  <p className="text-[11px] text-muted-foreground truncate">{c.hint}</p>
+                </div>
+                <Select value={scores[c.key] != null ? String(scores[c.key]) : ""} disabled={!editable || busy} onValueChange={(v) => { setScores({ ...scores, [c.key]: Number(v) }); setDirty(true); }}>
+                  <SelectTrigger className="w-20" aria-label={`${c.label} self score`}><SelectValue placeholder="—" /></SelectTrigger>
+                  <SelectContent>{[1, 2, 3, 4, 5].map((n) => <SelectItem key={n} value={String(n)}>{n}</SelectItem>)}</SelectContent>
+                </Select>
+                <div className="w-20 text-center tabular-nums font-semibold">{a.headScores?.[c.key] ?? "—"}</div>
+              </div>
+            ))}
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-3">
+            <div>
+              <Label htmlFor="ap-ach">Achievements</Label>
+              <Textarea id="ap-ach" className="mt-1" rows={3} value={ach} disabled={!editable || busy} onChange={(e) => { setAch(e.target.value); setDirty(true); }} placeholder="Classes, results, initiatives…" />
+            </div>
+            <div>
+              <Label htmlFor="ap-chal">Challenges</Label>
+              <Textarea id="ap-chal" className="mt-1" rows={3} value={chal} disabled={!editable || busy} onChange={(e) => { setChal(e.target.value); setDirty(true); }} placeholder="Resources, class sizes, workload…" />
+            </div>
+            <div>
+              <Label htmlFor="ap-goals">Development goals</Label>
+              <Textarea id="ap-goals" className="mt-1" rows={3} value={goals} disabled={!editable || busy} onChange={(e) => { setGoals(e.target.value); setDirty(true); }} placeholder="Courses, practices, responsibilities…" />
+            </div>
+          </div>
+
+          {a.headComment && (
+            <div className="rounded-lg border p-3">
+              <p className="text-xs font-semibold uppercase text-muted-foreground mb-1">Head's remarks{a.reviewedByName ? ` — ${a.reviewedByName}` : ""}</p>
+              <p className="text-sm whitespace-pre-wrap">{a.headComment}</p>
+            </div>
+          )}
+
+          {(a.status === "DRAFT" || a.status === "REVIEWED") && (
+            <div className="flex flex-wrap gap-2">
+              {a.status === "DRAFT" && (
+                <>
+                  <Button variant="outline" disabled={busy} onClick={() => act("appraisal.save-self", { selfScores: scores, selfAchievements: ach, selfChallenges: chal, selfGoals: goals }, "Self-assessment saved")}>
+                    Save draft{dirty ? " •" : ""}
+                  </Button>
+                  <Button disabled={busy || !complete} title={complete ? undefined : "Score all seven criteria first"} onClick={() => act("appraisal.submit-self", { selfScores: scores, selfAchievements: ach, selfChallenges: chal, selfGoals: goals }, "Self-assessment submitted")}>
+                    Submit for review
+                  </Button>
+                </>
+              )}
+              {a.status === "REVIEWED" && (
+                <Button disabled={busy} onClick={() => act("appraisal.acknowledge", {}, "Appraisal acknowledged")}>
+                  I have seen this review — acknowledge
+                </Button>
+              )}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+    </div>
   );
 }

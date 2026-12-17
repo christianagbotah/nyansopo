@@ -84,6 +84,8 @@ const GROWTH_MODULES = [
   // wave 136/137 — biometric terminals & the camera wall are campus
   // infrastructure: Growth-tier (multi-terminal schools, boarding sites)
   "biometric", "cctv",
+  // wave 140 — the GES staff appraisal cycle rides the staff suite
+  "appraisal",
 ] as const;
 
 const ASSOCIATION_MODULES = [...GROWTH_MODULES, "association", "radar", "emis", "providers"];

@@ -574,6 +574,27 @@ export const HELP_ARTICLES: HelpArticle[] = [
     ],
     tips: ["A staff member can be enrolled on several terminals (gate + staff room) — map each device's ID separately; the first punch of the day is the clock-in regardless of which terminal read the finger."],
   },
+  {
+    id: "staff-appraisals",
+    title: "The staff appraisal cycle (GES)",
+    summary: "Self-assessment, the head's seven-criteria review with live evidence, banded ratings and the printed form for the district file.",
+    section: "staff",
+    module: "appraisal",
+    audience: ["Head"],
+    minutes: 3,
+    steps: [
+      "People → Staff Appraisals → Start cycle: label the period (e.g. “2026/27 — Annual”) — a draft record is created for every active staff member; existing records for that period are left untouched.",
+      "Each staff member fills their self-assessment from My Staff Portal → My appraisal: seven criteria scored 1–5 plus achievements, challenges and goals, then Submit for review. (The head can also record it on their behalf — the common paper-form practice.)",
+      "Open any record to review: the live evidence strip shows attendance, punctuality (from the staff register — biometric clock-ins included) and verified CPD points for the current term, right beside the scores.",
+      "Score all seven criteria, add your remarks and Complete review — the weighted rating and band (Outstanding → Needs improvement) are computed and the evidence is snapshotted onto the record for the printed form.",
+      "The staff member acknowledges from their portal (or you record the sign-off) — the cycle row turns to Signed off.",
+      "Print form produces the A4 appraisal sheet with particulars, the evidence snapshot, both score columns, the head's remarks and signature rows — ready for the GES district file.",
+    ],
+    tips: [
+      "The Analytics tab shows the band distribution, average rating by unit and who needs punctuality attention — useful when the district director asks for the school-wide picture.",
+      "Evidence signals inform the review, they never replace the head's judgement — the print form records the numbers the rating was made on.",
+    ],
+  },
 
   // ── Communication ───────────────────────────────────────────────────────
   {

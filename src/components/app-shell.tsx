@@ -83,6 +83,7 @@ const StaffDaily = dynamic(() => import("@/components/modules/staff-daily").then
 const BiometricDevices = dynamic(() => import("@/components/modules/biometric-devices").then((m: any) => m.BiometricDevices), { loading: () => <ModuleSkeleton /> });
 const CampusCameras = dynamic(() => import("@/components/modules/cctv").then((m: any) => m.CampusCameras), { loading: () => <ModuleSkeleton /> });
 const CommandCenter = dynamic(() => import("@/components/modules/command-center").then((m: any) => m.CommandCenter), { loading: () => <ModuleSkeleton /> });
+const StaffAppraisals = dynamic(() => import("@/components/modules/appraisal").then((m: any) => m.StaffAppraisals), { loading: () => <ModuleSkeleton /> });
 const TimetableIntel = dynamic(() => import("@/components/modules/timetable-intel").then((m: any) => m.TimetableIntel), { loading: () => <ModuleSkeleton /> });
 const FrontOffice = dynamic(() => import("@/components/modules/front-office").then((m: any) => m.FrontOffice), { loading: () => <ModuleSkeleton /> });
 const Certificates = dynamic(() => import("@/components/modules/certificates").then((m: any) => m.Certificates), { loading: () => <ModuleSkeleton /> });
@@ -134,6 +135,7 @@ const SCHOOL_NAV: NavItem[] = [
   { id: "staffduty", label: "Staff Attendance & Duty", icon: Footprints, section: "People" },
   { id: "biometric", label: "Attendance Devices", icon: Fingerprint, section: "People" },
   { id: "staffcpd", label: "NTC Licences & CPD", icon: BadgeCheck, section: "People" },
+  { id: "appraisal", label: "Staff Appraisals", icon: ClipboardCheck, section: "People" },
   { id: "frontoffice", label: "Front Office", icon: DoorOpen, section: "People" },
   { id: "fees", label: "Fees & Billing", icon: Banknote, section: "Finance" },
   { id: "momo", label: "MoMo & Payment Links", icon: SmartphoneNfc, section: "Finance" },
@@ -1359,6 +1361,7 @@ export function AppShell() {
           <div className="mx-auto max-w-7xl">
             <PageTransition moduleKey={module}>
             {module === "command" && show("command") ? <CommandCenter /> :
+             module === "appraisal" && show("appraisal") ? <StaffAppraisals /> :
              module === "association" && assocScope ? <AssociationPortal /> :
              module === "students" && show("students") ? <Students /> :
              module === "admissions" && show("admissions") ? <Admissions /> :

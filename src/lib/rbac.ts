@@ -94,6 +94,9 @@ export const PERMISSIONS: PermDef[] = [
   { id: "biometric.manage", label: "Register terminals, map staff to device IDs & run syncs", group: "Staff Operations" },
   // Campus cameras (wave 137 — CCTV live view & security events)
   { id: "cctv.view", label: "View the camera wall & security events", group: "Campus & Security" },
+  // Staff performance appraisals (wave 140 — the GES cycle)
+  { id: "appraisal.view", label: "View the staff appraisal cycle & records", group: "Staff Operations" },
+  { id: "appraisal.manage", label: "Run appraisal cycles, score reviews & record sign-offs", group: "Staff Operations" },
   { id: "cctv.manage", label: "Register cameras, zones & stream settings", group: "Campus & Security" },
   // Front office (wave 29 — the front desk books)
   { id: "frontoffice.view", label: "View visitors book, appointments, call log, postal register & events", group: "Front Office" },
@@ -311,6 +314,7 @@ export const PERM_IMPLIES: Record<string, string[]> = {
   "staffduty.manage": ["staffduty.view"],
   "biometric.manage": ["biometric.view"],
   "cctv.manage": ["cctv.view"],
+  "appraisal.manage": ["appraisal.view"],
   "staffcpd.manage": ["staffcpd.view"],
   "frontoffice.manage": ["frontoffice.view"],
   "certificates.manage": ["certificates.view"],
@@ -408,6 +412,7 @@ export const MODULE_PERMS: Record<string, string[]> = {
   staffduty: ["staffduty.view"],
   biometric: ["biometric.view"],
   cctv: ["cctv.view"],
+  appraisal: ["appraisal.view"],
   staffcpd: ["staffcpd.view"],
   emis: ["emis.manage"],
   frontoffice: ["frontoffice.view"],
@@ -500,4 +505,6 @@ export const DEEPLINK_MODULES = [
   "setup", "shop",
   // wave 136/137/138 — biometric terminals, campus cameras & the command center
   "biometric", "cctv", "command",
+  // wave 140 — the GES staff appraisal cycle
+  "appraisal",
 ];
