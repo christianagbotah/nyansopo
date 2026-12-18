@@ -57,7 +57,10 @@ jobs:
       - name: Extract release notes from CHANGELOG.md
         # the runbook (deploy/README §6) says: at release time, the current
         # era section gets copied into a "## [vX.Y.Z] — date" heading —
-        # this pulls that section out as the draft release's body
+        # this pulls that section out as the draft release's body.
+        # NB: job default working-directory is desktop/ — repo-root paths
+        # must be workspace-absolute (fourth v1.0.0 run: windows built the
+        # NSIS installer fine, then awk couldn't see CHANGELOG.md)
         if: startsWith(github.ref, 'refs/tags/')
         shell: bash
         run: |
@@ -65,8 +68,8 @@ jobs:
           awk -v ver="$TAG" '
             /^## / { p = ($0 ~ "\\[v?" ver "\\]") ? 1 : 0; next }
             p { print }
-          ' CHANGELOG.md > RELEASE_NOTES.md
-          [ -s RELEASE_NOTES.md ] || echo "(no CHANGELOG.md section for v${TAG} — see CHANGELOG.md)" > RELEASE_NOTES.md
+          ' "${GITHUB_WORKSPACE}/CHANGELOG.md" > "${GITHUB_WORKSPACE}/RELEASE_NOTES.md"
+          [ -s "${GITHUB_WORKSPACE}/RELEASE_NOTES.md" ] || echo "(no CHANGELOG.md section for v${TAG} — see CHANGELOG.md)" > "${GITHUB_WORKSPACE}/RELEASE_NOTES.md"
 
       - name: Attach artifacts to release
         uses: softprops/action-gh-release@v2

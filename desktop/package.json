@@ -3,6 +3,8 @@
   "version": "1.0.0",
   "private": true,
   "description": "Nyansapo — School Management native desktop shell (Electron wrapping the hosted web app)",
+  "author": "Lightworld Tech <support@lightworldtech.com>",
+  "homepage": "https://app.lightworldtech.com",
   "main": "main.js",
   "scripts": {
     "start": "electron .",
