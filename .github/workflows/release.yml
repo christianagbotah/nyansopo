@@ -16,6 +16,12 @@ on:
 env:
   NYANSAPO_APP_ORIGIN: ${{ vars.NYANSAPO_APP_ORIGIN || 'https://app.lightworldtech.com' }}
 
+# the attach steps create the draft release with the default GITHUB_TOKEN —
+# without contents:write the upload fails with "Resource not accessible
+# by integration" (first v1.0.0 run, android job 2026-12-18)
+permissions:
+  contents: write
+
 jobs:
   desktop:
     name: Desktop (${{ matrix.os }})
@@ -44,8 +50,9 @@ jobs:
       - name: Build installers
         # pin the electron-builder major: desktop/electron-builder.yml was
         # authored against v25 (linux.desktop et al.); npx must not drift to
-        # a newer major with a breaking config schema
-        run: npx --yes electron-builder@25.6.0 --publish never
+        # a newer major with a breaking config schema. NB: v25 ends at
+        # 25.1.8 — ^25.6.0 never existed (second v1.0.0 run).
+        run: npx --yes electron-builder@25.1.8 --publish never
 
       - name: Extract release notes from CHANGELOG.md
         # the runbook (deploy/README §6) says: at release time, the current
