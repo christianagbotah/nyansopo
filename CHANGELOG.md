@@ -8,6 +8,60 @@ this file is the curated record — the full commit log has the details.
 new heading of the form `## [vX.Y.Z] — YYYY-MM-DD` at the top of this file —
 release CI extracts exactly that section as the GitHub release notes.
 
+## [v1.0.0] — 2026-12-18
+
+First production release. Nyansapo — the School Management Cloud for
+Ghana — goes live: the complete school in one system, from the front
+gate to the district file.
+
+### The platform at 1.0.0
+- **The founding contract, kept** — everything the legacy CI3/iEduPro
+  systems did, rebuilt properly: admissions (wizard, bulk, portraits),
+  fees & billing (structures, daily rates, discounts, arrears chase,
+  clone-term), attendance, gradebook, BECE-style results & report cards
+  (30/70, positions, best-six aggregate, 3 sheet styles + verbatim
+  legacy print templates), role-scoped portals for head, teacher,
+  cashier, bursar, parent, student and staff (full RBAC console).
+- **Academics** — GES / Cambridge / IB curriculum framework library
+  (291 strands) with framework-aligned lesson notes & SBA, results
+  governance (submit → approve → lock), promotion board & rollover,
+  transcripts, exam timetable & invigilation dockets, exam hall
+  seating planner, online exams (all question types + live monitor),
+  homework, WAEC candidacy, GES EMIS annual return, NTC/CPD licences.
+- **Money** — MoMo collections through Hubtel, Paystack and
+  Flutterwave; payment plans (installments — the Ghanaian way);
+  receipts in six styles with the cedi glyph guaranteed; double-entry
+  accounts, budgets, fiscal years, receivables, drive-list debtors
+  board, collection-efficiency rankings, shop & inventory, coupons.
+- **People** — staff registers, biometric attendance (ZKTeco terminals
+  via the campus bridge), leave, duty, cover, payroll, CPD, and the
+  GES staff appraisal cycle (seven weighted criteria, self-assessment,
+  review, sign-off, A4 district form); guardian portals & bulk
+  provisioning, Open Day, alumni, counselling, health & SHEP,
+  discipline, clubs, boarding (houses → dorms → beds), transport
+  fleet, conductor portal, library with fines.
+- **Campus intelligence** — the head's Command Center (one screen that
+  carries the whole day), the CCTV camera wall with fullscreen &
+  zoom, timetabled bells + AI Emergency Command & multilingual PA,
+  Early-Warning Radar, exam paper studio, report-card remark writer,
+  voice studio, Ask-Nyansapo copilot on every page.
+- **Channels & resilience** — WhatsApp & SMS channels (Hubtel,
+  ARKESEL, Termii) for receipts, absence alerts, results & bills;
+  offline data pack with a hardened sync loop; installable PWA and
+  true native shells (Android APK + Windows/macOS/Linux desktop
+  installers) built by release CI.
+- **The SaaS** — signup wizard → tenant provisioning (database per
+  school), plans & subscriptions billed on confirmed MoMo payment,
+  trial enforcement, tenant subdomains, public school websites at
+  `/site/{code}`, Help Center with 34 in-app guides (real
+  screenshots), audit trail, platform billing console.
+- **Production posture** — turn-key deploy kit (bootstrap, systemd,
+  Caddy), post-deploy smoke kit (14 black-box probes), daily backups
+  with restore drills, scrypt password hashing, session lockout &
+  graceful expiry UX, Content-Security-Policy, rate limits, webhook
+  signature verification, hot-path indexes, CI on every push (lint +
+  typecheck + build + env readiness).
+
 ## Staff-development era — waves 140+ (2026-12-17)
 
 Completing the people story: the staff side gains the appraisal cycle
