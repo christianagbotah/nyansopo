@@ -123,9 +123,25 @@ jobs:
             cp app/build/outputs/apk/debug/app-debug.apk ../nyansapo-debug.apk
           fi
 
+      - name: Extract release notes from CHANGELOG.md
+        # same extraction as the desktop jobs — all four attach steps carry
+        # body_path so the draft release's body lands deterministically no
+        # matter which job creates the release first (v1.0.0 run: the
+        # bodyless android attach won the race and the notes were lost)
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: bash
+        run: |
+          TAG="${GITHUB_REF_NAME#v}"
+          awk -v ver="$TAG" '
+            /^## / { p = ($0 ~ "\\[v?" ver "\\]") ? 1 : 0; next }
+            p { print }
+          ' "${GITHUB_WORKSPACE}/CHANGELOG.md" > "${GITHUB_WORKSPACE}/RELEASE_NOTES.md"
+          [ -s "${GITHUB_WORKSPACE}/RELEASE_NOTES.md" ] || echo "(no CHANGELOG.md section for v${TAG} — see CHANGELOG.md)" > "${GITHUB_WORKSPACE}/RELEASE_NOTES.md"
+
       - name: Attach APK to release
         uses: softprops/action-gh-release@v2
         if: startsWith(github.ref, 'refs/tags/')
         with:
+          body_path: RELEASE_NOTES.md
           files: nyansapo-*.apk
           draft: true
