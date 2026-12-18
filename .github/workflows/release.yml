@@ -42,7 +42,10 @@ jobs:
         run: printf '%s' "$NYANSAPO_APP_ORIGIN" > app-origin.txt
 
       - name: Build installers
-        run: npx --yes electron-builder --publish never
+        # pin the electron-builder major: desktop/electron-builder.yml was
+        # authored against v25 (linux.desktop et al.); npx must not drift to
+        # a newer major with a breaking config schema
+        run: npx --yes electron-builder@25.6.0 --publish never
 
       - name: Extract release notes from CHANGELOG.md
         # the runbook (deploy/README §6) says: at release time, the current
