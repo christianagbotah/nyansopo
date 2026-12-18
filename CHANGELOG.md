@@ -8,6 +8,29 @@ this file is the curated record — the full commit log has the details.
 new heading of the form `## [vX.Y.Z] — YYYY-MM-DD` at the top of this file —
 release CI extracts exactly that section as the GitHub release notes.
 
+## Pocket-alerts era — waves 142+ (2026-12-18)
+
+The school can now reach the pocket: push alerts land on the device with
+the app closed.
+
+### Added
+- **Pocket Alerts (wave 142)** — standard VAPID Web Push behind the
+  notification bell's "Pocket alerts" toggle: payment collections
+  (₵ amount, learner, receipt, balance — to `fees.view` users, the
+  recording cashier excluded), visitor arrivals (to the visited staff
+  member's portal account, alongside the existing SMS/email/bell
+  channels), and emergency declarations (to every signed-in user of the
+  school, overriding everything). Focused windows receive the alert as
+  an in-page toast; closed/backgrounded browsers get an OS notification
+  whose click focuses the app and opens the deep link. Expired
+  subscriptions are pruned automatically (404/410); re-subscribing a
+  device upserts in place; subscriptions bind to the session user, so a
+  device can never be registered into someone else's pocket. Push-only
+  service-worker mode (`/sw.js?mode=push`) keeps the worker testable in
+  dev without any fetch interception (the stale-chunk hazard stays
+  closed). Chrome/Edge desktop, Android Chrome, iOS 16.4+ installed PWA;
+  env-configured VAPID keys (deploy/README "Pocket alerts").
+
 ## [v1.0.0] — 2026-12-18
 
 First production release. Nyansapo — the School Management Cloud for

@@ -6,9 +6,11 @@
 // fallback. Every item is permission-gated server-side, so the bell only ever
 // offers actions the signed-in role can actually perform.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Bell, Package, Percent, Banknote, NotebookPen, ShieldCheck, Inbox, MessageSquare, DoorOpen, CalendarClock } from "lucide-react";
+import { Bell, Package, Percent, Banknote, NotebookPen, ShieldCheck, Inbox, MessageSquare, DoorOpen, CalendarClock, Smartphone, BellOff } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { apiGet, apiPost } from "@/lib/api";
+import { toast } from "@/hooks/use-toast";
+import { pocketAlertsSupported, enablePocketAlerts, disablePocketAlerts, onPocketAlert, rememberPocketAlert } from "@/lib/push-client";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
@@ -104,6 +106,84 @@ export function NotificationBell() {
     setOpen(false);
   };
 
+  // ── wave 142 — Pocket Alerts (Web Push) ──
+  // The bell owns the toggle: on = this device's subscription is stored;
+  // a focused window receives pushes as postMessage and toasts them (the
+  // OS notification is suppressed by the worker to avoid double banners).
+  const [pocket, setPocket] = useState<{ state: "unknown" | "on" | "off" | "unsupported"; mine: number }>({ state: "unknown", mine: 0 });
+  const [pocketBusy, setPocketBusy] = useState(false);
+
+  const refreshPocket = useCallback(() => {
+    if (!currentSchoolId || !session) return;
+    if (!pocketAlertsSupported()) {
+      setPocket({ state: "unsupported", mine: 0 });
+      return;
+    }
+    apiGet<{ publicKey: string; mine: number }>(`/api/push?schoolId=${currentSchoolId}`)
+      .then((r) => setPocket({ state: r.mine > 0 ? "on" : "off", mine: r.mine }))
+      .catch(() => {/* offline — keep whatever we knew */});
+  }, [currentSchoolId, session?.id]);
+
+  useEffect(() => { refreshPocket(); }, [refreshPocket]);
+  useEffect(() => { if (open) refreshPocket(); }, [open, refreshPocket]);
+
+  // focused-window pocket alerts → toast + remember (E2E evidence + a
+  // "last alert" trace even when the user missed the toast)
+  useEffect(() => {
+    if (!session) return;
+    if (!pocketAlertsSupported()) return;
+    return onPocketAlert((a) => {
+      rememberPocketAlert(a);
+      toast({
+        title: a.title,
+        description: a.body || undefined,
+        variant: a.severity === "danger" ? "destructive" : undefined,
+      });
+    });
+  }, [session?.id]);
+
+  const enablePocket = async () => {
+    if (!currentSchoolId) return;
+    setPocketBusy(true);
+    try {
+      const { publicKey } = await apiGet<{ publicKey: string; mine: number }>(`/api/push?schoolId=${currentSchoolId}`);
+      await enablePocketAlerts(publicKey, currentSchoolId);
+      toast({ title: "Pocket alerts on", description: "This device now receives school alerts even when Nyansapo is closed." });
+      const r = await apiGet<{ mine: number }>(`/api/push?schoolId=${currentSchoolId}`);
+      setPocket({ state: "on", mine: r.mine });
+    } catch (e: any) {
+      toast({ title: "Pocket alerts not enabled", description: String(e?.message ?? e), variant: "destructive" });
+      refreshPocket();
+    } finally {
+      setPocketBusy(false);
+    }
+  };
+
+  const disablePocket = async () => {
+    setPocketBusy(true);
+    try {
+      await disablePocketAlerts();
+      setPocket((p) => ({ ...p, state: "off", mine: 0 }));
+      toast({ title: "Pocket alerts off", description: "This device will no longer receive push alerts." });
+    } finally {
+      setPocketBusy(false);
+    }
+  };
+
+  const testPocket = async () => {
+    setPocketBusy(true);
+    try {
+      const r = await apiPost<{ sent: number; recipients: number; pruned?: number }>("/api/push", { action: "test", schoolId: currentSchoolId });
+      if (r.sent > 0) toast({ title: "Test alert sent", description: "It should appear on this device any second." });
+      else toast({ title: "No device received the test", description: r.pruned ? "The stored subscription had expired and was cleaned up — turn pocket alerts on again." : "Turn pocket alerts on for this device and try again.", variant: "destructive" });
+      refreshPocket();
+    } catch (e: any) {
+      toast({ title: "Test failed", description: String(e?.message ?? e), variant: "destructive" });
+    } finally {
+      setPocketBusy(false);
+    }
+  };
+
   // association officers and portal-only accounts have no school bell
   if (!session || !currentSchoolId) return null;
 
@@ -171,6 +251,37 @@ export function NotificationBell() {
             })
           )}
         </div>
+        {pocket.state !== "unsupported" && (
+          <div className="px-4 py-2.5 border-t border-border flex items-center gap-2.5 bg-muted/40">
+            <Smartphone className="size-4 text-muted-foreground shrink-0" aria-hidden />
+            <div className="min-w-0 flex-1">
+              <div className="text-xs font-medium leading-tight">Pocket alerts</div>
+              <div className="text-[10px] text-muted-foreground leading-tight mt-0.5">
+                {pocket.state === "on"
+                  ? `${pocket.mine} device${pocket.mine > 1 ? "s" : ""} subscribed`
+                  : "Get school alerts with the app closed"}
+              </div>
+            </div>
+            {pocket.state === "on" ? (
+              <>
+                <Button size="sm" variant="outline" className="h-7 text-xs" disabled={pocketBusy} onClick={testPocket}>
+                  Test
+                </Button>
+                <Button
+                  size="sm" variant="ghost" className="h-7 w-7 p-0 text-muted-foreground"
+                  disabled={pocketBusy} onClick={disablePocket}
+                  title="Turn pocket alerts off" aria-label="Turn pocket alerts off"
+                >
+                  <BellOff className="size-3.5" />
+                </Button>
+              </>
+            ) : (
+              <Button size="sm" variant="outline" className="h-7 text-xs" disabled={pocketBusy} onClick={enablePocket}>
+                Turn on
+              </Button>
+            )}
+          </div>
+        )}
       </PopoverContent>
     </Popover>
   );

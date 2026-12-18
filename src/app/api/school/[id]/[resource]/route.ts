@@ -12,6 +12,7 @@ import { sanitizeMethodParts, type CollectMethodPart } from "@/lib/daily-billing
 import { nextInvoiceNo, nextReceiptNo, nextStudentIndex } from "@/lib/codes";
 import { effectiveValue } from "@/lib/discounts";
 import { storeMedia } from "@/lib/media";
+import { pushSchool, cedis } from "@/lib/push";
 import { isCurriculumKey } from "@/lib/curricula";
 import { assertResultsComputable, assertResultsEditable } from "@/lib/result-approval";
 import { postPayment } from "@/lib/accounting";
@@ -673,6 +674,16 @@ async function POST_impl(req: NextRequest, { params }: { params: Promise<{ id: s
         // part, Cr Advances for the overpayment credit). Idempotent by receipt
         // no; a ledger hiccup never blocks the receipt.
         await postPayment(payment, { earnedCents: amt, advanceCents: excess });
+        // wave 142 — pocket alert to the money-watchers (actor excluded — the
+        // person who recorded it already knows). Fire-and-forget: a push
+        // hiccup must never delay the receipt.
+        pushSchool(db, schoolId, {
+          title: `${cedis(requested)} collected`,
+          body: `${inv.student.firstName} ${inv.student.lastName} · ${inv.invoiceNo} · receipt ${payment.receiptNo} · balance ${cedis(Math.max(0, inv.totalCents - inv.discountCents - paid))}`,
+          url: "/",
+          tag: "payment",
+          severity: "info",
+        }, { perms: ["fees.view"], excludeUserKey: user.id }).catch(() => {});
         // bank the overpayment as prepaid credit (running balance = Σ signed rows)
         if (excess > 0) {
           const agg = await db.studentCredit.aggregate({ where: { schoolId, studentId: inv.studentId }, _sum: { amountCents: true } });

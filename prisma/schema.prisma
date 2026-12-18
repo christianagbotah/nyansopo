@@ -1850,6 +1850,26 @@ model SirenTone {
   @@index([schoolId])
 }
 
+// ── wave 142 — Pocket Alerts (Web Push) ─────────────────────────────
+// One row per subscribed device. The endpoint is the browser's push
+// subscription URL (unique per subscription; re-subscribing the same
+// device upserts). userKey is User.id — the session user that granted
+// permission, so fan-out can filter by effective permissions and the
+// user can manage ("Send a test alert") their own devices only.
+model PushSubscription {
+  id        String   @id @default(cuid())
+  schoolId  String
+  userKey   String
+  endpoint  String   @unique
+  p256dh    String // user public key from the subscription keys
+  auth      String // auth secret from the subscription keys
+  userAgent String?
+  lastError String? // last send failure reason (404/410 rows are pruned instead)
+  createdAt DateTime @default(now())
+
+  @@index([schoolId, userKey])
+}
+
 // ─────────────────────────────────────────────────────────────
 // BACKLOG E — DATABASE BACKUP / RESTORE (CI3 admin/backup parity)
 // CI3: dbutil->backup → ./backup/database_backup/db-*.sql with

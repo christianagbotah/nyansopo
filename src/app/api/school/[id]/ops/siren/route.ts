@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { opsAuth } from "@/lib/ops-auth";
 import { audit } from "@/lib/audit";
 import { sendSms } from "@/lib/sms";
+import { pushSchool } from "@/lib/push";
 
 // ── School siren & bell management (wave 55 · 60 custom tones · 61 Siren Pro) ──
 // Timetabled rings (assembly, change of lesson, break, closing) plus a live
@@ -539,9 +540,21 @@ async function POST_impl(req: NextRequest, { params }: { params: Promise<{ id: s
       } catch { failed++; }
     }
 
+    // wave 142 — pocket alert to EVERY signed-in user of the school. An
+    // emergency overrides opt-outs and permission filters — the point is
+    // that the whole compound hears it, including the phones in pockets.
+    const pocket = await pushSchool(db, schoolId, {
+      title: `EMERGENCY — ${meta.label}`,
+      body: message.slice(0, 220),
+      url: "/",
+      tag: "emergency",
+      severity: "danger",
+    });
+
     return NextResponse.json({
       ok: true, event, message, label,
       staffAlerted: { total: staff.length, smsSent: sent, smsFailed: failed },
+      pocketAlert: { devices: pocket.recipients, delivered: pocket.sent },
     });
   }
 

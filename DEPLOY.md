@@ -132,6 +132,30 @@ any NVR/gateway via the `heartbeat` action (status flips write the
 security feed). Keep streams on the school LAN; the registry stores only
 the URL.
 
+## Pocket alerts (Web Push — wave 142)
+
+Signed-in users can switch on **Pocket alerts** from the notification
+bell: payment collections, visitor arrivals and emergency declarations
+reach the device even with the app closed. Transport is standard VAPID
+Web Push — Chrome/Edge desktop, Android Chrome, and iOS 16.4+ when the
+app is installed to the homescreen. The Capacitor shells (WebView) have
+no push API yet — an FCM plugin is the planned follow-up for those.
+
+**Keys (do this before rollout):** generate a VAPID keypair once and put
+it in the environment so every tenant shares one sender identity:
+
+```bash
+npx web-push generate-vapid-keys   # once, then:
+# NYANSAPO_VAPID_PUBLIC_KEY=...
+# NYANSAPO_VAPID_PRIVATE_KEY=...
+```
+
+If the variables are absent the server generates a keypair per tenant
+database and persists it (subscriptions keep working, but each tenant
+gets a distinct sender identity) — fine for evaluation, set the env vars
+for production. Rotating keys invalidates existing subscriptions; users
+simply re-enable pocket alerts on the bell.
+
 ## Troubleshooting
 
 | Symptom | First check |

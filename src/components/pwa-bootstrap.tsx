@@ -65,20 +65,23 @@ export function PwaBootstrap() {
     };
   }, [setOnline]);
 
-  // register service worker (production builds only). In dev the SW's
-  // /_next/static/ caching would serve STALE Turbopack chunks — filenames are
-  // reused while their content changes on every edit, so an old chunk (e.g.
-  // pre-currency-sweep "GH₵" text) hydrates against fresh SSR HTML and crashes
-  // with a hydration mismatch. Through the https preview gateway the browser
-  // is NOT on localhost, so dev must not rely on the SW's own IS_DEV guard:
-  // we skip registration AND heal any SW an earlier visit left behind.
+  // register service worker. Production gets the full offline worker
+  // ("/sw.js"). Dev registers "/sw.js?mode=push" — the same file in
+  // PUSH_ONLY mode: push handlers work end-to-end through the preview
+  // gateway, while install/activate/fetch are skipped entirely so nothing
+  // is ever cached in dev (the stale-Turbopack-chunk hazard that kept the
+  // SW off in dev before wave 142 — filenames are reused while their
+  // content changes on every edit, so a cached chunk would hydrate STALE
+  // CODE against fresh SSR HTML and crash with a hydration mismatch).
+  // The ?mode=push registration replaces any stray full registration from
+  // an earlier production visit on the same origin.
   useEffect(() => {
     if (!("serviceWorker" in navigator)) return;
     if (process.env.NODE_ENV === "production") {
       navigator.serviceWorker.register("/sw.js").catch(() => {});
       return;
     }
-    navigator.serviceWorker.getRegistrations().then((rs) => rs.forEach((r) => r.unregister())).catch(() => {});
+    navigator.serviceWorker.register("/sw.js?mode=push").catch(() => {});
     if (window.caches) window.caches.keys().then((ks) => ks.forEach((k) => window.caches.delete(k))).catch(() => {});
   }, []);
 

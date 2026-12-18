@@ -6,6 +6,7 @@ import { getUser, canOperateSchool } from "@/lib/session";
 import { canAny } from "@/lib/rbac";
 import { sendSms } from "@/lib/sms";
 import { sendEmail } from "@/lib/email";
+import { pushToUsers } from "@/lib/push";
 import { genApptCode, newDecisionToken, apptDecisionLink, teachingClash, staffFreeWindows, nextFreeHint } from "@/lib/appointments";
 
 // ── Front Office (wave 29 — the front desk books; wave 72 — the booking ──
@@ -698,6 +699,18 @@ async function POST_impl(req: NextRequest, { params }: { params: Promise<{ id: s
       // in-app — the bell derives the "visitor waiting for you" item from this
       // ON_SITE row (see /api/notifications); the flag records that it fired
       alert.inApp = true;
+      // wave 142 — pocket alert to the visited staff member's portal account
+      // (SMS/email cover staff without a login; push covers their phone)
+      const portalUser = await db.user.findFirst({ where: { staffId: staff.id }, select: { id: true } });
+      if (portalUser) {
+        pushToUsers(db, schoolId, [portalUser.id], {
+          title: "Visitor at the front desk",
+          body: `${name} — ${catLabel} — is here to see you. Purpose: ${purpose}. Pass ${passNo}.`,
+          url: "/",
+          tag: "visitor",
+          severity: "warning",
+        }).catch(() => {});
+      }
       await db.visitor.update({
         where: { id: row.id },
         data: { alertedSms: alert.sms !== "FAILED" && alert.sms !== "SKIPPED", alertedEmail: alert.email !== "FAILED" && alert.email !== "SKIPPED", alertedInApp: true },
