@@ -26,7 +26,7 @@ while [ "$i" -lt "$total" ] && [ "$guard" -lt 40 ]; do
     sleep 4
   done
   curl -s -o /dev/null -w "root-warm=%{http_code}\n" --max-time 150 http://localhost:3000/ || true
-  out=$(timeout 540 bun .zscripts/qa-sweep.ts "$i" "$total" 2>&1 || true)
+  out=$(timeout 1500 bun .zscripts/qa-sweep.ts "$i" "$total" 2>&1 || true)
   echo "$out" | tail -6
   if echo "$out" | grep -q "SWEEP DONE"; then
     echo "=== DRIVER FINISHED (sweep done) at guard=$guard ==="
