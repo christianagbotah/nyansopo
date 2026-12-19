@@ -2,6 +2,7 @@
    Run: bun prisma/seed.ts
 */
 import { PrismaClient } from "@prisma/client";
+import { hashPassword } from "../src/lib/password";
 
 const db = new PrismaClient();
 
@@ -637,6 +638,10 @@ async function main() {
   await db.user.create({ data: { email: "head.gka@nyansapo.gh", password: pw, fullName: "Mrs. Josephine Agyemang", phone: "+233 24 400 1190", role: "SCHOOL_ADMIN", title: "Headteacher — Great Kings Adenta (Main)", schoolId: schools.GKA.id } });
   await db.user.create({ data: { email: "teacher@nyansapo.gh", password: pw, fullName: "Mr. Isaac Boateng", phone: "+233 20 888 4455", role: "TEACHER", title: "Class Teacher — Basic 4 Gold, Golden Excellence Academy", schoolId: schools.GEA.id } });
   await db.user.create({ data: { email: "bursar@nyansapo.gh", password: pw, fullName: "Mr. Patrick Quaye", phone: "+233 24 555 6677", role: "ACCOUNTANT", title: "Bursar — Golden Excellence Academy", schoolId: schools.GEA.id } });
+  // wave 144 — the platform operator (SYSTEM_ADMIN) was previously only seeded
+  // by the stale pre-control-plane seed-saas.ts, so fresh reseeds left the
+  // Platform Operator Console without a login. Seed it here (hashed — wave 82).
+  await db.user.create({ data: { email: "platform@nyansapo.gh", password: await hashPassword(pw), fullName: "Nyansapo Platform Operator", phone: "+233 24 000 9000", role: "SYSTEM_ADMIN", title: "Platform Operator — Nyansapo" } });
 
   // update studentsOnRoll
   for (const code of Object.keys(schools)) {

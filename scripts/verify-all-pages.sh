@@ -22,11 +22,10 @@ mkdir -p agent-ctx
 
 ensure_server() {
   if ! curl -s -o /dev/null --max-time 3 http://127.0.0.1:3000 2>/dev/null; then
-    # direct start (not bun run dev): lower heap cap so a memory-hungry compile
-    # crashes ITSELF (recoverable) instead of triggering a kernel OOM kill that
-    # takes down the browser session too
-    setsid nohup env DATABASE_URL='postgresql://nyansapo@127.0.0.1:5433/nyansapo?schema=public' AUTH_TRUST_HEADER=1 SESSION_SECRET='nyansapo-sandbox-dev-secret-01' NEXT_PUBLIC_DEMO_MODE=1 NODE_OPTIONS='--max-old-space-size=1024' node node_modules/.bin/next dev -p 3000 > /dev/null 2>&1 < /dev/null &
-    for i in $(seq 1 120); do
+    # canonical start (bun run dev) — heavy routes are pre-warmed by the
+    # operator before the sweep, so restarts hit the Turbopack cache cheaply
+    setsid nohup env DATABASE_URL='postgresql://nyansapo@127.0.0.1:5433/nyansapo?schema=public' bun run dev > /dev/null 2>&1 < /dev/null &
+    for i in $(seq 1 150); do
       curl -s -o /dev/null --max-time 3 http://127.0.0.1:3000 2>/dev/null && return 0
       sleep 1
     done
@@ -35,21 +34,25 @@ ensure_server() {
 }
 
 login_head() {
+  # already signed in as head with a live page? keep the session.
+  local ok=$($AB eval "(() => { try { const st = JSON.parse(localStorage.getItem('nyansapo-store')||'{}').state||{}; return (st.session && st.session.email === 'head@nyansapo.gh' && document.body.innerText.length > 100) ? 'yes' : 'no' } catch(e) { return 'no' } })()" 2>/dev/null)
+  if [ "$ok" = "yes" ]; then return 0; fi
   local attempt
   for attempt in 1 2 3; do
+    ensure_server
     $AB open http://localhost:3000/ > /dev/null 2>&1
     sleep 1
     $AB eval "localStorage.clear(); 'c'" > /dev/null 2>&1
     $AB reload > /dev/null 2>&1
     $AB wait --fn "!!Array.from(document.querySelectorAll('button')).find(b => b.textContent.trim() === 'Sign in')" --timeout 30000 > /dev/null 2>&1
     $AB eval "Array.from(document.querySelectorAll('button')).find(b => b.textContent.trim() === 'Sign in').click(); 'c'" > /dev/null 2>&1
-    $AB wait --fn "!!Array.from(document.querySelectorAll('button')).find(b => b.textContent.includes('Administrator · Level 2'))" --timeout 30000 > /dev/null 2>&1
-    $AB eval "Array.from(document.querySelectorAll('button')).find(b => b.textContent.includes('Administrator · Level 2')).click(); 'c'" > /dev/null 2>&1
-    sleep 2
-    # some flows need an explicit submit after the quick-fill
-    $AB eval "(() => { const b = Array.from(document.querySelectorAll('button')).find(b => b.textContent.trim() === 'Sign in'); if (b) { b.click(); return 'clicked' } return 'no-btn' })()" > /dev/null 2>&1
+    $AB wait --fn "!!document.querySelector('input[type=email], input[autocomplete], form input')" --timeout 20000 > /dev/null 2>&1
+    # deterministic credential fill — no quick-fill button hunting
+    $AB eval "(() => { const em = document.querySelector('input[type=email]') || document.querySelector('form input'); const inputs = Array.from(document.querySelectorAll('input')); const pw = document.querySelector('input[type=password]') || inputs.find(i => i.type === 'password' || (i !== em && i.offsetParent)); if (em) { const s = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set; s.call(em, 'head@nyansapo.gh'); em.dispatchEvent(new Event('input', { bubbles: true })); } if (pw) { const s = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set; s.call(pw, 'nyansapo'); pw.dispatchEvent(new Event('input', { bubbles: true })); } return 'filled' })()" > /dev/null 2>&1
+    sleep 1
+    $AB eval "(() => { const b = Array.from(document.querySelectorAll('button')).find(b => b.textContent.trim() === 'Sign in'); if (b) b.click(); return 'submitted' })()" > /dev/null 2>&1
     $AB wait --fn "(() => { try { const st = JSON.parse(localStorage.getItem('nyansapo-store')||'{}').state||{}; return !!st.session } catch(e) { return false } })()" --timeout 30000 > /dev/null 2>&1
-    local ok=$($AB eval "(() => { try { const st = JSON.parse(localStorage.getItem('nyansapo-store')||'{}').state||{}; return st.session ? 'yes' : 'no' } catch(e) { return 'no' } })()" 2>/dev/null)
+    ok=$($AB eval "(() => { try { const st = JSON.parse(localStorage.getItem('nyansapo-store')||'{}').state||{}; return st.session ? 'yes' : 'no' } catch(e) { return 'no' } })()" 2>/dev/null)
     if [ "$ok" = "yes" ]; then sleep 2; return 0; fi
     echo "  [login] attempt $attempt failed — retrying" >&2
     sleep 3
@@ -80,9 +83,13 @@ settle() {
 }
 
 guard() {
-  AVAIL=$(free -m | awk '/^Mem:/{print $7}')
-  if [ "$AVAIL" -lt 700 ]; then
-    echo "  [memory guard] avail=${AVAIL}MB — restarting dev server" >&2
+  # Restart ONLY on actual server death. A memory-based restart here would
+  # kill mid-compile Turbopack cache entries and force expensive recompiles.
+  UP=$(curl -s -o /dev/null --max-time 3 http://127.0.0.1:3000 2>/dev/null && echo yes || echo no)
+  if [ "$UP" != "yes" ]; then
+    echo "  [guard] server down — closing browser, restarting, re-login" >&2
+    $AB close > /dev/null 2>&1
+    pkill -9 -f chrome > /dev/null 2>&1
     pkill -9 -f "next dev" 2>/dev/null; pkill -9 -f next-server 2>/dev/null
     sleep 2
     ensure_server
