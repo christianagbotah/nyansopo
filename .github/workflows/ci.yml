@@ -56,3 +56,18 @@ jobs:
         # surfaces the gate's report without failing the pipeline. Real
         # deploys run `bun run check:prod` with production env and MUST pass.
         run: bun scripts/check-prod.mjs || true
+
+      # Publish the standalone server as a CI artifact. The 4 GB sandbox
+      # cannot finish `next build` locally (Turbopack's native compile memory
+      # exceeds the box), so module testing against the production bundle
+      # downloads this artifact instead. .next/standalone already contains
+      # .next/static and public/ (copied by the build script).
+      - name: Package standalone server
+        run: tar -czf nyansapo-standalone.tar.gz .next/standalone
+
+      - name: Upload standalone artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: nyansapo-standalone
+          path: nyansapo-standalone.tar.gz
+          retention-days: 7
