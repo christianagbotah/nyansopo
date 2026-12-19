@@ -1,0 +1,127 @@
+== headteacher (head@nyansapo.gh) auth=200
+   OK 4571B /api/context
+   OK(guard-400) /api/notifications
+   OK 5726B /api/school/cmxuyyiby000zq2run2ghbgd1/dashboard
+   OK 95635B /api/school/cmxuyyiby000zq2run2ghbgd1/students?status=ACTIVE
+   OK 2199B /api/school/cmxuyyiby000zq2run2ghbgd1/ops/overview
+   OK 1178B /api/school/cmxuyyiby000zq2run2ghbgd1/ops/attendance?action=register&date=2026-12-19
+   OK 18716B /api/school/cmxuyyiby000zq2run2ghbgd1/ops/finance
+   OK 20398B /api/school/cmxuyyiby000zq2run2ghbgd1/ops/payroll
+   OK(guard-400) /api/school/cmxuyyiby000zq2run2ghbgd1/ops/reports
+   OK 28127B /api/school/cmxuyyiby000zq2run2ghbgd1/ops/inventory
+   OK 9695B /api/school/cmxuyyiby000zq2run2ghbgd1/ops/library
+   OK 62363B /api/school/cmxuyyiby000zq2run2ghbgd1/ops/transport
+   OK 13886B /api/school/cmxuyyiby000zq2run2ghbgd1/ops/discipline
+   OK 8196B /api/school/cmxuyyiby000zq2run2ghbgd1/ops/frontoffice
+   OK 1443B /api/school/cmxuyyiby000zq2run2ghbgd1/ops/homework
+   OK 3579B /api/school/cmxuyyiby000zq2run2ghbgd1/ops/counsel
+   OK 13943B /api/school/cmxuyyiby000zq2run2ghbgd1/ops/health
+   OK 35125B /api/school/cmxuyyiby000zq2run2ghbgd1/ops/boarding
+   OK 8673B /api/school/cmxuyyiby000zq2run2ghbgd1/ops/clubs
+   OK 4179B /api/school/cmxuyyiby000zq2run2ghbgd1/ops/alumni
+   OK 2911B /api/school/cmxuyyiby000zq2run2ghbgd1/ops/emis
+   OK 28659B /api/school/cmxuyyiby000zq2run2ghbgd1/ops/audit
+   OK 5025B /api/school/cmxuyyiby000zq2run2ghbgd1/ops/website
+   OK 2139B /api/school/cmxuyyiby000zq2run2ghbgd1/ops/cctv
+   OK 15669B /api/school/cmxuyyiby000zq2run2ghbgd1/ops/timetable
+   OK 4349B /api/school/cmxuyyiby000zq2run2ghbgd1/ops/exams
+   OK 12651B /api/school/cmxuyyiby000zq2run2ghbgd1/ops/graduation
+   OK 3996B /api/school/cmxuyyiby000zq2run2ghbgd1/ops/waec
+   OK 31285B /api/school/cmxuyyiby000zq2run2ghbgd1/ops/curriculum
+   OK 40182B /api/school/cmxuyyiby000zq2run2ghbgd1/ops/certificates
+   OK 2848B /api/school/cmxuyyiby000zq2run2ghbgd1/ops/shop
+   OK 5810B /api/school/cmxuyyiby000zq2run2ghbgd1/ops/staffduty
+   OK 9801B /api/school/cmxuyyiby000zq2run2ghbgd1/ops/staffcpd
+   OK 19186B /api/school/cmxuyyiby000zq2run2ghbgd1/ops/appraisal
+   OK 7355B /api/school/cmxuyyiby000zq2run2ghbgd1/ops/biometric
+   OK 4171B /api/school/cmxuyyiby000zq2run2ghbgd1/ops/academic-control
+   OK 32767B /api/school/cmxuyyiby000zq2run2ghbgd1/ops/early-warning
+   OK 17285B /api/school/cmxuyyiby000zq2run2ghbgd1/ops/receivables
+   OK 9478B /api/school/cmxuyyiby000zq2run2ghbgd1/ops/discounts
+   OK 9638B /api/school/cmxuyyiby000zq2run2ghbgd1/ops/payment-plans
+   OK 1102B /api/school/cmxuyyiby000zq2run2ghbgd1/ops/messages
+   OK 13980B /api/school/cmxuyyiby000zq2run2ghbgd1/ops/sms
+   OK 160B /api/school/cmxuyyiby000zq2run2ghbgd1/ops/email
+   OK(guard-405) /api/school/cmxuyyiby000zq2run2ghbgd1/ops/exam-studio
+   OK 3080B /api/school/cmxuyyiby000zq2run2ghbgd1/ops/exam-timetable
+   OK 828B /api/school/cmxuyyiby000zq2run2ghbgd1/ops/exam-hall
+   OK 10469B /api/school/cmxuyyiby000zq2run2ghbgd1/ops/accounts
+   OK 3699B /api/school/cmxuyyiby000zq2run2ghbgd1/ops/budget
+   OK 2339B /api/school/cmxuyyiby000zq2run2ghbgd1/ops/sessions
+   FAIL-000 /api/school/cmxuyyiby000zq2run2ghbgd1/ops/classes
+   FAIL-000 /api/school/cmxuyyiby000zq2run2ghbgd1/ops/parents
+   FAIL-000 /api/school/cmxuyyiby000zq2run2ghbgd1/ops/admissions
+   FAIL-000 /api/school/cmxuyyiby000zq2run2ghbgd1/ops/office
+   FAIL-000 /api/school/cmxuyyiby000zq2run2ghbgd1/ops/command
+   FAIL-000 /api/school/cmxuyyiby000zq2run2ghbgd1/ops/theme
+   FAIL-000 /api/school/cmxuyyiby000zq2run2ghbgd1/ops/siren
+   FAIL-000 /api/school/cmxuyyiby000zq2run2ghbgd1/ops/sync
+   FAIL-000 /api/school/cmxuyyiby000zq2run2ghbgd1/ops/subdomain
+   FAIL-000 /api/school/cmxuyyiby000zq2run2ghbgd1/ops/term-close
+   FAIL-000 /api/school/cmxuyyiby000zq2run2ghbgd1/ops/drivelist
+   FAIL-000 /api/school/cmxuyyiby000zq2run2ghbgd1/ops/ai-collections
+   FAIL-000 /api/school/cmxuyyiby000zq2run2ghbgd1/ops/ai-remark
+   FAIL-000 /api/school/cmxuyyiby000zq2run2ghbgd1/ops/curriculum-framework
+   FAIL-000 /api/saas/state?schoolId=cmxuyyiby000zq2run2ghbgd1
+== cashier (cashier@nyansapo.gh) auth=000
+   AUTH-FAILED
+== teacher (teacher@nyansapo.gh) auth=000
+   AUTH-FAILED
+== conductor (conductor@nyansapo.gh) auth=000
+   AUTH-FAILED
+== librarian (librarian@nyansapo.gh) auth=000
+   AUTH-FAILED
+== staff (staff@nyansapo.gh) auth=000
+   AUTH-FAILED
+== parent (parent@nyansapo.gh) auth=000
+   AUTH-FAILED
+== student (student@nyansapo.gh) auth=000
+   AUTH-FAILED
+== proprietor (proprietor@nyansapo.gh) auth=000
+   AUTH-FAILED
+== zonal-rep (zone.adenta@nyansapo.gh) auth=000
+   AUTH-FAILED
+== national (national@nyansapo.gh) auth=000
+   AUTH-FAILED
+== super-admin (super@nyansapo.gh) auth=000
+   AUTH-FAILED
+ROLE MATRIX DONE
+== cashier (cashier@nyansapo.gh) auth=200
+   OK 4545B /api/context
+   OK 42754B /api/school/cmxuyyiby000zq2run2ghbgd1/ops/cashier
+   OK 206595B /api/school/cmxuyyiby000zq2run2ghbgd1/ops/daily
+   OK 95635B /api/school/cmxuyyiby000zq2run2ghbgd1/students?status=ACTIVE
+   DENIED-403 /api/school/cmxuyyiby000zq2run2ghbgd1/ops/attendance?action=register&date=2026-12-19
+== teacher (teacher@nyansapo.gh) auth=200
+   OK 4553B /api/context
+   OK 1443B /api/school/cmxuyyiby000zq2run2ghbgd1/ops/homework
+   OK 1178B /api/school/cmxuyyiby000zq2run2ghbgd1/ops/attendance?action=register&date=2026-12-19
+== conductor (conductor@nyansapo.gh) auth=200
+   OK 4557B /api/context
+   OK 62363B /api/school/cmxuyyiby000zq2run2ghbgd1/ops/transport
+   DENIED-403 /api/school/cmxuyyiby000zq2run2ghbgd1/ops/scanner
+== librarian (librarian@nyansapo.gh) auth=200
+   OK 4531B /api/context
+   OK 9695B /api/school/cmxuyyiby000zq2run2ghbgd1/ops/library
+== staff (staff@nyansapo.gh) auth=200
+   OK 4529B /api/context
+   DENIED-403 /api/school/cmxuyyiby000zq2run2ghbgd1/ops/staffduty
+   DENIED-403 /api/school/cmxuyyiby000zq2run2ghbgd1/ops/staffcpd
+== parent (parent@nyansapo.gh) auth=200
+   OK 4529B /api/context
+== student (student@nyansapo.gh) auth=200
+   OK 4499B /api/context
+== proprietor (proprietor@nyansapo.gh) auth=200
+   OK 5385B /api/context
+   OK 235B /api/saas/state?schoolId=cmxuyyiby000zq2run2ghbgd1
+   DENIED-403 /api/school/cmxuyyiby000zq2run2ghbgd1/ops/overview
+   DENIED-403 /api/school/cmxuyyiby000zq2run2ghbgd1/ops/rbac
+== zonal-rep (zone.adenta@nyansapo.gh) auth=200
+   OK 5367B /api/context
+   FAIL-404 /api/association/students
+== national (national@nyansapo.gh) auth=200
+   OK 7909B /api/context
+   FAIL-404 /api/association/students
+== super-admin (super@nyansapo.gh) auth=429
+   AUTH-FAILED
+ROLE MATRIX PART2 DONE

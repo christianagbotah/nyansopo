@@ -1,0 +1,6 @@
+super-admin | "{\"email\":\"super@nyansapo.gh\",\"role\":\"SUPER_ADMIN\",\"module\":\"dashboard\"}" | head="Golden Excellence Academy" | nav=54 | err="no"
+headteacher | "{\"email\":\"PAGE-BROKEN\"}" | head="(none)" | nav=0 | err="no"
+proprietor | "{\"email\":\"PAGE-BROKEN\"}" | head="(none)" | nav=0 | err="no"
+bursar | "{\"email\":\"PAGE-BROKEN\"}" | head="(none)" | nav=0 | err="no"
+cashier | "{\"email\":\"PAGE-BROKEN\"}" | head="(none)" | nav=0 | err="no"
+teacher | "{\"email\":\"PAGE-BROKEN\"}" | head="(none)" | nav=0 | err="no"
