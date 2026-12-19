@@ -1,0 +1,243 @@
+Dashboard
+Command Center
+Branch Console
+Platform Billing
+SaaS Plans
+Tenant Subscriptions
+Tenant Invoices
+Operator Console
+Platform Money Ledger
+Setup & Data Import
+Provider Settings
+Association Portal
+Member Schools
+Flagged Learner Registry
+Transfer Verification
+Network Announcements
+Student Directory
+ID Cards
+Parents Directory
+Admit Student
+Bulk Admission
+Admission Enquiries
+Admissions Registry
+Admission Requests
+Transfer Requests
+Staff Self-Service
+My Payslips
+My Routine
+My Attendance
+My Notices
+Staff Attendance
+Staff Leave Ledger
+Duty Roster
+Staff Movement Book
+Staff Ops Analytics
+Attendance Devices
+Device Staff Mapping
+Biometric Punch Log
+Campus Cameras
+Cover & Substitutions
+Staff Appraisals
+My Appraisal
+Front Desk Board
+Visitors Book
+Appointments Book
+Phone Call Log
+Postal Register
+School Events
+Document Issue Register
+Issue a Document
+Document Formats
+Users & Access
+Roles & Permissions
+Audit Trail
+Website — Publish & Link
+Website — Hero Slider
+Website — Events
+Website — News
+Website — Gallery
+Website — Pages
+Website — Staff Showcase
+Website — Contact Inbox
+Siren — Live Console
+Siren — Ring Timetable
+Siren — Firing History
+Siren — Tones & Wavetable
+Office — My Files
+Office — Documents
+Office — Spreadsheets
+Office — Presentations
+Sync Dashboard
+Sync Devices
+Sync Conflicts
+Sync Journal
+Sync Policy
+Sync Data Pack
+Sync Code Reserve
+Bill Items
+Create Invoices
+Bulk Manage Invoices
+Invoice Receipts
+Fee Structures
+Discounts
+Arrears Chase-List
+Receivables Aging
+Payment Plans
+Student Credits
+Modification Approvals
+Fee Beneficiaries
+Fee Collection Portal
+Collections Overview
+My Collections
+Collection Efficiency
+Daily Summary
+Print Receipts
+Student Ledger
+MoMo & Payment Links
+Hubtel Setup
+Conductor Portal
+Daily Fees Counter
+Wallets & Top-Ups
+Ledger & Arrears
+Services & Enrolment
+Meals & Opt-Ins
+Daily Fee Rates
+Reconciliation
+14-Day Trend
+Daily Payment Report
+Transport
+Fleet & Compliance
+Fare Report
+Boarding
+Dormitories
+Bed Allocation
+Room Assignment
+Boarding Reports
+Mark Attendance
+Attendance Analytics
+Monthly Register
+Barcode Scanner
+Classes & Timetable
+Teacher Timetables
+Cover Planner
+Enter Marks
+Portfolio Assessment
+SBA & Basal
+Early Years Marks
+Gradebook Analytics
+Homework Board
+Post an Assignment
+Results Broadsheet
+Exam Tabulation Sheet
+Term Analytics
+Marksheet
+Promotion List
+Early-Warning Radar
+Conduct Register
+Commendations
+Learner Conduct Profiles
+Conduct Analytics
+Sick Bay Register
+Health Screenings
+Learner Health Profiles
+Wellness Analytics
+G&C Case Board
+Counselling Follow-ups
+G&C Analytics
+Club Register
+Club Meetings
+Competitions & Events
+Co-curricular Profiles
+Participation Analytics
+Lesson Notes
+Review Lesson Notes
+Note Templates
+Scheme of Learning
+Study Materials
+Completion Dashboard
+Curriculum Framework
+Terminal Reports
+Cumulative Records
+BECE Papers
+Results Control
+Financial Statements
+Online Exams
+AI Exam Paper Studio
+Exam Hall Seating
+Exam Timetable & Invigilation
+WAEC Candidacy
+WAEC Mock Results
+WAEC Mock Analysis
+NTC Licences
+CPD Log
+CPD Points Board
+EMIS Census Preview
+EMIS Archive
+Library
+Circulation Desk
+Overdue & Fines
+Book Requests
+Loan History
+Graduation Center
+Stage Ceremonies
+Terminal Graduation
+Alumni Register
+Alumni Certificates
+Finance Analytics
+Cashier Reconciliation
+General Ledger
+Receivables Aging
+Bills & Utilities
+Expenditure
+Financial Alerts
+Advanced Analytics
+Bank Statements
+Payroll Runs
+Staff Payroll
+SSNIT
+Statutory Returns
+Ghana Payroll Maths
+Store & Inventory
+School Shop
+Shop Catalog
+Store POS
+POS Sales Log
+Low Stock
+Stock Movements
+Store Returns
+Purchase Orders
+Suppliers
+SMS Centre
+SMS Automation
+Email Channel
+Send by Marks
+SMS Templates
+SMS History
+Noticeboard Broadcasts
+SMS Settings
+Messages
+Accounts & Ledger
+Chart of Accounts
+Journal Entries
+Bank Accounts
+Bank Reconciliation
+Accounting Reports
+Budgets & Fiscal Years
+AI Assistant
+AI Insights & Risk
+School Profile
+System Settings
+Branding & Logos
+Theme & Colours
+Classrooms
+Subjects
+Calendar & Terms
+Grading Scale
+Statutory Rates
+Staff & Users Setup
+Early Years Setup
+SBA Weights
+WAEC & BECE Setup
+Database Backups
+Report Library
