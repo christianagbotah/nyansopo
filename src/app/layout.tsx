@@ -49,7 +49,11 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" suppressHydrationWarning>
-      <body className={`${geistSans.variable} ${geistMono.variable} antialiased bg-background text-foreground min-h-screen flex flex-col`}>
+      {/* suppressHydrationWarning: browser extensions (e.g. Grammarly's
+          data-gr-ext-installed / data-new-gr-c-s-check-loaded) mutate <body>
+          before React hydrates; this is the documented escape hatch and only
+          covers this element's attributes, not the tree. */}
+      <body suppressHydrationWarning className={`${geistSans.variable} ${geistMono.variable} antialiased bg-background text-foreground min-h-screen flex flex-col`}>
         <ThemeProvider attribute="class" defaultTheme="light" enableSystem={false} disableTransitionOnChange>
           {children}
           <Toaster />
