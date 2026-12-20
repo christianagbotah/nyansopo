@@ -175,7 +175,7 @@ export function HelpCenter({
     <Sheet open={open} onOpenChange={handleOpenChange}>
       <SheetContent
         side="right"
-        className="w-full sm:max-w-lg p-0 flex flex-col gap-0"
+        className="w-full sm:w-1/2 sm:min-w-[32rem] sm:max-w-none p-0 flex flex-col gap-0"
         aria-describedby={undefined}
       >
         {/* header */}
