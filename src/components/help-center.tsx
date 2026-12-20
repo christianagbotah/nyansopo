@@ -32,21 +32,25 @@ import {
 import {
   CircleHelp, Search, ArrowLeft, ArrowUpRight, Lightbulb, Rocket, Users, Banknote,
   HandCoins, ListChecks, ClipboardPen, CalendarRange, UsersRound, MessageSquareText,
-  School, DatabaseBackup, X, LifeBuoy, Camera, Maximize2,
+  School, DatabaseBackup, X, LifeBuoy, Camera, Maximize2, Smartphone,
 } from "lucide-react";
 
 const SECTION_ICON: Record<string, any> = {
   start: Rocket, learners: Users, money: Banknote, daily: HandCoins,
   attendance: ListChecks, exams: ClipboardPen, term: CalendarRange,
   staff: UsersRound, comms: MessageSquareText, campus: School, data: DatabaseBackup,
+  portals: Smartphone,
 };
 
-/** session role → the audience tags that count as "for your role" */
+/** session role → the audience tags that count as "for your role".
+ *  ASSOCIATION_* roles stay unmapped on purpose: they default to the
+ *  Everyone-only view (their portal is a network console, not a school desk). */
 const AUDIENCE_OF_ROLE: Record<string, HelpAudience[]> = {
-  SCHOOL_ADMIN: ["Head"], SUPER_ADMIN: ["Head"], GROUP_OWNER: ["Head"], SYSTEM_ADMIN: ["Head"],
+  SCHOOL_ADMIN: ["Head"], SUPER_ADMIN: ["Head"], GROUP_OWNER: ["Head", "Proprietor"], SYSTEM_ADMIN: ["Head"],
   ACCOUNTANT: ["Accounts"], CASHIER: ["Cashier"],
   TEACHER: ["Teacher"], NON_TEACHING: ["Teacher"],
   LIBRARIAN: ["Library"], BUS_CONDUCTOR: ["Transport"],
+  PARENT: ["Parent"], STUDENT: ["Student"],
 };
 
 const haystack = (a: HelpArticle) =>
