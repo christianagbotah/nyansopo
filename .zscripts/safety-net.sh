@@ -31,6 +31,17 @@ echo "=== safety-net $(date '+%F %T') ==="
 
 PG=down SEEDED=unknown COMMIT=none PUSH=skipped LOCAL=unknown ORIGIN=unknown SERVER=down BK=skipped
 
+# --- ambient-env shield (added 2026-12-22) -----------------------------------------
+# One recycle variant provisioned the ambient shell with
+# DATABASE_URL=file:/home/z/my-project/db/custom.db (create-next-app SQLite
+# default). Prisma prefers an existing process-env var over .env, so that
+# poison broke the school-count probe (false 0 -> needless reseed path) AND
+# `prisma db push` (datasource validation error -> SEEDED=reseed-failed,
+# BK=skipped) even though PG, .env and the schema were perfectly healthy.
+# Export the canonical cluster URL first so every prisma probe below runs
+# against the real cluster no matter what the sandbox env carries.
+export DATABASE_URL='postgresql://nyansapo@127.0.0.1:5433/nyansapo?schema=public'
+
 # --- 0. git credentials (self-heal if GH_TOKEN provided in env; no secrets in repo) --
 #         Durable token: recycles wipe ~/.git-credentials and the cron env never
 #         carries GH_TOKEN — the worktree survives recycles, so a git-ignored
