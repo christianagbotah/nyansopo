@@ -887,6 +887,16 @@ async function POST_impl(req: NextRequest, { params }: { params: Promise<{ id: s
           studentId, recipientName: student.guardianName, recipientPhone: student.guardianPhone, sentByName: user.fullName,
         });
       }
+      // F1 (deep-test wave 2): the per-item path wrote the dailyFeeAudit and
+      // the ledger but never the general audit trail — the Audit Trail module
+      // was blind to it. Same record the legacy single-amount path leaves.
+      await audit({
+        schoolId, actor: user, action: "CREATE", entityType: "PAYMENT",
+        entityId: payment.id, entityLabel: `${payment.receiptNo} · ${student.firstName} ${student.lastName}`,
+        summary: `Collected ₵${(total / 100).toFixed(2)} (${PAYMENT_LABELS[payment.method] ?? payment.method}) for daily services — ${parsed.length} item${parsed.length === 1 ? "" : "s"} · ${paymentType.toLowerCase()}`,
+        after: auditSnapshot({ receiptNo: payment.receiptNo, amountCents: total, method: payment.method, category: "DAILY", receivedByName: user.fullName, applied: settledTotal, advance: advanceTotal }),
+        req,
+      });
       const receipt = await dailyServicesReceipt(db, payment.id);
       return NextResponse.json({ payment: { ...payment, applied: settledTotal, advance: advanceTotal, paymentType, breakdown }, student: `${student.firstName} ${student.lastName}`, receipt, present });
     }

@@ -16,6 +16,7 @@ import { pushSchool, cedis } from "@/lib/push";
 import { isCurriculumKey } from "@/lib/curricula";
 import { assertResultsComputable, assertResultsEditable } from "@/lib/result-approval";
 import { postPayment } from "@/lib/accounting";
+import { audit, auditSnapshot } from "@/lib/audit";
 
 const C = (cedis: number) => Math.round(cedis * 100);
 
@@ -730,6 +731,16 @@ async function POST_impl(req: NextRequest, { params }: { params: Promise<{ id: s
           });
         }
         const receipt = await invoicePaymentReceipt(db, payment.id);
+        // F1 (deep-test wave 2): record-payment wrote the ledger, credits and
+        // SMS receipts but never the general audit trail — the Audit Trail
+        // module was blind to invoice collections. Parity with the daily path.
+        await audit({
+          schoolId, actor: user, action: "CREATE", entityType: "PAYMENT",
+          entityId: payment.id, entityLabel: `${payment.receiptNo} · ${inv.invoiceNo} · ${inv.student.firstName} ${inv.student.lastName}`,
+          summary: `Collected ₵${(requested / 100).toFixed(2)} on ${inv.invoiceNo} — balance ₵${(Math.max(0, inv.totalCents - inv.discountCents - paid) / 100).toFixed(2)}${excess > 0 ? ` · ₵${(excess / 100).toFixed(2)} banked as credit` : ""}`,
+          after: auditSnapshot({ receiptNo: payment.receiptNo, amountCents: requested, method: payMethod, category: "INVOICE", receivedByName: user.fullName, applied: amt, credit: excess }),
+          req,
+        });
         return NextResponse.json({
           payment: { ...payment, student: `${inv.student.firstName} ${inv.student.lastName}` },
           receipt: excess > 0 ? { ...receipt, creditCreated: excess } : receipt,
