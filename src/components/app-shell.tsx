@@ -1210,7 +1210,7 @@ export function AppShell() {
             {/* AI quick open — wave 112: AI is a Growth-tier module; the
                 package scope gates the launcher alongside the permission */}
             {canAny(session?.permissions, ["ai.use"]) && (!planModules || planModules.includes("ai")) && (
-              <Button size="lg" variant="ghost" className="size-10 p-0" title="AI Assistant" onClick={() => setModule("ai")}>
+              <Button size="lg" variant="ghost" className="size-10 p-0 hidden sm:inline-flex" title="AI Assistant" onClick={() => setModule("ai")}>
                 <MessageSquareText className="size-4.5" />
               </Button>
             )}
