@@ -9,6 +9,7 @@ process.env.DATABASE_URL = process.env.DATABASE_URL?.startsWith("postgres")
 import { PrismaClient } from "@prisma/client";
 import { toGhanaIntl, arkeselSend, termiiSend } from "../src/lib/sms-gateway";
 import { sendSms } from "../src/lib/sms";
+import { invalidateProviderKeys } from "../src/lib/provider-keys";
 
 const db = new PrismaClient();
 const BASE = "http://localhost:3000";
@@ -131,8 +132,12 @@ async function main() {
     check("TERMII debit", (await credits()) === 99, String(await credits()));
 
     // missing API key → FAILED, no debit, no call
+    // (wave-90 provider keys cache 60s in memory; a runtime env delete alone
+    //  is invisible until TTL expiry — same as a real admin save, which calls
+    //  invalidateProviderKeys(). Do the same here.)
     seen.length = 0;
     delete process.env.SMS_TERMII_API_KEY;
+    invalidateProviderKeys();
     m = await sendSms({ db, schoolId, recipientName: "Termii Probe", recipientPhone: "0244123456", body: "gateway probe", category: "GENERAL" });
     check("missing API key → FAILED with setup hint", m.status === "FAILED" && /API key not configured/.test(m.errorReason ?? ""), `${m.status}/${m.errorReason}`);
     check("missing key costs no credit + no call", (await credits()) === 99 && seen.length === 0, `${await credits()}/${seen.length}`);

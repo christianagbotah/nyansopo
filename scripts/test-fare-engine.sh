@@ -22,12 +22,20 @@ echo "═══ fare-engine test · conductor=$CONDUCTOR school=$SCHOOL ══�
 DATE=$(date +%F)
 
 # ── 1. GET transport — find riders on a known one-way fare route ──
+# The fare model resolves PER RIDER (structured stop fare / fare override —
+# smoke-transport.sh: "assignment resolving the stop fare"), NOT the route
+# base. The 2026-12 reseed gave riders stop fares that differ from the route
+# base (e.g. Adenta Market→Frafraha Junction 600 on a 350 route), so every
+# expectation below must ride the rider's RESOLVED one-way fare.
 TJSON=$(curl -s "$BASE/api/school/$SCHOOL/ops/transport" -H "x-user-id: $CONDUCTOR")
 ROUTE_ONEWAY=$(echo "$TJSON" | jq "d['routes'][0]['farePerTrip']")
-echo "── route[0] one-way fare: $ROUTE_ONEWAY pesewas ──"
 ASSIGN1=$(echo "$TJSON" | jq "d['routes'][0]['riders'][0]['id']")
+# rider 1's resolved one-way: stop fare if set, else fare override, else route base
+OW1=$(echo "$TJSON" | jq "(d['routes'][0]['riders'][0].get('stopFare') or d['routes'][0]['riders'][0].get('onewayFare') or d['routes'][0]['farePerTrip'])")
 ASSIGN2=$(echo "$TJSON" | jq "(d['routes'][0]['riders']+d['routes'][1]['riders'] if len(d['routes'])>1 else d['routes'][0]['riders'])[1]['id']")
 STUDENT2=$(echo "$TJSON" | jq "(d['routes'][0]['riders']+d['routes'][1]['riders'] if len(d['routes'])>1 else d['routes'][0]['riders'])[1]['studentId']")
+OW2=$(echo "$TJSON" | jq "((d['routes'][0]['riders']+d['routes'][1]['riders'] if len(d['routes'])>1 else d['routes'][0]['riders'])[1].get('stopFare') or (d['routes'][0]['riders']+d['routes'][1]['riders'] if len(d['routes'])>1 else d['routes'][0]['riders'])[1].get('onewayFare') or d['routes'][0]['farePerTrip'])")
+echo "── route[0] one-way fare: $ROUTE_ONEWAY pesewas · rider1 resolved: $OW1 · rider2 resolved: $OW2 ──"
 [ -n "$ASSIGN1" ] && ok "rider 1 found ($ASSIGN1)" || bad "no rider found"
 
 # ── 2. boarding-save BOTH → fare = oneway × 2 ──
@@ -35,8 +43,8 @@ R1=$(curl -s -X POST "$BASE/api/school/$SCHOOL/ops/transport" -H 'content-type: 
 F1=$(echo "$R1" | jq "d['fare']['total']")
 W1=$(echo "$R1" | jq "d['settlement']['walletDeduct']")
 A1=$(echo "$R1" | jq "d['settlement']['arrearsAdded']")
-EXP1=$((ROUTE_ONEWAY * 2))
-[ "$F1" = "$EXP1" ] && ok "BOTH boarding fare = $F1 (one-way $ROUTE_ONEWAY × 2)" || bad "BOTH fare $F1 ≠ expected $EXP1"
+EXP1=$((OW1 * 2))
+[ "$F1" = "$EXP1" ] && ok "BOTH boarding fare = $F1 (one-way $OW1 × 2)" || bad "BOTH fare $F1 ≠ expected $EXP1"
 if [ "${W1:-0}" -gt 0 ] 2>/dev/null; then ok "wallet auto-deducted ${W1}"; elif [ "${A1:-0}" -gt 0 ] 2>/dev/null; then ok "billed as owing ${A1} (wallet short)"; else ok "settled with zero deduction (fare 0 or cash)"; fi
 CHARGE1=$(echo "$R1" | jq "d['charge']['amountCents']")
 [ "$CHARGE1" = "$EXP1" ] && ok "daily charge synced to $CHARGE1" || bad "daily charge not synced ($CHARGE1)"
@@ -47,15 +55,16 @@ curl -s -X POST "$BASE/api/school/$SCHOOL/ops/transport" -H 'content-type: appli
 R2=$(curl -s -X POST "$BASE/api/school/$SCHOOL/ops/transport" -H 'content-type: application/json' -H "x-user-id: $CONDUCTOR" -d "{\"action\":\"boarding-save\",\"assignmentId\":\"$ASSIGN2\",\"date\":\"$DATE\",\"direction\":\"OUT\"}")
 F2=$(echo "$R2" | jq "d['fare']['total']")
 CHARGE2=$(echo "$R2" | jq "d['charge']['amountCents']")
-[ "$F2" = "$ROUTE_ONEWAY" ] && ok "OUT-only boarding fare = $F2 (1× one-way)" || bad "OUT fare $F2 ≠ $ROUTE_ONEWAY"
-[ "$CHARGE2" = "$ROUTE_ONEWAY" ] && ok "OUT charge synced ($CHARGE2)" || bad "OUT charge not synced ($CHARGE2)"
+[ "$F2" = "$OW2" ] && ok "OUT-only boarding fare = $F2 (1× one-way)" || bad "OUT fare $F2 ≠ $OW2"
+[ "$CHARGE2" = "$OW2" ] && ok "OUT charge synced ($CHARGE2)" || bad "OUT charge not synced ($CHARGE2)"
 
 # ── 4. boarding-save IN after OUT → merges to BOTH without double-billing ──
 R3=$(curl -s -X POST "$BASE/api/school/$SCHOOL/ops/transport" -H 'content-type: application/json' -H "x-user-id: $CONDUCTOR" -d "{\"action\":\"boarding-save\",\"assignmentId\":\"$ASSIGN2\",\"date\":\"$DATE\",\"direction\":\"IN\"}")
 D3=$(echo "$R3" | jq "d['boarding']['direction']")
 F3=$(echo "$R3" | jq "d['fare']['total']")
+EXP3=$((OW2 * 2))
 [ "$D3" = "BOTH" ] && ok "IN after OUT merged to direction BOTH" || bad "direction after merge = $D3"
-[ "$F3" = "$EXP1" ] && ok "merged fare $F3 = both-ways (no double bill)" || bad "merged fare $F3 ≠ $EXP1"
+[ "$F3" = "$EXP3" ] && ok "merged fare $F3 = both-ways (no double bill)" || bad "merged fare $F3 ≠ $EXP3"
 
 # ── 5. daily ops — fare preview + reconciliation + class rates ──
 DJSON=$(curl -s "$BASE/api/school/$SCHOOL/ops/daily?date=$DATE" -H "x-user-id: $BURSAR")
@@ -66,9 +75,9 @@ RATES_HAVE=$(echo "$DJSON" | jq "sum(len(s.get('classRates',[])) for s in d['ser
 [ "$REC_HAS" = "True" ] && ok "reconciliation payload present" || bad "reconciliation missing"
 [ "${RATES_HAVE:-0}" -gt 0 ] 2>/dev/null && ok "class rate overrides exposed ($RATES_HAVE rows)" || bad "no class rates exposed"
 
-# fare preview must match the transport route fare for rider 2
+# fare preview must match rider 2's resolved fare
 PV2=$(echo "$DJSON" | jq "[x['transportFare']['oneway'] for x in d['posStudents'] if x['id']=='$STUDENT2'][0]")
-[ "$PV2" = "$ROUTE_ONEWAY" ] && ok "rider 2 preview one-way $PV2 matches route ($ROUTE_ONEWAY)" || bad "preview $PV2 ≠ route $ROUTE_ONEWAY"
+[ "$PV2" = "$OW2" ] && ok "rider 2 preview one-way $PV2 matches resolved fare ($OW2)" || bad "preview $PV2 ≠ resolved $OW2"
 
 # ── 6. rate matrix round-trip ──
 CLS=$(echo "$DJSON" | jq "d['settings']['classrooms'][0]['id']")

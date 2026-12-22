@@ -458,6 +458,13 @@ export async function postPayrollRun(
       { role: "EXPENSE_EMPLOYER_SSNIT", debitCents: employerSsnit, memo: "Employer SSNIT (13% T1 + 5% T2)" },
       { role: "PAYABLE_PAYE", creditCents: paye, memo: "PAYE withheld" },
       { role: "PAYABLE_SSNIT", creditCents: ssnitEmployee, memo: "Employee SSNIT 5%" },
+      // F5 (deep-test wave 3): the employer SSNIT debit had no matching credit —
+      // Σdebit (gross + employer) ≠ Σcredit (PAYE + employee SSNIT + net = gross)
+      // so postEntry refused every payroll posting as unbalanced, silently
+      // (postPayrollRun swallows the error). The employer cost is owed to the
+      // same SSNIT trustee → credit PAYABLE_SSNIT for it too. Now balanced:
+      // gross + employer = PAYE + employeeSSNIT + employerSSNIT + net.
+      { role: "PAYABLE_SSNIT", creditCents: employerSsnit, memo: "Employer SSNIT — owed to the same trustee" },
       { role: "FUNDING_BANK", creditCents: net, memo: `Net salaries paid${run.paidAt ? ` (${run.paidAt.toISOString().slice(0, 10)})` : ""}` },
     ];
     return postEntry({
