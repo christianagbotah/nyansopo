@@ -28,6 +28,17 @@
 #   liveness signal.
 # - Two consecutive failed settles → clear .next/cache on the next restart.
 #
+# 3. CONTROL-PLANE SELF-HEAL (2026-12-22, F2 second recurrence) — a recycle
+#    can leave the dev server AND the main DB healthy while the SaaS control
+#    plane (nyansapo_control — /api/public/plans, tenants, platform
+#    endpoints) is missing for up to 8 h until the next GitHub Actions
+#    safety-net cycle. The local boot chain (dev.sh, restore-all.sh,
+#    reseed-chain.sh) restores the main DB only; init-control.sh was a
+#    separate manual step. This defense probes the control plane on the
+#    same 20 s cadence (only when the server itself answers) and, on two
+#    consecutive 500s, runs the idempotent init-control.sh (rebuilds
+#    control + template DBs). A 10-min cooldown bounds retry noise.
+#
 # Log: .zscripts/watchdog.log (bounded by dev-watchdog.sh's rotation).
 set -u
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -46,6 +57,25 @@ WATCHDOG_RSS_MB="${WATCHDOG_RSS_MB:-3500}"
 # Next 16 worker; the wrapper/bun/tee pids stay <40 MB combined.
 server_rss_kb() {
   ps -eo rss,comm 2>/dev/null | awk '$2 ~ /^next-server/ { s += $1 } END { print s + 0 }'
+}
+
+# Control-plane heal (defense 3): bounded by a 10-minute cooldown so a
+# persistently broken control plane retries at most 6x/hour, not 3x/minute.
+ctrl_streak=0
+ctrl_last_heal=0
+heal_control_plane() {
+  local now; now=$(date +%s)
+  if [ $((now - ctrl_last_heal)) -lt 600 ]; then
+    return 0
+  fi
+  ctrl_last_heal=$now
+  echo "$(date '+%F %T') loop: control plane down (plans 500 x$ctrl_streak) — running init-control.sh" >> "$LOG"
+  if bash "$ROOT/scripts/pg/init-control.sh" >> "$LOG" 2>&1; then
+    echo "$(date '+%F %T') loop: control plane restored" >> "$LOG"
+  else
+    echo "$(date '+%F %T') loop: control plane heal FAILED (retry after cooldown)" >> "$LOG"
+  fi
+  ctrl_streak=0
 }
 
 # Full restart pass: graceful stop → optional cache clear → spawn → settle.
@@ -96,6 +126,14 @@ while true; do
   if [ "$code" != "200" ]; then
     restart_dev "server down (api=$code) — restarting"
   else
+    # defense 3: control-plane liveness (only meaningful when the server answers)
+    ctrl_code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 30 http://localhost:3000/api/public/plans || true)
+    case "$ctrl_code" in
+      200) ctrl_streak=0 ;;
+      500) ctrl_streak=$((ctrl_streak + 1))
+           if [ "$ctrl_streak" -ge 2 ]; then heal_control_plane; fi ;;
+      *) : ;;  # compile in progress / timeout: no signal either way
+    esac
     rss_kb=$(server_rss_kb)
     if [ "$rss_kb" -gt $((WATCHDOG_RSS_MB * 1024)) ]; then
       restart_dev "safety valve — next-server rss $((rss_kb / 1024))MB > ${WATCHDOG_RSS_MB}MB (graceful TERM to protect the cache, restart in-pass)"
