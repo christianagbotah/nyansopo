@@ -1,0 +1,42 @@
+== district-rep (district.gaeast@nyansapo.gh) auth=200
+   OK 5739B /api/context
+   OK 4914B /api/association/overview
+   OK 1955B /api/association/schools
+== regional-rep (regional.gar@nyansapo.gh) auth=200
+   OK 7191B /api/context
+   OK 6663B /api/association/overview
+   OK 3797B /api/association/schools
+== national (national@nyansapo.gh) auth=200
+   OK 7909B /api/context
+   OK 8908B /api/association/overview
+   OK 4698B /api/association/schools
+== super-admin (super@nyansapo.gh) auth=200
+   OK 4549B /api/context
+   DENIED-403 /api/platform/tenants
+   DENIED-403 /api/admin/providers
+   OK 25B /api/registry
+   DENIED-403 /api/saas/billing
+== bursar-accountant (bursar@nyansapo.gh) auth=200
+   OK 4534B /api/context
+   OK 18716B /api/school/cmxyu1kt9000zsumiw2srtnp0/ops/finance
+   OK 20403B /api/school/cmxyu1kt9000zsumiw2srtnp0/ops/payroll
+   OK 95645B /api/school/cmxyu1kt9000zsumiw2srtnp0/students?status=ACTIVE
+== conductor-denied (conductor@nyansapo.gh) auth=200
+   DENIED-403 /api/school/cmxyu1kt9000zsumiw2srtnp0/ops/finance
+   DENIED-403 /api/school/cmxyu1kt9000zsumiw2srtnp0/ops/library
+== librarian-denied (librarian@nyansapo.gh) auth=200
+   DENIED-403 /api/school/cmxyu1kt9000zsumiw2srtnp0/ops/finance
+   DENIED-403 /api/school/cmxyu1kt9000zsumiw2srtnp0/ops/transport
+== student-denied (student@nyansapo.gh) auth=200
+   DENIED-403 /api/school/cmxyu1kt9000zsumiw2srtnp0/ops/finance
+   DENIED-403 /api/school/cmxyu1kt9000zsumiw2srtnp0/students?status=ACTIVE
+   DENIED-403 /api/school/cmxyu1kt9000zsumiw2srtnp0/ops/payroll
+== parent-denied (parent@nyansapo.gh) auth=200
+   DENIED-403 /api/school/cmxyu1kt9000zsumiw2srtnp0/ops/payroll
+   DENIED-403 /api/school/cmxyu1kt9000zsumiw2srtnp0/ops/finance
+== association-denied (national@nyansapo.gh) auth=200
+   OK 18716B /api/school/cmxyu1kt9000zsumiw2srtnp0/ops/finance
+   OK 95645B /api/school/cmxyu1kt9000zsumiw2srtnp0/students?status=ACTIVE
+== bursar-denied (bursar@nyansapo.gh) auth=400
+   AUTH-FAILED
+WAVE-3 MATRIX DONE

@@ -9,7 +9,7 @@
 # term fare with a numbered receipt. Cleans up after itself.
 set -u
 BASE=http://localhost:3000
-SID=cmwq8hof4000zmoe1gbjv3rr1
+SID=cmxyu1kt9000zsumiw2srtnp0
 export DATABASE_URL='postgresql://nyansapo@127.0.0.1:5433/nyansapo?schema=public'
 
 up() { curl -s -o /dev/null -w "%{http_code}" "$BASE/" --max-time 8; }

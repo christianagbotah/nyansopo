@@ -7,7 +7,7 @@ cd /home/z/my-project
 BASE="http://localhost:3000"
 JAR="/tmp/role-matrix.jar"
 OUT="agent-ctx/role-matrix.txt"
-SCHOOL="cmxuyyiby000zq2run2ghbgd1"
+SCHOOL="cmxyu1kt9000zsumiw2srtnp0"
 mkdir -p agent-ctx
 : > "$OUT"
 
@@ -101,13 +101,42 @@ check "proprietor" "proprietor@nyansapo.gh" \
   "/api/school/$SCHOOL/ops/rbac" "/api/school/$SCHOOL/ops/backup"
 
 check "zonal-rep" "zone.adenta@nyansapo.gh" \
-  "/api/context" "/api/association/students"
+  "/api/context" "/api/association/overview" "/api/association/schools"
+
+check "district-rep" "district.gaeast@nyansapo.gh" \
+  "/api/context" "/api/association/overview" "/api/association/schools"
+
+check "regional-rep" "regional.gar@nyansapo.gh" \
+  "/api/context" "/api/association/overview" "/api/association/schools"
 
 check "national" "national@nyansapo.gh" \
-  "/api/context" "/api/association/students"
+  "/api/context" "/api/association/overview" "/api/association/schools"
 
 check "super-admin" "super@nyansapo.gh" \
   "/api/context" "/api/platform/tenants" "/api/admin/providers" \
   "/api/registry" "/api/saas/billing"
+
+check "bursar-accountant" "bursar@nyansapo.gh" \
+  "/api/context" "/api/school/$SCHOOL/ops/finance" "/api/school/$SCHOOL/ops/payroll" \
+  "/api/school/$SCHOOL/students?status=ACTIVE"
+
+# ── negative probes (wave 3): a role must NOT reach other portals' money/ops pages ──
+check "conductor-denied" "conductor@nyansapo.gh" \
+  "/api/school/$SCHOOL/ops/finance" "/api/school/$SCHOOL/ops/library"
+
+check "librarian-denied" "librarian@nyansapo.gh" \
+  "/api/school/$SCHOOL/ops/finance" "/api/school/$SCHOOL/ops/transport"
+
+check "student-denied" "student@nyansapo.gh" \
+  "/api/school/$SCHOOL/ops/finance" "/api/school/$SCHOOL/students?status=ACTIVE" "/api/school/$SCHOOL/ops/payroll"
+
+check "parent-denied" "parent@nyansapo.gh" \
+  "/api/school/$SCHOOL/ops/payroll" "/api/school/$SCHOOL/ops/finance"
+
+check "association-denied" "national@nyansapo.gh" \
+  "/api/school/$SCHOOL/ops/finance" "/api/school/$SCHOOL/students?status=ACTIVE"
+
+check "bursar-denied" "bursar@nyansapo.gh" \
+  "/api/school/$SCHOOL/ops/academic-control"
 
 echo "ROLE MATRIX DONE" | tee -a "$OUT"
