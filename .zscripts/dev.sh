@@ -142,6 +142,59 @@ echo "[BUN] Setting up database..."
 bun run db:push
 log_step_end "bun run db:push"
 
+log_step_start "Recycle recovery (data + control plane)"
+# /start.sh (container init) runs THIS script on every boot, but until now the
+# boot chain only ensured postgres + schema. A recycle that wipes the cluster
+# booted the site with ZERO data, a dead control plane (/api/public/plans 500)
+# and NO watchdog for up to 8 h until the safety-net cron ran. Close that
+# window at the source: dev.sh is the one hook every recycle provably hits.
+# Order mirrors safety-net.sh: snapshot restore first (real data), reseed
+# chain only when no snapshot; control plane via the idempotent init-control.
+# A FAILING data probe aborts recovery — never reseed on a glitch, because
+# reseed-chain force-resets and would wipe real data.
+(
+  RECOVERY_SUMMARY=""
+  PROBE="$(node -e 'const{PrismaClient}=require("@prisma/client");const p=new PrismaClient();p.school.count().then(c=>{console.log(c);return p.$disconnect()}).catch(()=>{console.log("ERR")})' 2>/dev/null || echo ERR)"
+  case "$PROBE" in
+    ERR|"")
+      echo "RECOVERY: data probe failed — leaving DB untouched (8h cron will re-evaluate)"
+      RECOVERY_SUMMARY="probe-failed(skipped)"
+      ;;
+    0)
+      if [ -s "$PROJECT_DIR/backups/latest-cluster.tar.gz" ] && [ -f "$PROJECT_DIR/scripts/pg/restore-cluster.sh" ]; then
+        echo "RECOVERY: cluster empty — restoring snapshot"
+        if bash "$PROJECT_DIR/scripts/pg/restore-cluster.sh"; then
+          RECOVERY_SUMMARY="restored-from-snapshot"
+        else
+          echo "RECOVERY: snapshot restore failed — falling back to reseed"
+        fi
+      fi
+      if [ -z "$RECOVERY_SUMMARY" ]; then
+        echo "RECOVERY: cluster empty — running reseed chain"
+        if bash "$PROJECT_DIR/scripts/reseed-chain.sh"; then
+          RECOVERY_SUMMARY="reseeded"
+        else
+          echo "RECOVERY: RESEED FAILED — booting with empty DB; 8h cron + watchdog will retry"
+          RECOVERY_SUMMARY="reseed-failed"
+        fi
+      fi
+      ;;
+    *)
+      echo "RECOVERY: data present (schools=$PROBE) — no restore needed"
+      RECOVERY_SUMMARY="data-present"
+      ;;
+  esac
+  echo "RECOVERY: control plane ensure (idempotent)..."
+  if bash "$PROJECT_DIR/scripts/pg/init-control.sh"; then
+    echo "RECOVERY: control ok"
+  else
+    echo "RECOVERY: control ensure FAILED — watchdog defense 3 will retry at runtime"
+  fi
+  echo "RECOVERY SUMMARY: $RECOVERY_SUMMARY"
+) >>"$PROJECT_DIR/.zscripts/dev-recovery.log" 2>&1 || true
+tail -1 "$PROJECT_DIR/.zscripts/dev-recovery.log" 2>/dev/null || true
+log_step_end "Recycle recovery (data + control plane)"
+
 log_step_start "Starting Next.js dev server"
 echo "[BUN] Starting development server..."
 bun run dev &
@@ -157,6 +210,16 @@ echo "[BUN] Performing health check..."
 curl -fsS localhost:3000 >/dev/null
 echo "[BUN] Health check passed"
 log_step_end "Health check"
+
+log_step_start "Dev-server watchdog"
+# Start the persistent watchdog LOOP (single-instance guarded): OOM revive,
+# RSS safety valve and control-plane defense 3. Until now only the 8h
+# safety-net cron restarted it, so every recycle left the box unwatched for
+# up to 8 h (observed twice: 2026-12-22 and 2026-12-23). Started AFTER the
+# health check so it never races the server it is meant to supervise.
+setsid nohup bash "$PROJECT_DIR/.zscripts/watchdog-loop.sh" >/dev/null 2>&1 &
+echo "[WATCHDOG] loop started (pid $!)"
+log_step_end "Dev-server watchdog"
 
 start_mini_services
 
