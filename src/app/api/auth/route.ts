@@ -7,6 +7,7 @@ import { hashPassword, isHashed, verifyPassword } from "@/lib/password";
 import { mintSessionToken, SESSION_COOKIE, SESSION_TTL_S } from "@/lib/session-token";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
 import { resolveTenantByEmail, enterTenantSession } from "@/lib/tenant";
+import { control } from "@/lib/control";
 import { parseJsonBody } from "@/lib/api-helpers";
 
 /* ── Wave 82 · Login hardening ──────────────────────────────────────────
@@ -53,7 +54,22 @@ export async function POST(req: NextRequest) {
   if (!parsed.ok) return parsed.res;
 
   try {
-    const { email: cleanEmail, password } = parsed.data;
+    const { email: ident, password } = parsed.data;
+    // ── platform operator usernames ── the Lightworld platform console
+    // (nyansapoadmin.lightworldtech.com) signs in with a bare username
+    // ("lightworld") as well as an email — the control plane's alias table
+    // maps it onto the platform-staff account BEFORE the tenant routing. An
+    // unknown username stays as typed: the user lookup below then misses and
+    // answers with the same generic 401 an unknown email gets (enumeration
+    // discipline is preserved — a probe never learns whether a username,
+    // email or account exists).
+    let cleanEmail = ident;
+    if (!ident.includes("@")) {
+      const alias = await control.operatorAlias
+        .findUnique({ where: { username: ident } })
+        .catch(() => null);
+      if (alias) cleanEmail = alias.email.trim().toLowerCase();
+    }
     // ── wave 111 · SaaS login routing ── whose database holds this account?
     // The control plane's email→tenant index answers; customer-school emails
     // route the request into the school's own database before the user row is

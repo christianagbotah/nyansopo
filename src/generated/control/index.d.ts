@@ -44,6 +44,18 @@ export type TenantPayment = $Result.DefaultSelection<Prisma.$TenantPaymentPayloa
  * 
  */
 export type UserIndex = $Result.DefaultSelection<Prisma.$UserIndexPayload>
+/**
+ * Model OperatorAlias
+ * ── Platform operator usernames ──────────────────────────────────────────
+ *  * The Lightworld platform console (nyansapoadmin.lightworldtech.com) signs
+ *  * in with a BARE username as well as an email — the operator types
+ *  * "lightworld" instead of the full address. A username is an alias for a
+ *  * platform-staff account in the main database: /api/auth resolves it here
+ *  * BEFORE the user lookup, then authenticates against the aliased email.
+ *  * School-side users stay email-only — usernames are a platform-console
+ *  * affordance, not a school feature.
+ */
+export type OperatorAlias = $Result.DefaultSelection<Prisma.$OperatorAliasPayload>
 
 /**
  * ##  Prisma Client ʲˢ
@@ -212,6 +224,16 @@ export class PrismaClient<
     * ```
     */
   get userIndex(): Prisma.UserIndexDelegate<ExtArgs, ClientOptions>;
+
+  /**
+   * `prisma.operatorAlias`: Exposes CRUD operations for the **OperatorAlias** model.
+    * Example usage:
+    * ```ts
+    * // Fetch zero or more OperatorAliases
+    * const operatorAliases = await prisma.operatorAlias.findMany()
+    * ```
+    */
+  get operatorAlias(): Prisma.OperatorAliasDelegate<ExtArgs, ClientOptions>;
 }
 
 export namespace Prisma {
@@ -657,7 +679,8 @@ export namespace Prisma {
     Tenant: 'Tenant',
     TenantInvoice: 'TenantInvoice',
     TenantPayment: 'TenantPayment',
-    UserIndex: 'UserIndex'
+    UserIndex: 'UserIndex',
+    OperatorAlias: 'OperatorAlias'
   };
 
   export type ModelName = (typeof ModelName)[keyof typeof ModelName]
@@ -676,7 +699,7 @@ export namespace Prisma {
       omit: GlobalOmitOptions
     }
     meta: {
-      modelProps: "plan" | "tenant" | "tenantInvoice" | "tenantPayment" | "userIndex"
+      modelProps: "plan" | "tenant" | "tenantInvoice" | "tenantPayment" | "userIndex" | "operatorAlias"
       txIsolationLevel: Prisma.TransactionIsolationLevel
     }
     model: {
@@ -1050,6 +1073,80 @@ export namespace Prisma {
           }
         }
       }
+      OperatorAlias: {
+        payload: Prisma.$OperatorAliasPayload<ExtArgs>
+        fields: Prisma.OperatorAliasFieldRefs
+        operations: {
+          findUnique: {
+            args: Prisma.OperatorAliasFindUniqueArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$OperatorAliasPayload> | null
+          }
+          findUniqueOrThrow: {
+            args: Prisma.OperatorAliasFindUniqueOrThrowArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$OperatorAliasPayload>
+          }
+          findFirst: {
+            args: Prisma.OperatorAliasFindFirstArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$OperatorAliasPayload> | null
+          }
+          findFirstOrThrow: {
+            args: Prisma.OperatorAliasFindFirstOrThrowArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$OperatorAliasPayload>
+          }
+          findMany: {
+            args: Prisma.OperatorAliasFindManyArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$OperatorAliasPayload>[]
+          }
+          create: {
+            args: Prisma.OperatorAliasCreateArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$OperatorAliasPayload>
+          }
+          createMany: {
+            args: Prisma.OperatorAliasCreateManyArgs<ExtArgs>
+            result: BatchPayload
+          }
+          createManyAndReturn: {
+            args: Prisma.OperatorAliasCreateManyAndReturnArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$OperatorAliasPayload>[]
+          }
+          delete: {
+            args: Prisma.OperatorAliasDeleteArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$OperatorAliasPayload>
+          }
+          update: {
+            args: Prisma.OperatorAliasUpdateArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$OperatorAliasPayload>
+          }
+          deleteMany: {
+            args: Prisma.OperatorAliasDeleteManyArgs<ExtArgs>
+            result: BatchPayload
+          }
+          updateMany: {
+            args: Prisma.OperatorAliasUpdateManyArgs<ExtArgs>
+            result: BatchPayload
+          }
+          updateManyAndReturn: {
+            args: Prisma.OperatorAliasUpdateManyAndReturnArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$OperatorAliasPayload>[]
+          }
+          upsert: {
+            args: Prisma.OperatorAliasUpsertArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$OperatorAliasPayload>
+          }
+          aggregate: {
+            args: Prisma.OperatorAliasAggregateArgs<ExtArgs>
+            result: $Utils.Optional<AggregateOperatorAlias>
+          }
+          groupBy: {
+            args: Prisma.OperatorAliasGroupByArgs<ExtArgs>
+            result: $Utils.Optional<OperatorAliasGroupByOutputType>[]
+          }
+          count: {
+            args: Prisma.OperatorAliasCountArgs<ExtArgs>
+            result: $Utils.Optional<OperatorAliasCountAggregateOutputType> | number
+          }
+        }
+      }
     }
   } & {
     other: {
@@ -1151,6 +1248,7 @@ export namespace Prisma {
     tenantInvoice?: TenantInvoiceOmit
     tenantPayment?: TenantPaymentOmit
     userIndex?: UserIndexOmit
+    operatorAlias?: OperatorAliasOmit
   }
 
   /* Types for Logging */
@@ -7094,6 +7192,988 @@ export namespace Prisma {
 
 
   /**
+   * Model OperatorAlias
+   */
+
+  export type AggregateOperatorAlias = {
+    _count: OperatorAliasCountAggregateOutputType | null
+    _min: OperatorAliasMinAggregateOutputType | null
+    _max: OperatorAliasMaxAggregateOutputType | null
+  }
+
+  export type OperatorAliasMinAggregateOutputType = {
+    id: string | null
+    username: string | null
+    email: string | null
+    name: string | null
+  }
+
+  export type OperatorAliasMaxAggregateOutputType = {
+    id: string | null
+    username: string | null
+    email: string | null
+    name: string | null
+  }
+
+  export type OperatorAliasCountAggregateOutputType = {
+    id: number
+    username: number
+    email: number
+    name: number
+    _all: number
+  }
+
+
+  export type OperatorAliasMinAggregateInputType = {
+    id?: true
+    username?: true
+    email?: true
+    name?: true
+  }
+
+  export type OperatorAliasMaxAggregateInputType = {
+    id?: true
+    username?: true
+    email?: true
+    name?: true
+  }
+
+  export type OperatorAliasCountAggregateInputType = {
+    id?: true
+    username?: true
+    email?: true
+    name?: true
+    _all?: true
+  }
+
+  export type OperatorAliasAggregateArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Filter which OperatorAlias to aggregate.
+     */
+    where?: OperatorAliasWhereInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/sorting Sorting Docs}
+     * 
+     * Determine the order of OperatorAliases to fetch.
+     */
+    orderBy?: OperatorAliasOrderByWithRelationInput | OperatorAliasOrderByWithRelationInput[]
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination#cursor-based-pagination Cursor Docs}
+     * 
+     * Sets the start position
+     */
+    cursor?: OperatorAliasWhereUniqueInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Take `±n` OperatorAliases from the position of the cursor.
+     */
+    take?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Skip the first `n` OperatorAliases.
+     */
+    skip?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/aggregations Aggregation Docs}
+     * 
+     * Count returned OperatorAliases
+    **/
+    _count?: true | OperatorAliasCountAggregateInputType
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/aggregations Aggregation Docs}
+     * 
+     * Select which fields to find the minimum value
+    **/
+    _min?: OperatorAliasMinAggregateInputType
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/aggregations Aggregation Docs}
+     * 
+     * Select which fields to find the maximum value
+    **/
+    _max?: OperatorAliasMaxAggregateInputType
+  }
+
+  export type GetOperatorAliasAggregateType<T extends OperatorAliasAggregateArgs> = {
+        [P in keyof T & keyof AggregateOperatorAlias]: P extends '_count' | 'count'
+      ? T[P] extends true
+        ? number
+        : GetScalarType<T[P], AggregateOperatorAlias[P]>
+      : GetScalarType<T[P], AggregateOperatorAlias[P]>
+  }
+
+
+
+
+  export type OperatorAliasGroupByArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    where?: OperatorAliasWhereInput
+    orderBy?: OperatorAliasOrderByWithAggregationInput | OperatorAliasOrderByWithAggregationInput[]
+    by: OperatorAliasScalarFieldEnum[] | OperatorAliasScalarFieldEnum
+    having?: OperatorAliasScalarWhereWithAggregatesInput
+    take?: number
+    skip?: number
+    _count?: OperatorAliasCountAggregateInputType | true
+    _min?: OperatorAliasMinAggregateInputType
+    _max?: OperatorAliasMaxAggregateInputType
+  }
+
+  export type OperatorAliasGroupByOutputType = {
+    id: string
+    username: string
+    email: string
+    name: string | null
+    _count: OperatorAliasCountAggregateOutputType | null
+    _min: OperatorAliasMinAggregateOutputType | null
+    _max: OperatorAliasMaxAggregateOutputType | null
+  }
+
+  type GetOperatorAliasGroupByPayload<T extends OperatorAliasGroupByArgs> = Prisma.PrismaPromise<
+    Array<
+      PickEnumerable<OperatorAliasGroupByOutputType, T['by']> &
+        {
+          [P in ((keyof T) & (keyof OperatorAliasGroupByOutputType))]: P extends '_count'
+            ? T[P] extends boolean
+              ? number
+              : GetScalarType<T[P], OperatorAliasGroupByOutputType[P]>
+            : GetScalarType<T[P], OperatorAliasGroupByOutputType[P]>
+        }
+      >
+    >
+
+
+  export type OperatorAliasSelect<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetSelect<{
+    id?: boolean
+    username?: boolean
+    email?: boolean
+    name?: boolean
+  }, ExtArgs["result"]["operatorAlias"]>
+
+  export type OperatorAliasSelectCreateManyAndReturn<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetSelect<{
+    id?: boolean
+    username?: boolean
+    email?: boolean
+    name?: boolean
+  }, ExtArgs["result"]["operatorAlias"]>
+
+  export type OperatorAliasSelectUpdateManyAndReturn<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetSelect<{
+    id?: boolean
+    username?: boolean
+    email?: boolean
+    name?: boolean
+  }, ExtArgs["result"]["operatorAlias"]>
+
+  export type OperatorAliasSelectScalar = {
+    id?: boolean
+    username?: boolean
+    email?: boolean
+    name?: boolean
+  }
+
+  export type OperatorAliasOmit<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetOmit<"id" | "username" | "email" | "name", ExtArgs["result"]["operatorAlias"]>
+
+  export type $OperatorAliasPayload<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    name: "OperatorAlias"
+    objects: {}
+    scalars: $Extensions.GetPayloadResult<{
+      id: string
+      username: string
+      email: string
+      name: string | null
+    }, ExtArgs["result"]["operatorAlias"]>
+    composites: {}
+  }
+
+  type OperatorAliasGetPayload<S extends boolean | null | undefined | OperatorAliasDefaultArgs> = $Result.GetResult<Prisma.$OperatorAliasPayload, S>
+
+  type OperatorAliasCountArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> =
+    Omit<OperatorAliasFindManyArgs, 'select' | 'include' | 'distinct' | 'omit'> & {
+      select?: OperatorAliasCountAggregateInputType | true
+    }
+
+  export interface OperatorAliasDelegate<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs, GlobalOmitOptions = {}> {
+    [K: symbol]: { types: Prisma.TypeMap<ExtArgs>['model']['OperatorAlias'], meta: { name: 'OperatorAlias' } }
+    /**
+     * Find zero or one OperatorAlias that matches the filter.
+     * @param {OperatorAliasFindUniqueArgs} args - Arguments to find a OperatorAlias
+     * @example
+     * // Get one OperatorAlias
+     * const operatorAlias = await prisma.operatorAlias.findUnique({
+     *   where: {
+     *     // ... provide filter here
+     *   }
+     * })
+     */
+    findUnique<T extends OperatorAliasFindUniqueArgs>(args: SelectSubset<T, OperatorAliasFindUniqueArgs<ExtArgs>>): Prisma__OperatorAliasClient<$Result.GetResult<Prisma.$OperatorAliasPayload<ExtArgs>, T, "findUnique", GlobalOmitOptions> | null, null, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Find one OperatorAlias that matches the filter or throw an error with `error.code='P2025'`
+     * if no matches were found.
+     * @param {OperatorAliasFindUniqueOrThrowArgs} args - Arguments to find a OperatorAlias
+     * @example
+     * // Get one OperatorAlias
+     * const operatorAlias = await prisma.operatorAlias.findUniqueOrThrow({
+     *   where: {
+     *     // ... provide filter here
+     *   }
+     * })
+     */
+    findUniqueOrThrow<T extends OperatorAliasFindUniqueOrThrowArgs>(args: SelectSubset<T, OperatorAliasFindUniqueOrThrowArgs<ExtArgs>>): Prisma__OperatorAliasClient<$Result.GetResult<Prisma.$OperatorAliasPayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Find the first OperatorAlias that matches the filter.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {OperatorAliasFindFirstArgs} args - Arguments to find a OperatorAlias
+     * @example
+     * // Get one OperatorAlias
+     * const operatorAlias = await prisma.operatorAlias.findFirst({
+     *   where: {
+     *     // ... provide filter here
+     *   }
+     * })
+     */
+    findFirst<T extends OperatorAliasFindFirstArgs>(args?: SelectSubset<T, OperatorAliasFindFirstArgs<ExtArgs>>): Prisma__OperatorAliasClient<$Result.GetResult<Prisma.$OperatorAliasPayload<ExtArgs>, T, "findFirst", GlobalOmitOptions> | null, null, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Find the first OperatorAlias that matches the filter or
+     * throw `PrismaKnownClientError` with `P2025` code if no matches were found.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {OperatorAliasFindFirstOrThrowArgs} args - Arguments to find a OperatorAlias
+     * @example
+     * // Get one OperatorAlias
+     * const operatorAlias = await prisma.operatorAlias.findFirstOrThrow({
+     *   where: {
+     *     // ... provide filter here
+     *   }
+     * })
+     */
+    findFirstOrThrow<T extends OperatorAliasFindFirstOrThrowArgs>(args?: SelectSubset<T, OperatorAliasFindFirstOrThrowArgs<ExtArgs>>): Prisma__OperatorAliasClient<$Result.GetResult<Prisma.$OperatorAliasPayload<ExtArgs>, T, "findFirstOrThrow", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Find zero or more OperatorAliases that matches the filter.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {OperatorAliasFindManyArgs} args - Arguments to filter and select certain fields only.
+     * @example
+     * // Get all OperatorAliases
+     * const operatorAliases = await prisma.operatorAlias.findMany()
+     * 
+     * // Get first 10 OperatorAliases
+     * const operatorAliases = await prisma.operatorAlias.findMany({ take: 10 })
+     * 
+     * // Only select the `id`
+     * const operatorAliasWithIdOnly = await prisma.operatorAlias.findMany({ select: { id: true } })
+     * 
+     */
+    findMany<T extends OperatorAliasFindManyArgs>(args?: SelectSubset<T, OperatorAliasFindManyArgs<ExtArgs>>): Prisma.PrismaPromise<$Result.GetResult<Prisma.$OperatorAliasPayload<ExtArgs>, T, "findMany", GlobalOmitOptions>>
+
+    /**
+     * Create a OperatorAlias.
+     * @param {OperatorAliasCreateArgs} args - Arguments to create a OperatorAlias.
+     * @example
+     * // Create one OperatorAlias
+     * const OperatorAlias = await prisma.operatorAlias.create({
+     *   data: {
+     *     // ... data to create a OperatorAlias
+     *   }
+     * })
+     * 
+     */
+    create<T extends OperatorAliasCreateArgs>(args: SelectSubset<T, OperatorAliasCreateArgs<ExtArgs>>): Prisma__OperatorAliasClient<$Result.GetResult<Prisma.$OperatorAliasPayload<ExtArgs>, T, "create", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Create many OperatorAliases.
+     * @param {OperatorAliasCreateManyArgs} args - Arguments to create many OperatorAliases.
+     * @example
+     * // Create many OperatorAliases
+     * const operatorAlias = await prisma.operatorAlias.createMany({
+     *   data: [
+     *     // ... provide data here
+     *   ]
+     * })
+     *     
+     */
+    createMany<T extends OperatorAliasCreateManyArgs>(args?: SelectSubset<T, OperatorAliasCreateManyArgs<ExtArgs>>): Prisma.PrismaPromise<BatchPayload>
+
+    /**
+     * Create many OperatorAliases and returns the data saved in the database.
+     * @param {OperatorAliasCreateManyAndReturnArgs} args - Arguments to create many OperatorAliases.
+     * @example
+     * // Create many OperatorAliases
+     * const operatorAlias = await prisma.operatorAlias.createManyAndReturn({
+     *   data: [
+     *     // ... provide data here
+     *   ]
+     * })
+     * 
+     * // Create many OperatorAliases and only return the `id`
+     * const operatorAliasWithIdOnly = await prisma.operatorAlias.createManyAndReturn({
+     *   select: { id: true },
+     *   data: [
+     *     // ... provide data here
+     *   ]
+     * })
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * 
+     */
+    createManyAndReturn<T extends OperatorAliasCreateManyAndReturnArgs>(args?: SelectSubset<T, OperatorAliasCreateManyAndReturnArgs<ExtArgs>>): Prisma.PrismaPromise<$Result.GetResult<Prisma.$OperatorAliasPayload<ExtArgs>, T, "createManyAndReturn", GlobalOmitOptions>>
+
+    /**
+     * Delete a OperatorAlias.
+     * @param {OperatorAliasDeleteArgs} args - Arguments to delete one OperatorAlias.
+     * @example
+     * // Delete one OperatorAlias
+     * const OperatorAlias = await prisma.operatorAlias.delete({
+     *   where: {
+     *     // ... filter to delete one OperatorAlias
+     *   }
+     * })
+     * 
+     */
+    delete<T extends OperatorAliasDeleteArgs>(args: SelectSubset<T, OperatorAliasDeleteArgs<ExtArgs>>): Prisma__OperatorAliasClient<$Result.GetResult<Prisma.$OperatorAliasPayload<ExtArgs>, T, "delete", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Update one OperatorAlias.
+     * @param {OperatorAliasUpdateArgs} args - Arguments to update one OperatorAlias.
+     * @example
+     * // Update one OperatorAlias
+     * const operatorAlias = await prisma.operatorAlias.update({
+     *   where: {
+     *     // ... provide filter here
+     *   },
+     *   data: {
+     *     // ... provide data here
+     *   }
+     * })
+     * 
+     */
+    update<T extends OperatorAliasUpdateArgs>(args: SelectSubset<T, OperatorAliasUpdateArgs<ExtArgs>>): Prisma__OperatorAliasClient<$Result.GetResult<Prisma.$OperatorAliasPayload<ExtArgs>, T, "update", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Delete zero or more OperatorAliases.
+     * @param {OperatorAliasDeleteManyArgs} args - Arguments to filter OperatorAliases to delete.
+     * @example
+     * // Delete a few OperatorAliases
+     * const { count } = await prisma.operatorAlias.deleteMany({
+     *   where: {
+     *     // ... provide filter here
+     *   }
+     * })
+     * 
+     */
+    deleteMany<T extends OperatorAliasDeleteManyArgs>(args?: SelectSubset<T, OperatorAliasDeleteManyArgs<ExtArgs>>): Prisma.PrismaPromise<BatchPayload>
+
+    /**
+     * Update zero or more OperatorAliases.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {OperatorAliasUpdateManyArgs} args - Arguments to update one or more rows.
+     * @example
+     * // Update many OperatorAliases
+     * const operatorAlias = await prisma.operatorAlias.updateMany({
+     *   where: {
+     *     // ... provide filter here
+     *   },
+     *   data: {
+     *     // ... provide data here
+     *   }
+     * })
+     * 
+     */
+    updateMany<T extends OperatorAliasUpdateManyArgs>(args: SelectSubset<T, OperatorAliasUpdateManyArgs<ExtArgs>>): Prisma.PrismaPromise<BatchPayload>
+
+    /**
+     * Update zero or more OperatorAliases and returns the data updated in the database.
+     * @param {OperatorAliasUpdateManyAndReturnArgs} args - Arguments to update many OperatorAliases.
+     * @example
+     * // Update many OperatorAliases
+     * const operatorAlias = await prisma.operatorAlias.updateManyAndReturn({
+     *   where: {
+     *     // ... provide filter here
+     *   },
+     *   data: [
+     *     // ... provide data here
+     *   ]
+     * })
+     * 
+     * // Update zero or more OperatorAliases and only return the `id`
+     * const operatorAliasWithIdOnly = await prisma.operatorAlias.updateManyAndReturn({
+     *   select: { id: true },
+     *   where: {
+     *     // ... provide filter here
+     *   },
+     *   data: [
+     *     // ... provide data here
+     *   ]
+     * })
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * 
+     */
+    updateManyAndReturn<T extends OperatorAliasUpdateManyAndReturnArgs>(args: SelectSubset<T, OperatorAliasUpdateManyAndReturnArgs<ExtArgs>>): Prisma.PrismaPromise<$Result.GetResult<Prisma.$OperatorAliasPayload<ExtArgs>, T, "updateManyAndReturn", GlobalOmitOptions>>
+
+    /**
+     * Create or update one OperatorAlias.
+     * @param {OperatorAliasUpsertArgs} args - Arguments to update or create a OperatorAlias.
+     * @example
+     * // Update or create a OperatorAlias
+     * const operatorAlias = await prisma.operatorAlias.upsert({
+     *   create: {
+     *     // ... data to create a OperatorAlias
+     *   },
+     *   update: {
+     *     // ... in case it already exists, update
+     *   },
+     *   where: {
+     *     // ... the filter for the OperatorAlias we want to update
+     *   }
+     * })
+     */
+    upsert<T extends OperatorAliasUpsertArgs>(args: SelectSubset<T, OperatorAliasUpsertArgs<ExtArgs>>): Prisma__OperatorAliasClient<$Result.GetResult<Prisma.$OperatorAliasPayload<ExtArgs>, T, "upsert", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
+
+
+    /**
+     * Count the number of OperatorAliases.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {OperatorAliasCountArgs} args - Arguments to filter OperatorAliases to count.
+     * @example
+     * // Count the number of OperatorAliases
+     * const count = await prisma.operatorAlias.count({
+     *   where: {
+     *     // ... the filter for the OperatorAliases we want to count
+     *   }
+     * })
+    **/
+    count<T extends OperatorAliasCountArgs>(
+      args?: Subset<T, OperatorAliasCountArgs>,
+    ): Prisma.PrismaPromise<
+      T extends $Utils.Record<'select', any>
+        ? T['select'] extends true
+          ? number
+          : GetScalarType<T['select'], OperatorAliasCountAggregateOutputType>
+        : number
+    >
+
+    /**
+     * Allows you to perform aggregations operations on a OperatorAlias.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {OperatorAliasAggregateArgs} args - Select which aggregations you would like to apply and on what fields.
+     * @example
+     * // Ordered by age ascending
+     * // Where email contains prisma.io
+     * // Limited to the 10 users
+     * const aggregations = await prisma.user.aggregate({
+     *   _avg: {
+     *     age: true,
+     *   },
+     *   where: {
+     *     email: {
+     *       contains: "prisma.io",
+     *     },
+     *   },
+     *   orderBy: {
+     *     age: "asc",
+     *   },
+     *   take: 10,
+     * })
+    **/
+    aggregate<T extends OperatorAliasAggregateArgs>(args: Subset<T, OperatorAliasAggregateArgs>): Prisma.PrismaPromise<GetOperatorAliasAggregateType<T>>
+
+    /**
+     * Group by OperatorAlias.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {OperatorAliasGroupByArgs} args - Group by arguments.
+     * @example
+     * // Group by city, order by createdAt, get count
+     * const result = await prisma.user.groupBy({
+     *   by: ['city', 'createdAt'],
+     *   orderBy: {
+     *     createdAt: true
+     *   },
+     *   _count: {
+     *     _all: true
+     *   },
+     * })
+     * 
+    **/
+    groupBy<
+      T extends OperatorAliasGroupByArgs,
+      HasSelectOrTake extends Or<
+        Extends<'skip', Keys<T>>,
+        Extends<'take', Keys<T>>
+      >,
+      OrderByArg extends True extends HasSelectOrTake
+        ? { orderBy: OperatorAliasGroupByArgs['orderBy'] }
+        : { orderBy?: OperatorAliasGroupByArgs['orderBy'] },
+      OrderFields extends ExcludeUnderscoreKeys<Keys<MaybeTupleToUnion<T['orderBy']>>>,
+      ByFields extends MaybeTupleToUnion<T['by']>,
+      ByValid extends Has<ByFields, OrderFields>,
+      HavingFields extends GetHavingFields<T['having']>,
+      HavingValid extends Has<ByFields, HavingFields>,
+      ByEmpty extends T['by'] extends never[] ? True : False,
+      InputErrors extends ByEmpty extends True
+      ? `Error: "by" must not be empty.`
+      : HavingValid extends False
+      ? {
+          [P in HavingFields]: P extends ByFields
+            ? never
+            : P extends string
+            ? `Error: Field "${P}" used in "having" needs to be provided in "by".`
+            : [
+                Error,
+                'Field ',
+                P,
+                ` in "having" needs to be provided in "by"`,
+              ]
+        }[HavingFields]
+      : 'take' extends Keys<T>
+      ? 'orderBy' extends Keys<T>
+        ? ByValid extends True
+          ? {}
+          : {
+              [P in OrderFields]: P extends ByFields
+                ? never
+                : `Error: Field "${P}" in "orderBy" needs to be provided in "by"`
+            }[OrderFields]
+        : 'Error: If you provide "take", you also need to provide "orderBy"'
+      : 'skip' extends Keys<T>
+      ? 'orderBy' extends Keys<T>
+        ? ByValid extends True
+          ? {}
+          : {
+              [P in OrderFields]: P extends ByFields
+                ? never
+                : `Error: Field "${P}" in "orderBy" needs to be provided in "by"`
+            }[OrderFields]
+        : 'Error: If you provide "skip", you also need to provide "orderBy"'
+      : ByValid extends True
+      ? {}
+      : {
+          [P in OrderFields]: P extends ByFields
+            ? never
+            : `Error: Field "${P}" in "orderBy" needs to be provided in "by"`
+        }[OrderFields]
+    >(args: SubsetIntersection<T, OperatorAliasGroupByArgs, OrderByArg> & InputErrors): {} extends InputErrors ? GetOperatorAliasGroupByPayload<T> : Prisma.PrismaPromise<InputErrors>
+  /**
+   * Fields of the OperatorAlias model
+   */
+  readonly fields: OperatorAliasFieldRefs;
+  }
+
+  /**
+   * The delegate class that acts as a "Promise-like" for OperatorAlias.
+   * Why is this prefixed with `Prisma__`?
+   * Because we want to prevent naming conflicts as mentioned in
+   * https://github.com/prisma/prisma-client-js/issues/707
+   */
+  export interface Prisma__OperatorAliasClient<T, Null = never, ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs, GlobalOmitOptions = {}> extends Prisma.PrismaPromise<T> {
+    readonly [Symbol.toStringTag]: "PrismaPromise"
+    /**
+     * Attaches callbacks for the resolution and/or rejection of the Promise.
+     * @param onfulfilled The callback to execute when the Promise is resolved.
+     * @param onrejected The callback to execute when the Promise is rejected.
+     * @returns A Promise for the completion of which ever callback is executed.
+     */
+    then<TResult1 = T, TResult2 = never>(onfulfilled?: ((value: T) => TResult1 | PromiseLike<TResult1>) | undefined | null, onrejected?: ((reason: any) => TResult2 | PromiseLike<TResult2>) | undefined | null): $Utils.JsPromise<TResult1 | TResult2>
+    /**
+     * Attaches a callback for only the rejection of the Promise.
+     * @param onrejected The callback to execute when the Promise is rejected.
+     * @returns A Promise for the completion of the callback.
+     */
+    catch<TResult = never>(onrejected?: ((reason: any) => TResult | PromiseLike<TResult>) | undefined | null): $Utils.JsPromise<T | TResult>
+    /**
+     * Attaches a callback that is invoked when the Promise is settled (fulfilled or rejected). The
+     * resolved value cannot be modified from the callback.
+     * @param onfinally The callback to execute when the Promise is settled (fulfilled or rejected).
+     * @returns A Promise for the completion of the callback.
+     */
+    finally(onfinally?: (() => void) | undefined | null): $Utils.JsPromise<T>
+  }
+
+
+
+
+  /**
+   * Fields of the OperatorAlias model
+   */
+  interface OperatorAliasFieldRefs {
+    readonly id: FieldRef<"OperatorAlias", 'String'>
+    readonly username: FieldRef<"OperatorAlias", 'String'>
+    readonly email: FieldRef<"OperatorAlias", 'String'>
+    readonly name: FieldRef<"OperatorAlias", 'String'>
+  }
+    
+
+  // Custom InputTypes
+  /**
+   * OperatorAlias findUnique
+   */
+  export type OperatorAliasFindUniqueArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the OperatorAlias
+     */
+    select?: OperatorAliasSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the OperatorAlias
+     */
+    omit?: OperatorAliasOmit<ExtArgs> | null
+    /**
+     * Filter, which OperatorAlias to fetch.
+     */
+    where: OperatorAliasWhereUniqueInput
+  }
+
+  /**
+   * OperatorAlias findUniqueOrThrow
+   */
+  export type OperatorAliasFindUniqueOrThrowArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the OperatorAlias
+     */
+    select?: OperatorAliasSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the OperatorAlias
+     */
+    omit?: OperatorAliasOmit<ExtArgs> | null
+    /**
+     * Filter, which OperatorAlias to fetch.
+     */
+    where: OperatorAliasWhereUniqueInput
+  }
+
+  /**
+   * OperatorAlias findFirst
+   */
+  export type OperatorAliasFindFirstArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the OperatorAlias
+     */
+    select?: OperatorAliasSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the OperatorAlias
+     */
+    omit?: OperatorAliasOmit<ExtArgs> | null
+    /**
+     * Filter, which OperatorAlias to fetch.
+     */
+    where?: OperatorAliasWhereInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/sorting Sorting Docs}
+     * 
+     * Determine the order of OperatorAliases to fetch.
+     */
+    orderBy?: OperatorAliasOrderByWithRelationInput | OperatorAliasOrderByWithRelationInput[]
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination#cursor-based-pagination Cursor Docs}
+     * 
+     * Sets the position for searching for OperatorAliases.
+     */
+    cursor?: OperatorAliasWhereUniqueInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Take `±n` OperatorAliases from the position of the cursor.
+     */
+    take?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Skip the first `n` OperatorAliases.
+     */
+    skip?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/distinct Distinct Docs}
+     * 
+     * Filter by unique combinations of OperatorAliases.
+     */
+    distinct?: OperatorAliasScalarFieldEnum | OperatorAliasScalarFieldEnum[]
+  }
+
+  /**
+   * OperatorAlias findFirstOrThrow
+   */
+  export type OperatorAliasFindFirstOrThrowArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the OperatorAlias
+     */
+    select?: OperatorAliasSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the OperatorAlias
+     */
+    omit?: OperatorAliasOmit<ExtArgs> | null
+    /**
+     * Filter, which OperatorAlias to fetch.
+     */
+    where?: OperatorAliasWhereInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/sorting Sorting Docs}
+     * 
+     * Determine the order of OperatorAliases to fetch.
+     */
+    orderBy?: OperatorAliasOrderByWithRelationInput | OperatorAliasOrderByWithRelationInput[]
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination#cursor-based-pagination Cursor Docs}
+     * 
+     * Sets the position for searching for OperatorAliases.
+     */
+    cursor?: OperatorAliasWhereUniqueInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Take `±n` OperatorAliases from the position of the cursor.
+     */
+    take?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Skip the first `n` OperatorAliases.
+     */
+    skip?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/distinct Distinct Docs}
+     * 
+     * Filter by unique combinations of OperatorAliases.
+     */
+    distinct?: OperatorAliasScalarFieldEnum | OperatorAliasScalarFieldEnum[]
+  }
+
+  /**
+   * OperatorAlias findMany
+   */
+  export type OperatorAliasFindManyArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the OperatorAlias
+     */
+    select?: OperatorAliasSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the OperatorAlias
+     */
+    omit?: OperatorAliasOmit<ExtArgs> | null
+    /**
+     * Filter, which OperatorAliases to fetch.
+     */
+    where?: OperatorAliasWhereInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/sorting Sorting Docs}
+     * 
+     * Determine the order of OperatorAliases to fetch.
+     */
+    orderBy?: OperatorAliasOrderByWithRelationInput | OperatorAliasOrderByWithRelationInput[]
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination#cursor-based-pagination Cursor Docs}
+     * 
+     * Sets the position for listing OperatorAliases.
+     */
+    cursor?: OperatorAliasWhereUniqueInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Take `±n` OperatorAliases from the position of the cursor.
+     */
+    take?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Skip the first `n` OperatorAliases.
+     */
+    skip?: number
+    distinct?: OperatorAliasScalarFieldEnum | OperatorAliasScalarFieldEnum[]
+  }
+
+  /**
+   * OperatorAlias create
+   */
+  export type OperatorAliasCreateArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the OperatorAlias
+     */
+    select?: OperatorAliasSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the OperatorAlias
+     */
+    omit?: OperatorAliasOmit<ExtArgs> | null
+    /**
+     * The data needed to create a OperatorAlias.
+     */
+    data: XOR<OperatorAliasCreateInput, OperatorAliasUncheckedCreateInput>
+  }
+
+  /**
+   * OperatorAlias createMany
+   */
+  export type OperatorAliasCreateManyArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * The data used to create many OperatorAliases.
+     */
+    data: OperatorAliasCreateManyInput | OperatorAliasCreateManyInput[]
+    skipDuplicates?: boolean
+  }
+
+  /**
+   * OperatorAlias createManyAndReturn
+   */
+  export type OperatorAliasCreateManyAndReturnArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the OperatorAlias
+     */
+    select?: OperatorAliasSelectCreateManyAndReturn<ExtArgs> | null
+    /**
+     * Omit specific fields from the OperatorAlias
+     */
+    omit?: OperatorAliasOmit<ExtArgs> | null
+    /**
+     * The data used to create many OperatorAliases.
+     */
+    data: OperatorAliasCreateManyInput | OperatorAliasCreateManyInput[]
+    skipDuplicates?: boolean
+  }
+
+  /**
+   * OperatorAlias update
+   */
+  export type OperatorAliasUpdateArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the OperatorAlias
+     */
+    select?: OperatorAliasSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the OperatorAlias
+     */
+    omit?: OperatorAliasOmit<ExtArgs> | null
+    /**
+     * The data needed to update a OperatorAlias.
+     */
+    data: XOR<OperatorAliasUpdateInput, OperatorAliasUncheckedUpdateInput>
+    /**
+     * Choose, which OperatorAlias to update.
+     */
+    where: OperatorAliasWhereUniqueInput
+  }
+
+  /**
+   * OperatorAlias updateMany
+   */
+  export type OperatorAliasUpdateManyArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * The data used to update OperatorAliases.
+     */
+    data: XOR<OperatorAliasUpdateManyMutationInput, OperatorAliasUncheckedUpdateManyInput>
+    /**
+     * Filter which OperatorAliases to update
+     */
+    where?: OperatorAliasWhereInput
+    /**
+     * Limit how many OperatorAliases to update.
+     */
+    limit?: number
+  }
+
+  /**
+   * OperatorAlias updateManyAndReturn
+   */
+  export type OperatorAliasUpdateManyAndReturnArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the OperatorAlias
+     */
+    select?: OperatorAliasSelectUpdateManyAndReturn<ExtArgs> | null
+    /**
+     * Omit specific fields from the OperatorAlias
+     */
+    omit?: OperatorAliasOmit<ExtArgs> | null
+    /**
+     * The data used to update OperatorAliases.
+     */
+    data: XOR<OperatorAliasUpdateManyMutationInput, OperatorAliasUncheckedUpdateManyInput>
+    /**
+     * Filter which OperatorAliases to update
+     */
+    where?: OperatorAliasWhereInput
+    /**
+     * Limit how many OperatorAliases to update.
+     */
+    limit?: number
+  }
+
+  /**
+   * OperatorAlias upsert
+   */
+  export type OperatorAliasUpsertArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the OperatorAlias
+     */
+    select?: OperatorAliasSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the OperatorAlias
+     */
+    omit?: OperatorAliasOmit<ExtArgs> | null
+    /**
+     * The filter to search for the OperatorAlias to update in case it exists.
+     */
+    where: OperatorAliasWhereUniqueInput
+    /**
+     * In case the OperatorAlias found by the `where` argument doesn't exist, create a new OperatorAlias with this data.
+     */
+    create: XOR<OperatorAliasCreateInput, OperatorAliasUncheckedCreateInput>
+    /**
+     * In case the OperatorAlias was found with the provided `where` argument, update it with this data.
+     */
+    update: XOR<OperatorAliasUpdateInput, OperatorAliasUncheckedUpdateInput>
+  }
+
+  /**
+   * OperatorAlias delete
+   */
+  export type OperatorAliasDeleteArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the OperatorAlias
+     */
+    select?: OperatorAliasSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the OperatorAlias
+     */
+    omit?: OperatorAliasOmit<ExtArgs> | null
+    /**
+     * Filter which OperatorAlias to delete.
+     */
+    where: OperatorAliasWhereUniqueInput
+  }
+
+  /**
+   * OperatorAlias deleteMany
+   */
+  export type OperatorAliasDeleteManyArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Filter which OperatorAliases to delete
+     */
+    where?: OperatorAliasWhereInput
+    /**
+     * Limit how many OperatorAliases to delete.
+     */
+    limit?: number
+  }
+
+  /**
+   * OperatorAlias without action
+   */
+  export type OperatorAliasDefaultArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the OperatorAlias
+     */
+    select?: OperatorAliasSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the OperatorAlias
+     */
+    omit?: OperatorAliasOmit<ExtArgs> | null
+  }
+
+
+  /**
    * Enums
    */
 
@@ -7189,6 +8269,16 @@ export namespace Prisma {
   };
 
   export type UserIndexScalarFieldEnum = (typeof UserIndexScalarFieldEnum)[keyof typeof UserIndexScalarFieldEnum]
+
+
+  export const OperatorAliasScalarFieldEnum: {
+    id: 'id',
+    username: 'username',
+    email: 'email',
+    name: 'name'
+  };
+
+  export type OperatorAliasScalarFieldEnum = (typeof OperatorAliasScalarFieldEnum)[keyof typeof OperatorAliasScalarFieldEnum]
 
 
   export const SortOrder: {
@@ -7715,6 +8805,53 @@ export namespace Prisma {
     createdAt?: DateTimeWithAggregatesFilter<"UserIndex"> | Date | string
   }
 
+  export type OperatorAliasWhereInput = {
+    AND?: OperatorAliasWhereInput | OperatorAliasWhereInput[]
+    OR?: OperatorAliasWhereInput[]
+    NOT?: OperatorAliasWhereInput | OperatorAliasWhereInput[]
+    id?: StringFilter<"OperatorAlias"> | string
+    username?: StringFilter<"OperatorAlias"> | string
+    email?: StringFilter<"OperatorAlias"> | string
+    name?: StringNullableFilter<"OperatorAlias"> | string | null
+  }
+
+  export type OperatorAliasOrderByWithRelationInput = {
+    id?: SortOrder
+    username?: SortOrder
+    email?: SortOrder
+    name?: SortOrderInput | SortOrder
+  }
+
+  export type OperatorAliasWhereUniqueInput = Prisma.AtLeast<{
+    id?: string
+    username?: string
+    AND?: OperatorAliasWhereInput | OperatorAliasWhereInput[]
+    OR?: OperatorAliasWhereInput[]
+    NOT?: OperatorAliasWhereInput | OperatorAliasWhereInput[]
+    email?: StringFilter<"OperatorAlias"> | string
+    name?: StringNullableFilter<"OperatorAlias"> | string | null
+  }, "id" | "username">
+
+  export type OperatorAliasOrderByWithAggregationInput = {
+    id?: SortOrder
+    username?: SortOrder
+    email?: SortOrder
+    name?: SortOrderInput | SortOrder
+    _count?: OperatorAliasCountOrderByAggregateInput
+    _max?: OperatorAliasMaxOrderByAggregateInput
+    _min?: OperatorAliasMinOrderByAggregateInput
+  }
+
+  export type OperatorAliasScalarWhereWithAggregatesInput = {
+    AND?: OperatorAliasScalarWhereWithAggregatesInput | OperatorAliasScalarWhereWithAggregatesInput[]
+    OR?: OperatorAliasScalarWhereWithAggregatesInput[]
+    NOT?: OperatorAliasScalarWhereWithAggregatesInput | OperatorAliasScalarWhereWithAggregatesInput[]
+    id?: StringWithAggregatesFilter<"OperatorAlias"> | string
+    username?: StringWithAggregatesFilter<"OperatorAlias"> | string
+    email?: StringWithAggregatesFilter<"OperatorAlias"> | string
+    name?: StringNullableWithAggregatesFilter<"OperatorAlias"> | string | null
+  }
+
   export type PlanCreateInput = {
     id?: string
     code: string
@@ -8207,6 +9344,55 @@ export namespace Prisma {
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
   }
 
+  export type OperatorAliasCreateInput = {
+    id?: string
+    username: string
+    email: string
+    name?: string | null
+  }
+
+  export type OperatorAliasUncheckedCreateInput = {
+    id?: string
+    username: string
+    email: string
+    name?: string | null
+  }
+
+  export type OperatorAliasUpdateInput = {
+    id?: StringFieldUpdateOperationsInput | string
+    username?: StringFieldUpdateOperationsInput | string
+    email?: StringFieldUpdateOperationsInput | string
+    name?: NullableStringFieldUpdateOperationsInput | string | null
+  }
+
+  export type OperatorAliasUncheckedUpdateInput = {
+    id?: StringFieldUpdateOperationsInput | string
+    username?: StringFieldUpdateOperationsInput | string
+    email?: StringFieldUpdateOperationsInput | string
+    name?: NullableStringFieldUpdateOperationsInput | string | null
+  }
+
+  export type OperatorAliasCreateManyInput = {
+    id?: string
+    username: string
+    email: string
+    name?: string | null
+  }
+
+  export type OperatorAliasUpdateManyMutationInput = {
+    id?: StringFieldUpdateOperationsInput | string
+    username?: StringFieldUpdateOperationsInput | string
+    email?: StringFieldUpdateOperationsInput | string
+    name?: NullableStringFieldUpdateOperationsInput | string | null
+  }
+
+  export type OperatorAliasUncheckedUpdateManyInput = {
+    id?: StringFieldUpdateOperationsInput | string
+    username?: StringFieldUpdateOperationsInput | string
+    email?: StringFieldUpdateOperationsInput | string
+    name?: NullableStringFieldUpdateOperationsInput | string | null
+  }
+
   export type StringFilter<$PrismaModel = never> = {
     equals?: string | StringFieldRefInput<$PrismaModel>
     in?: string[] | ListStringFieldRefInput<$PrismaModel>
@@ -8672,6 +9858,27 @@ export namespace Prisma {
     userId?: SortOrder
     role?: SortOrder
     createdAt?: SortOrder
+  }
+
+  export type OperatorAliasCountOrderByAggregateInput = {
+    id?: SortOrder
+    username?: SortOrder
+    email?: SortOrder
+    name?: SortOrder
+  }
+
+  export type OperatorAliasMaxOrderByAggregateInput = {
+    id?: SortOrder
+    username?: SortOrder
+    email?: SortOrder
+    name?: SortOrder
+  }
+
+  export type OperatorAliasMinOrderByAggregateInput = {
+    id?: SortOrder
+    username?: SortOrder
+    email?: SortOrder
+    name?: SortOrder
   }
 
   export type StringFieldUpdateOperationsInput = {

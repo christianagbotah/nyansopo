@@ -113,3 +113,20 @@ model UserIndex {
   role      String?
   createdAt DateTime @default(now())
 }
+
+/**
+ * ── Platform operator usernames ──────────────────────────────────────────
+ * The Lightworld platform console (nyansapoadmin.lightworldtech.com) signs
+ * in with a BARE username as well as an email — the operator types
+ * "lightworld" instead of the full address. A username is an alias for a
+ * platform-staff account in the main database: /api/auth resolves it here
+ * BEFORE the user lookup, then authenticates against the aliased email.
+ * School-side users stay email-only — usernames are a platform-console
+ * affordance, not a school feature.
+ */
+model OperatorAlias {
+  id       String  @id @default(cuid())
+  username String  @unique // what the operator types (e.g. "lightworld")
+  email    String // the main-DB platform staff account it resolves to
+  name     String?
+}

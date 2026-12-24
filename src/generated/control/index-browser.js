@@ -190,6 +190,13 @@ exports.Prisma.UserIndexScalarFieldEnum = {
   createdAt: 'createdAt'
 };
 
+exports.Prisma.OperatorAliasScalarFieldEnum = {
+  id: 'id',
+  username: 'username',
+  email: 'email',
+  name: 'name'
+};
+
 exports.Prisma.SortOrder = {
   asc: 'asc',
   desc: 'desc'
@@ -211,7 +218,8 @@ exports.Prisma.ModelName = {
   Tenant: 'Tenant',
   TenantInvoice: 'TenantInvoice',
   TenantPayment: 'TenantPayment',
-  UserIndex: 'UserIndex'
+  UserIndex: 'UserIndex',
+  OperatorAlias: 'OperatorAlias'
 };
 
 /**

@@ -31,20 +31,25 @@ async function main() {
     console.log(`plan ready: ${p.code} — ₵${(p.price / 100).toFixed(2)}/student/term`);
   }
 
-  // The platform operator — username "lightworld" at the dedicated platform
-  // console host (nyansapoadmin.lightworldtech.com). Deployments seeded before
-  // the rename still carry platform@nyansapo.gh: rename that row in place so
-  // its (already rotated) password survives.
-  const OPERATOR_EMAIL = "lightworld@nyansapoadmin.lightworldtech.com";
+  // The platform operator — the Lightworld super-admin of the platform
+  // console (nyansapoadmin.lightworldtech.com). Signs in with username
+  // "lightworld" (a control-plane OperatorAlias) or the email
+  // nyansapo@lightworldtech.com. Deployments seeded earlier still carry the
+  // legacy identities (platform@nyansapo.gh, then
+  // lightworld@nyansapoadmin.lightworldtech.com): rename those rows in place
+  // so the already-rotated password survives.
+  const OPERATOR_EMAIL = "nyansapo@lightworldtech.com";
   const OPERATOR_NAME = "Lightworld Platform Admin";
-  const LEGACY_EMAIL = "platform@nyansapo.gh";
-  const legacy = await db.user.findUnique({ where: { email: LEGACY_EMAIL } });
-  if (legacy) {
-    await db.user.update({
-      where: { id: legacy.id },
-      data: { email: OPERATOR_EMAIL, fullName: OPERATOR_NAME, title: "Lightworld Platform Admin — Nyansapo" },
-    });
-    console.log(`platform operator renamed: ${LEGACY_EMAIL} → ${OPERATOR_EMAIL}`);
+  const LEGACY_EMAILS = ["platform@nyansapo.gh", "lightworld@nyansapoadmin.lightworldtech.com"];
+  for (const legacyEmail of LEGACY_EMAILS) {
+    const legacy = await db.user.findUnique({ where: { email: legacyEmail } });
+    if (legacy) {
+      await db.user.update({
+        where: { id: legacy.id },
+        data: { email: OPERATOR_EMAIL, fullName: OPERATOR_NAME, title: "Lightworld Platform Admin — Nyansapo" },
+      });
+      console.log(`platform operator renamed: ${legacyEmail} → ${OPERATOR_EMAIL}`);
+    }
   }
   const existing = await db.user.findUnique({ where: { email: OPERATOR_EMAIL } });
   if (!existing) {
@@ -58,7 +63,7 @@ async function main() {
         title: "Lightworld Platform Admin — Nyansapo",
       },
     });
-    console.log(`platform operator: ${OPERATOR_EMAIL} / nyansapo`);
+    console.log(`platform operator: ${OPERATOR_EMAIL} / nyansapo (username: lightworld)`);
   } else {
     console.log("platform operator exists");
   }

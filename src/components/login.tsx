@@ -230,8 +230,9 @@ export function Login() {
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="space-y-2">
-                <Label htmlFor="email">Email</Label>
-                <Input id="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder={platformHost ? "lightworld@nyansapoadmin.lightworldtech.com" : "you@school.edu.gh"} />
+                <Label htmlFor="email">{platformHost ? "Username or Email" : "Email"}</Label>
+                <Input id="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder={platformHost ? "lightworld" : "you@school.edu.gh"} />
+                {platformHost && <p className="text-xs text-muted-foreground">Operator sign-in — use your username (e.g. <code className="bg-muted px-1 py-0.5 rounded">lightworld</code>) or email.</p>}
               </div>
               <div className="space-y-2">
                 <Label htmlFor="password">Password</Label>

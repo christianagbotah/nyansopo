@@ -182,6 +182,16 @@ async function main() {
       update: { kind: "DEMO", status: "ACTIVE", dbName: "nyansapo" },
     });
     console.log("demo tenant row ready (kind=DEMO, dbName=nyansapo)");
+
+    // the platform console's operator username: "lightworld" resolves to the
+    // main-DB platform staff account (seeded/renamed by seed-saas). Upserted
+    // here so the alias follows the schema push on every recycle-proof boot.
+    await control.operatorAlias.upsert({
+      where: { username: "lightworld" },
+      create: { username: "lightworld", email: "nyansapo@lightworldtech.com", name: "Lightworld Platform Admin" },
+      update: { email: "nyansapo@lightworldtech.com", name: "Lightworld Platform Admin" },
+    });
+    console.log("operator alias ready: lightworld → nyansapo@lightworldtech.com");
   } finally {
     await control.$disconnect();
   }
