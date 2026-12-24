@@ -9,7 +9,7 @@
 // /home/lightworld/webapps/nyansapo, after `prisma generate` for BOTH
 // schemas so src/generated/control knows the OperatorAlias model).
 import { PrismaClient } from "@prisma/client";
-import { PrismaClient as ControlClient } from "../../src/generated/control";
+import { PrismaClient as ControlClient } from "../../../src/generated/control";
 
 const db = new PrismaClient();
 const control = new ControlClient();
