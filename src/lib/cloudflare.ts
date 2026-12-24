@@ -1,14 +1,6 @@
 import dns from "node:dns";
+import https from "node:https";
 import { platformProviderKey } from "@/lib/provider-keys";
-
-// The production Cloudflare API token is IP-restricted to the VPS's IPv4
-// address (its allowlist does not include the box's IPv6). Node's happy-eyeballs
-// happily races IPv6 and WINS often enough to make every DNS call fail with
-// Cloudflare error 9109 ("Cannot use the access token from location …") —
-// prefer A records process-wide so api.cloudflare.com always connects over
-// the address family the token is scoped to. Outbound third-party APIs
-// (Paystack, Hubtel, …) are dual-stack and unaffected in practice.
-dns.setDefaultResultOrder("ipv4first");
 
 /* ── Wave 92 · Tenant subdomains via Cloudflare ───────────────────────────
  * Each school gets <slug>-nyansapo.lightworldtech.com (suffix + zone
@@ -23,9 +15,16 @@ dns.setDefaultResultOrder("ipv4first");
  *   List    GET  /zones/{zone}/dns_records?name=…
  *   Delete  DELETE /zones/{zone}/dns_records/{id}
  * Error 81057 ("record already exists") is treated as idempotent success.
+ *
+ * TRANSPORT (2026-12): the production API token is IP-restricted to the
+ * VPS's IPv4 address, and Bun's fetch happy-eyeballs races IPv4/IPv6 with
+ * IPv6 winning often enough that token calls fail (CF 9109/10000) —
+ * node:dns ordering and family hints are ignored by Bun's fetch. The API
+ * client therefore resolves api.cloudflare.com itself, connects to the
+ * IPv4 literal, and sets the TLS SNI + Host header to the real name.
  * ──────────────────────────────────────────────────────────────────────── */
 
-const API = "https://api.cloudflare.com/client/v4";
+const API_HOST = "api.cloudflare.com";
 const TIMEOUT_MS = 20_000;
 
 export type CfSettings = {
@@ -89,14 +88,61 @@ export type DnsOutcome = {
   error?: string;
 };
 
-async function cf(path: string, init: RequestInit, token: string): Promise<{ status: number; json: any }> {
-  const res = await fetch(`${API}${path}`, {
-    ...init,
-    headers: { authorization: `Bearer ${token}`, "content-type": "application/json", ...(init.headers ?? {}) },
-    signal: AbortSignal.timeout(TIMEOUT_MS),
+// ── API transport: IPv4-pinned HTTPS ─────────────────────────────────────
+// Resolve the API host once a minute, connect to the A-record literal with
+// the real name as TLS SNI + Host header. Works identically under Node and
+// Bun (both honor `host` + `servername` on node:https).
+const ipCache = { ip: "", at: 0 };
+
+async function apiIpv4(): Promise<string> {
+  if (ipCache.ip && Date.now() - ipCache.at < 60_000) return ipCache.ip;
+  const all = await dns.promises.lookup(API_HOST, { all: true });
+  const a = (all as { family: number; address: string }[]).filter((x) => x.family === 4);
+  if (!a.length) throw new Error("could not resolve api.cloudflare.com over IPv4");
+  ipCache.ip = a[0].address;
+  ipCache.at = Date.now();
+  return ipCache.ip;
+}
+
+type CfCall = { status: number; json: any };
+
+function cfRequest(path: string, method: string, headers: Record<string, string>, body: string | undefined, ip: string): Promise<CfCall> {
+  return new Promise((resolve, reject) => {
+    const req = https.request(
+      {
+        host: ip,
+        port: 443,
+        servername: API_HOST, // TLS SNI + certificate verification name
+        path: `/client/v4${path}`,
+        method,
+        headers: { ...headers, host: API_HOST },
+      },
+      (res) => {
+        let data = "";
+        res.setEncoding("utf8");
+        res.on("data", (c: string) => (data += c));
+        res.on("end", () => {
+          let json: any = {};
+          try { json = JSON.parse(data); } catch { /* non-JSON error body — callers see {} */ }
+          resolve({ status: res.statusCode ?? 0, json });
+        });
+      },
+    );
+    req.setTimeout(TIMEOUT_MS, () => req.destroy(new Error("Cloudflare request timed out")));
+    req.on("error", reject);
+    if (body !== undefined) req.write(body);
+    req.end();
   });
-  const json = await res.json().catch(() => ({}));
-  return { status: res.status, json };
+}
+
+async function cf(path: string, init: RequestInit, token: string): Promise<CfCall> {
+  const headers: Record<string, string> = { authorization: `Bearer ${token}` };
+  let body: string | undefined;
+  if (init.body !== undefined && init.body !== null) {
+    body = String(init.body);
+    headers["content-type"] = "application/json";
+  }
+  return cfRequest(path, init.method ?? "GET", headers, body, await apiIpv4());
 }
 
 const isDup = (json: any) => (json?.errors ?? []).some((e: any) => e?.code === 81057 || String(e?.message ?? "").toLowerCase().includes("already exists"));
