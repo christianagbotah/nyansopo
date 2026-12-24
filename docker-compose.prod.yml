@@ -1,11 +1,13 @@
 # ── Nyansapo production stack ──────────────────────────────────────────────
 # Usage on the VPS:
-#   cp .env.production.example .env.production   # then fill secrets
-#   docker compose -f docker-compose.prod.yml up -d --build
+#   cp deploy/env.production.example .env.production   # then fill secrets
+#   docker compose --env-file .env.production -f docker-compose.prod.yml up -d --build
+#
+# NB: compose reads `.env` by default — always pass --env-file .env.production.
 #
 # The app container migrates EVERY database on boot before serving traffic.
 # Data lives in the `pgdata` volume; snapshot backups with:
-#   docker compose -f docker-compose.prod.yml exec postgres \
+#   docker compose --env-file .env.production -f docker-compose.prod.yml exec postgres \
 #     pg_dump -U nyansapo nyansapo > backups/$(date +%F).sql
 
 name: nyansapo

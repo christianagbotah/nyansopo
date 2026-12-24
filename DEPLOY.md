@@ -20,11 +20,13 @@ baseline-resolving pre-migration databases first. It is safe to re-run.
 ```bash
 # on the VPS
 git clone https://github.com/christianagbotah/nyansapo && cd nyansapo
-cp .env.production.example .env.production
+cp deploy/env.production.example .env.production
 # fill POSTGRES_PASSWORD + SESSION_SECRET (both: openssl rand -base64 32)
 # set PUBLIC_APP_BASE_URL to the public origin (used in SMS deep links)
-docker compose -f docker-compose.prod.yml up -d --build
-docker compose -f docker-compose.prod.yml logs -f app   # watch migrations finish
+# NB: docker compose reads .env by default — always pass --env-file
+# .env.production so the stack sees your production values
+docker compose --env-file .env.production -f docker-compose.prod.yml up -d --build
+docker compose --env-file .env.production -f docker-compose.prod.yml logs -f app   # watch migrations finish
 curl -s localhost:3000/api/health | grep '"ok":true'
 ```
 
@@ -33,7 +35,7 @@ curl -s localhost:3000/api/health | grep '"ok":true'
 ```bash
 # set NYANSAPO_DOMAIN / NYANSAPO_TENANT_SUFFIX / CLOUDFLARE_API_TOKEN
 # in .env.production, then:
-docker compose -f docker-compose.prod.yml --profile edge up -d
+docker compose --env-file .env.production -f docker-compose.prod.yml --profile edge up -d
 ```
 
 Caddy terminates TLS (Let's Encrypt). Tenant subdomains are created by the
@@ -56,7 +58,7 @@ No seed ships in production — data comes from real use:
 
 ```bash
 git pull
-docker compose -f docker-compose.prod.yml up -d --build
+docker compose --env-file .env.production -f docker-compose.prod.yml up -d --build
 # the entrypoint migrates every database before the new server accepts traffic
 ```
 
@@ -67,12 +69,12 @@ untouched by rebuilds.
 
 ```bash
 # full logical dump of the cluster's Nyansapo databases
-docker compose -f docker-compose.prod.yml exec -T postgres \
+docker compose --env-file .env.production -f docker-compose.prod.yml exec -T postgres \
   pg_dump -U nyansapo nyansapo > /var/backups/nyansapo/$(date +%F).sql
-docker compose -f docker-compose.prod.yml exec -T postgres \
+docker compose --env-file .env.production -f docker-compose.prod.yml exec -T postgres \
   pg_dump -U nyansapo nyansapo_control > /var/backups/nyansapo/control-$(date +%F).sql
 # tenant DBs: list from control plane
-docker compose -f docker-compose.prod.yml exec -T postgres \
+docker compose --env-file .env.production -f docker-compose.prod.yml exec -T postgres \
   psql -U nyansapo -d nyansapo_control -tAc 'SELECT "dbName" FROM "Tenant"'
 ```
 
