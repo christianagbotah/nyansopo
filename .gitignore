@@ -125,3 +125,6 @@ scripts/iedupro-research/auth.json
 # capacitor native shells are generated fresh per build (cap add)
 /android/
 /ios/
+
+# VPS deploy SSH key + userspace ssh tooling (never commit)
+.zscripts/sshop/
