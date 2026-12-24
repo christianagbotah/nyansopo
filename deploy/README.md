@@ -3,6 +3,14 @@
 Everything needed to stand the platform up on a fresh Ubuntu/Debian VPS.
 Tested shape: Ubuntu 24.04 LTS, 4 GB RAM, 2 vCPU.
 
+> **PRODUCTION NOTE (2026-12-24):** the live pilot deployment
+> (`https://nyansapo.lightworldtech.com`, VPS `163.245.212.15`) runs on the
+> shared AlmaLinux 9 / Webuzo box — NOT a fresh Ubuntu box — following that
+> server's house pattern. See `scripts/sshop/deploy-vps/README-ALMALINUX.md`
+> for how it is built and operated (dedicated PG 18 on 55470, app on 3170,
+> Webuzo nginx custom-domain include, nightly backups at `/root/nyansapo-deploy`).
+> The steps below still apply to any future fresh-Ubuntu deployment.
+
 ```
 deploy/
   README.md                     ← this runbook (start here)
