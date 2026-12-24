@@ -1,8 +1,8 @@
 # Nyansapo edge — Caddy 2 reverse proxy (auto-HTTPS via Let's Encrypt)
 # Installed by deploy/bootstrap.sh to /etc/caddy/Caddyfile.
-# DNS: app.lightworldtech.com A → this server. Caddy handles the cert.
+# DNS: nyansapo.lightworldtech.com A → this server. Caddy handles the cert.
 
-app.lightworldtech.com {
+nyansapo.lightworldtech.com {
         encode zstd gzip
 
         # the Next.js standalone server (systemd: nyansapo.service)

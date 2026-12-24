@@ -17,7 +17,7 @@ import type { CapacitorConfig } from "@capacitor/cli";
  *
  * PRODUCTION ORIGIN — resolution order:
  *   1. NYANSAPO_APP_ORIGIN env at `cap sync`/build time (CI sets this)
- *   2. the deployed app origin (https://app.lightworldtech.com)
+ *   2. the deployed app origin (https://nyansapo.lightworldtech.com)
  * NEVER point this at a site you do not control: the shell exposes the
  * whole school console through it.
  *
@@ -27,9 +27,9 @@ import type { CapacitorConfig } from "@capacitor/cli";
  * `npx cap add android` / `npx cap add ios` produce the native projects.
  */
 
-const APP_ORIGIN = (process.env.NYANSAPO_APP_ORIGIN || "https://app.lightworldtech.com").replace(/\/+$/, "");
+const APP_ORIGIN = (process.env.NYANSAPO_APP_ORIGIN || "https://nyansapo.lightworldtech.com").replace(/\/+$/, "");
 const APP_HOST = (() => {
-  try { return new URL(APP_ORIGIN).hostname; } catch { return "app.lightworldtech.com"; }
+  try { return new URL(APP_ORIGIN).hostname; } catch { return "nyansapo.lightworldtech.com"; }
 })();
 
 const config: CapacitorConfig = {

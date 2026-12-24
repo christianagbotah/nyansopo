@@ -1,0 +1,8 @@
+{
+  "name": "nyansapo-sshop",
+  "private": true,
+  "comment": "ops tooling for VPS deploy access over SSH (userspace ssh2 — sandbox has no openssh client). Key lives in .zscripts/sshop/ (git-ignored), escrowed in the cron job 'Nyansapo VPS deploy key escrow'.",
+  "dependencies": {
+    "ssh2": "^2.0.0"
+  }
+}

@@ -7,7 +7,7 @@ set -euo pipefail
 APP_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 APP_USER="${APP_USER:-nyansapo}"
 APP_PORT="${APP_PORT:-3000}"
-DOMAIN="${NYANSAPO_DOMAIN:-app.lightworldtech.com}"
+DOMAIN="${NYANSAPO_DOMAIN:-nyansapo.lightworldtech.com}"
 
 log() { printf '\n[bootstrap] %s\n' "$*"; }
 fail() { printf '\n[bootstrap] FAILED: %s\n' "$*" >&2; exit 1; }

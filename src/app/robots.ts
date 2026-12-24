@@ -10,7 +10,7 @@ import type { MetadataRoute } from "next";
  * ────────────────────────────────────────────────────────────────────── */
 
 export default function robots(): MetadataRoute.Robots {
-  const base = (process.env.PUBLIC_APP_BASE_URL ?? "https://app.lightworldtech.com").replace(/\/+$/, "");
+  const base = (process.env.PUBLIC_APP_BASE_URL ?? "https://nyansapo.lightworldtech.com").replace(/\/+$/, "");
   return {
     rules: [
       {

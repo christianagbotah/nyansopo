@@ -1,6 +1,6 @@
 # ── Nyansapo edge proxy (optional) ─────────────────────────────────────────
 # Automatic HTTPS via Let's Encrypt. Mount as ./docker/Caddyfile into caddy.
-# Set NYANSAPO_DOMAIN in the environment (e.g. app.lightworldtech.com).
+# Set NYANSAPO_DOMAIN in the environment (e.g. nyansapo.lightworldtech.com).
 #
 # Tenant subdomains: customer schools get <slug>.{NYANSAPO_TENANT_SUFFIX}
 # (see DEPLOY.md — Cloudflare DNS records are created by the app itself via

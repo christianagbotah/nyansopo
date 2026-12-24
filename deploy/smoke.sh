@@ -24,7 +24,7 @@
 # ────────────────────────────────────────────────────────────────────────
 set -u
 
-ORIGIN="${SMOKE_ORIGIN:-${1:-https://app.lightworldtech.com}}"
+ORIGIN="${SMOKE_ORIGIN:-${1:-https://nyansapo.lightworldtech.com}}"
 EMAIL="${SMOKE_EMAIL:-${2:-head@nyansapo.gh}}"
 PASSWORD="${SMOKE_PASSWORD:-${3:-nyansapo}}"
 

@@ -9,7 +9,7 @@ deploy/
   bootstrap.sh                  first-install script (idempotent, run as root)
   smoke.sh                      post-deploy verification (run after every deploy)
   nyansapo.service              systemd unit for the app
-  Caddyfile                     reverse proxy for app.lightworldtech.com
+  Caddyfile                     reverse proxy for nyansapo.lightworldtech.com
   env.production.example        every production env var, documented
 ```
 
@@ -17,7 +17,7 @@ deploy/
 
 ```
                     ┌──────────────────────────────────────────┐
-  app.lightworldtech.com   Caddy (443, auto-HTTPS)              │
+  nyansapo.lightworldtech.com   Caddy (443, auto-HTTPS)              │
                     │  proxy → 127.0.0.1:3000                   │
                     ▼                                          │
   systemd: nyansapo.service → bun .next/standalone/server.js   │
@@ -53,7 +53,7 @@ The script is idempotent — safe to re-run. It will:
 5. install + start the systemd service and the Caddy site
 6. run the readiness gate (`bun run check:prod`) and print the report
 
-Before running, point DNS: `app.lightworldtech.com A → <server-ip>`.
+Before running, point DNS: `nyansapo.lightworldtech.com A → <server-ip>`.
 Caddy obtains and renews the certificate automatically.
 
 ## 2. Environment
@@ -96,7 +96,7 @@ anything to schools:
 
 ```bash
 # against the live origin, with a real admin account:
-bash deploy/smoke.sh https://app.lightworldtech.com head@your-school.edu.gh 'the-password'
+bash deploy/smoke.sh https://nyansapo.lightworldtech.com head@your-school.edu.gh 'the-password'
 
 # env-var form (also picks up staging origins):
 SMOKE_ORIGIN=https://staging.example.com bash deploy/smoke.sh
@@ -151,7 +151,7 @@ git push origin v1.0.0
 GitHub Actions (`.github/workflows/release.yml`) attaches to a **draft
 release**: Android APK + Windows/macOS/Linux desktop installers. The
 installers embed `NYANSAPO_APP_ORIGIN` (repo variable; default
-`https://app.lightworldtech.com`) — **set the repo variable before
+`https://nyansapo.lightworldtech.com`) — **set the repo variable before
 tagging** if the origin differs.
 
 ```bash

@@ -12,7 +12,7 @@ import { db } from "@/lib/db";
 export const dynamic = "force-dynamic";
 
 function baseUrl(): string {
-  return (process.env.PUBLIC_APP_BASE_URL ?? "https://app.lightworldtech.com").replace(/\/+$/, "");
+  return (process.env.PUBLIC_APP_BASE_URL ?? "https://nyansapo.lightworldtech.com").replace(/\/+$/, "");
 }
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {

@@ -41,8 +41,8 @@ a Docker standard. Both are documented end-to-end.
 | Date | Who | Action |
 |---|---|---|
 | **24–25 Dec** | owner | **Provision the VPS** (Ubuntu 24.04 LTS, ≥4 GB RAM, 2 vCPU, 40 GB SSD). Recommended: Hetzner CX32/Ax41, Contabo VPS S+, or DigitalOcean basic-4GB — ~GH₵ 200–400/month. |
-| **24–25 Dec** | owner | **Point DNS**: `app.lightworldtech.com A → <server-ip>` (Cloudflare dashboard). |
-| **25 Dec** | owner | **First install** (30 min): `git clone` + `bash deploy/bootstrap.sh`, fill `/etc/nyansapo.env` (SESSION_SECRET etc.), verify with `bash deploy/smoke.sh https://app.lightworldtech.com` — 8 probes walk the exact traffic paths. |
+| **24–25 Dec** | owner | **Point DNS**: `nyansapo.lightworldtech.com A → <server-ip>` (Cloudflare dashboard). |
+| **25 Dec** | owner | **First install** (30 min): `git clone` + `bash deploy/bootstrap.sh`, fill `/etc/nyansapo.env` (SESSION_SECRET etc.), verify with `bash deploy/smoke.sh https://nyansapo.lightworldtech.com` — 8 probes walk the exact traffic paths. |
 | **25–26 Dec** | owner | **Optional keys** (each unlocks one capability; none blocks go-live): VAPID pair for shared pocket-alert identity, Paystack/Hubtel/Flutterwave keys for live MoMo collections, SMS gateway key, Cloudflare API token for per-school subdomains. |
 | **26 Dec** | both | **Pick the pilot cohort** — 2–4 schools committed for a January start (term 2 begins ~5 Jan). Collect per school: name, town, region, proprietor name/email/phone. |
 | **26–27 Dec** | operator | **Onboard the cohort** (~1 min/school): `set -a; . /etc/nyansapo.env; set +a` then `bun scripts/onboard-school.ts --name ... --email ... --plan starter` (or CSV batch). Hand each proprietor their login. |
