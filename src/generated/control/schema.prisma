@@ -21,8 +21,14 @@
 // cloning instant and migrations mechanical.
 
 generator client {
-  provider = "prisma-client-js"
-  output   = "../src/generated/control"
+  provider      = "prisma-client-js"
+  output        = "../src/generated/control"
+  // Engines for every host this repo builds/runs on: "native" = the machine
+  // running prisma generate; the rhel targets cover the AlmaLinux 9 VPS —
+  // bun's standalone server resolves rhel-openssl-1.1.x while next build's
+  // node workers detect rhel-openssl-1.0.x, so both are emitted explicitly
+  // (a single detected target left the build workers engine-less, 2026-12-24).
+  binaryTargets = ["native", "rhel-openssl-1.0.x", "rhel-openssl-1.1.x"]
 }
 
 datasource db {

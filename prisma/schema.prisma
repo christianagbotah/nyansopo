@@ -6,6 +6,10 @@
 
 generator client {
   provider = "prisma-client-js"
+  // Engines for every host this repo builds/runs on (see control.prisma for
+  // the full rationale: the VPS's bun runtime and next build's node workers
+  // disagree on the rhel openssl target, so both are emitted explicitly).
+  binaryTargets = ["native", "rhel-openssl-1.0.x", "rhel-openssl-1.1.x"]
 }
 
 datasource db {
