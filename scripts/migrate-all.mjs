@@ -22,6 +22,7 @@
 
 import { PrismaClient } from "@prisma/client";
 import { execFileSync } from "node:child_process";
+import fs from "node:fs";
 import path from "node:path";
 
 const root = process.cwd();
@@ -81,6 +82,19 @@ function prisma(dbName, url, args, extraEnv = {}) {
   }
 }
 
+/** All migration directory names shipped with this deployment, in apply order. */
+function shippedMigrations() {
+  const dir = path.join(root, "prisma", "migrations");
+  try {
+    return fs
+      .readdirSync(dir)
+      .filter((d) => /^\d{14}_/.test(d) && fs.statSync(path.join(dir, d)).isDirectory())
+      .sort();
+  } catch {
+    return [BASELINE];
+  }
+}
+
 /** Deploy the school schema into one database, baselining pre-migration DBs. */
 async function migrateSchoolDb(dbName) {
   const url = dbUrl(DATABASE_URL, dbName);
@@ -90,7 +104,13 @@ async function migrateSchoolDb(dbName) {
     return;
   }
   if (state.hasTables && !state.hasHistory) {
-    prisma(dbName, url, ["migrate", "resolve", "--applied", BASELINE]);
+    // db-push-built database: its schema is this artifact's HEAD, so every
+    // shipped migration is already materialized — mark the full set applied
+    // (baselining only the init migration replays post-baseline migrations
+    // and fails provisioning; see src/lib/tenant.ts for the full story).
+    for (const name of shippedMigrations()) {
+      prisma(dbName, url, ["migrate", "resolve", "--applied", name]);
+    }
   }
   prisma(dbName, url, ["migrate", "deploy"]);
 }

@@ -26,18 +26,35 @@
  *     fields; empty optional cells are fine):
  *       school_name,town,region,admin_name,email,phone,plan,subdomain
  *
- * On the production server, load the app environment first:
+ * Environment: reads DATABASE_URL / CONTROL_DATABASE_URL like the app.
+ * On the production server load the app environment first:
  *   set -a; . /etc/nyansapo.env; set +a
+ * In the sandbox bun auto-loads .env — but a stale DATABASE_URL inherited
+ * from the surrounding shell wins (standard semantics) and is rejected by
+ * the preflight check below with an actionable message.
  *
  * Passwords: generated when omitted (16 chars, unambiguous alphabet),
  * printed ONCE — store the handoff sheet securely, or have the proprietor
  * change it on first login (the portal has account.change-password).
  */
 import { randomBytes } from "node:crypto";
-import { readFileSync } from "node:fs";
-import { provisionTenant } from "@/lib/tenant";
-import { control } from "@/lib/control";
-import { mainClient } from "@/lib/db";
+import { readFileSync, existsSync } from "node:fs";
+
+/* ── 1 · environment preflight — BEFORE any Prisma import ──────────────
+ * bun auto-loads .env, but only for variables NOT already in the process
+ * environment. A stale inherited DATABASE_URL (e.g. a scaffold sqlite path)
+ * would otherwise surface as an opaque Prisma validation error. */
+for (const line of (existsSync(".env") ? readFileSync(".env", "utf8") : "").split(/\r?\n/)) {
+  const m = /^([A-Z0-9_]+)=(.*)$/.exec(line.trim());
+  if (m && process.env[m[1]] === undefined) process.env[m[1]] = m[2];
+}
+if (!/^postgres(ql)?:\/\//.test(process.env.DATABASE_URL ?? "")) {
+  const got = process.env.DATABASE_URL || "(unset)";
+  console.error(`preflight: DATABASE_URL is missing or not a PostgreSQL URL (got: ${got.slice(0, 60)}).
+Load the app environment first — on the VPS:  set -a; . /etc/nyansapo.env; set +a
+in a sandbox shell with a stale value:         unset DATABASE_URL`);
+  process.exit(1);
+}
 
 const GH_REGIONS = [
   "Greater Accra", "Ashanti", "Eastern", "Central", "Western", "Western North", "Volta", "Oti",
@@ -106,66 +123,64 @@ function parseCsv(text: string): Row[] {
   });
 }
 
-async function resolvePlan(code: string) {
-  const plan = await control.plan.findFirst({ where: { code, active: true } });
-  if (!plan) {
-    const all = await control.plan.findMany({ where: { active: true }, orderBy: { sortOrder: "asc" } });
-    fail(`plan "${code}" not found. Active plans: ${all.map((p) => p.code).join(", ")}`);
-  }
-  return plan;
-}
-
-async function onboardOne(row: Row, password: string) {
-  // mirror the /api/onboard uniqueness gate — one email = one school,
-  // across control-plane index AND the platform demo DB
-  const [indexHit, mainHit] = await Promise.all([
-    control.userIndex.findUnique({ where: { email: row.email } }),
-    mainClient.user.findUnique({ where: { email: row.email }, select: { id: true } }).catch(() => null),
-  ]);
-  if (indexHit || mainHit) throw new Error(`an account already exists for ${row.email} — skip or use a different email`);
-
-  const plan = await resolvePlan(row.planCode);
-  const prov = await provisionTenant({
-    schoolName: row.schoolName, town: row.town, region: row.region,
-    fullName: row.adminName, email: row.email, phone: row.phone,
-    password, subdomain: row.subdomain, planId: plan.id,
-  });
-  return { prov, plan, password };
-}
-
-function printResult(row: Row, r: Awaited<ReturnType<typeof onboardOne>>) {
-  const url = r.prov.dns?.fullDomain ?? (row.subdomain ? `${row.subdomain} (DNS pending)` : "(main app origin)");
-  console.log(`
-✔ ${row.schoolName}
-    login    ${row.email}
-    password ${r.password}   ← shown once, hand over securely
-    plan     ${r.plan.name} (trial to ${r.prov.trialEnd.toISOString().slice(0, 10)})
-    db       ${r.prov.dbName} · slug ${r.prov.slug}
-    url      ${url}`);
-}
+/* ── 2 · provisioning — modules imported only after the env is sane ── */
+type Prov = {
+  prov: { tenantId: string; slug: string; dbName: string; trialEnd: Date; dns: { fullDomain?: string } | null };
+  plan: { name: string };
+  password: string;
+};
 
 async function main() {
   const a = args();
+  const { provisionTenant } = await import("@/lib/tenant");
+  const { control } = await import("@/lib/control");
+  const { mainClient } = await import("@/lib/db");
+
+  const resolvePlan = async (code: string) => {
+    const plan = await control.plan.findFirst({ where: { code, active: true } });
+    if (!plan) {
+      const all = await control.plan.findMany({ where: { active: true }, orderBy: { sortOrder: "asc" } });
+      fail(`plan "${code}" not found. Active plans: ${all.map((p) => p.code).join(", ")}`);
+    }
+    return plan;
+  };
+
+  const onboardOne = async (row: Row, password: string): Promise<Prov> => {
+    // mirror the /api/onboard uniqueness gate — one email = one school,
+    // across control-plane index AND the platform demo DB
+    const [indexHit, mainHit] = await Promise.all([
+      control.userIndex.findUnique({ where: { email: row.email } }),
+      mainClient.user.findUnique({ where: { email: row.email }, select: { id: true } }).catch(() => null),
+    ]);
+    if (indexHit || mainHit) throw new Error(`an account already exists for ${row.email} — skip or use a different email`);
+
+    const plan = await resolvePlan(row.planCode);
+    const prov = await provisionTenant({
+      schoolName: row.schoolName, town: row.town, region: row.region,
+      fullName: row.adminName, email: row.email, phone: row.phone,
+      password, subdomain: row.subdomain, planId: plan.id,
+    });
+    return { prov, plan, password };
+  };
 
   if (a.list) {
     const plans = await control.plan.findMany({ where: { active: true }, orderBy: { sortOrder: "asc" } });
     console.log("Active plans (use --plan <code>):");
     for (const p of plans)
-      console.log(`  ${p.code.padEnd(10)} ${p.name} — GH₵${(p.pricePerStudentPerTermCents / 100).toFixed(2)}/student/term, trial ${p.trialDays}d`);
+      console.log(`  ${p.code.padEnd(13)} ${p.name} — GH₵${(p.pricePerStudentPerTermCents / 100).toFixed(2)}/student/term, trial ${p.trialDays}d`);
     await control.$disconnect();
     return;
   }
 
   let rows: Row[];
-  let passwords: string[] = [];
+  let passwords: string[];
   if (a.csv) {
     rows = parseCsv(readFileSync(a.csv, "utf8"));
-    const explicit = rows.length === 1 && a.password ? [a.password] : [];
-    passwords = explicit.length ? explicit : rows.map(() => genPassword());
+    passwords = a.password && rows.length === 1 ? [a.password] : rows.map(() => genPassword());
   } else {
     const need = ["name", "admin-name", "email", "town", "plan"];
     for (const k of need) if (!a[k]) usage();
-    if (!a["admin-name"] || a["admin-name"].length < 3) fail("admin-name must be at least 3 characters");
+    if (a["admin-name"].length < 3) fail("admin-name must be at least 3 characters");
     if (a.password && a.password.length < 8) fail("password must be at least 8 characters");
     rows = [{
       schoolName: a.name, town: a.town ?? "", region: GH_REGIONS.includes(a.region ?? "") ? a.region! : "Greater Accra",
@@ -181,7 +196,14 @@ async function main() {
     const row = rows[i];
     try {
       const r = await onboardOne(row, passwords[i]);
-      printResult(row, r);
+      const url = r.prov.dns?.fullDomain ?? (row.subdomain ? `${row.subdomain} (DNS pending)` : "(main app origin)");
+      console.log(`
+✔ ${row.schoolName}
+    login    ${row.email}
+    password ${r.password}   ← shown once, hand over securely
+    plan     ${r.plan.name} (trial to ${r.prov.trialEnd.toISOString().slice(0, 10)})
+    db       ${r.prov.dbName} · slug ${r.prov.slug}
+    url      ${url}`);
       ok++;
     } catch (err) {
       const msg = String((err as Error)?.message ?? err);

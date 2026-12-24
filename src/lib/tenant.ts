@@ -119,6 +119,19 @@ function hasMigrations(root: string): boolean {
   }
 }
 
+/** All migration directory names shipped with this deployment, in apply order. */
+function shippedMigrations(root: string): string[] {
+  const dir = path.join(root, "prisma", "migrations");
+  try {
+    return fs
+      .readdirSync(dir)
+      .filter((d) => /^\d{14}_/.test(d) && fs.statSync(path.join(dir, d)).isDirectory())
+      .sort();
+  } catch {
+    return [BASELINE_MIGRATION];
+  }
+}
+
 /** Run a prisma CLI command against one database. Resolves with stderr tail
  *  on failure so callers can raise actionable errors. */
 function runPrisma(root: string, dbName: string, args: string[]): Promise<void> {
@@ -169,7 +182,18 @@ async function migrateDbUpToDate(root: string, dbName: string): Promise<void> {
     // cannot probe — treat as fresh; deploy will error loudly if the schema conflicts
   }
   if (hasTables && !hasHistory) {
-    await runPrisma(root, dbName, ["migrate", "resolve", "--applied", BASELINE_MIGRATION]);
+    // A tables-but-no-history database was built (or restored) by `db push` —
+    // and a push always materializes the HEAD schema this artifact ships, so
+    // EVERY shipped migration is already in effect. Mark the full set applied;
+    // baselining only the init migration replays post-baseline migrations that
+    // already exist and fails ("column \"failedLogins\" of relation \"User\"
+    // already exists" — first caught by the pilot onboarding CLI, 2026-12-24).
+    // `migrate deploy` afterwards is a fast no-op. Physical snapshots keep
+    // their _prisma_migrations history and take the fast-forward path above;
+    // only a restored OLD db-push snapshot needs manual reconciliation.
+    for (const name of shippedMigrations(root)) {
+      await runPrisma(root, dbName, ["migrate", "resolve", "--applied", name]);
+    }
   }
   await runPrisma(root, dbName, ["migrate", "deploy"]);
 }

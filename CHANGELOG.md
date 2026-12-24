@@ -8,10 +8,11 @@ this file is the curated record — the full commit log has the details.
 new heading of the form `## [vX.Y.Z] — YYYY-MM-DD` at the top of this file —
 release CI extracts exactly that section as the GitHub release notes.
 
-## Pocket-alerts era — waves 142+ (2026-12-18)
+## [v1.1.0] — 2026-12-24
 
-The school can now reach the pocket: push alerts land on the device with
-the app closed.
+Pilot-readiness release: the school can now reach the pocket, help is
+inside the app for every role, a deep QA sweep closed the last functional
+gaps, and the operator tooling for onboarding real schools shipped.
 
 ### Added
 - **Pocket Alerts (wave 142)** — standard VAPID Web Push behind the
@@ -30,6 +31,47 @@ the app closed.
   dev without any fetch interception (the stale-chunk hazard stays
   closed). Chrome/Edge desktop, Android Chrome, iOS 16.4+ installed PWA;
   env-configured VAPID keys (deploy/README "Pocket alerts").
+- **Help Center** — 83 role-aware guides covering every module, with
+  real in-app screenshots for every module root (36 new + 9 backfilled)
+  and full module coverage including role quick-starts; the help
+  sidesheet uses half the page on tablet/desktop.
+- **Pilot onboarding CLI** (`scripts/onboard-school.ts`) — provisions
+  real schools from the operator console through the exact self-service
+  path (`provisionTenant`): single school or CSV batch, generated
+  hand-off credentials, plan catalogue listing, env preflight that
+  fails fast with an actionable message instead of a Prisma stack.
+
+### Fixed
+- **Onboarding blocker — db-push migration reconcile** (caught by the
+  pilot CLI, 2026-12-24): provisioning against a template (or any
+  database) built by `db push` failed with `column "failedLogins" of
+  relation "User" already exists` — the reconcile marked only the init
+  baseline applied, so `migrate deploy` replayed post-baseline
+  migrations that were already in the pushed schema. A db-push database
+  always carries the artifact's HEAD schema, so the reconcile now marks
+  the full shipped migration set applied (`src/lib/tenant.ts`,
+  `scripts/migrate-all.mjs`).
+- **Fees audit-trail gap (F1)** — per-item POS collection and invoice
+  record-payment now leave an `auditLog` row.
+- **Payroll ledger (F5)** — employer SSNIT debit had no matching credit,
+  silently refusing every payroll ledger posting; the double entry is
+  complete again.
+- **Shell polish** — AI quick-open no longer overflows 375px viewports;
+  browser-extension body-level hydration noise suppressed.
+- **Deploy runbook drift** — `docker compose` invocations now carry
+  `--env-file .env.production` (compose reads `.env` by default, so the
+  documented first deploy would have aborted on the missing
+  POSTGRES_PASSWORD gate) and the env example path points at
+  `deploy/env.production.example`.
+
+### Quality assurance
+- Waves 143–144: full 157-leaf navigation sweep, 13-role portal matrix,
+  112-route API matrix and seed platform-operator gap fix, all green.
+- Deep-test follow-up: 16-identity RBAC matrix, module smokes, browser
+  E2E pass, and a core-flow regression (login, dashboards, CRUD) on a
+  freshly reseeded database — all green.
+- Ops hardening: watchdog defense 3 (control-plane self-heal, E2E-proven
+  at 64s unattended) and recycle-recovery fixes in the dev bootstrap.
 
 ## [v1.0.0] — 2026-12-18
 
