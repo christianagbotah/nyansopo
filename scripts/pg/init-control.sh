@@ -28,7 +28,7 @@ if ! bun prisma/seed-control.ts > /tmp/init-control.log 2>&1; then
 fi
 
 # 2. template database: create if absent + push the 187-model tenant schema
-TEMPLATE_EXISTS="$(DATABASE_URL="$PG_URL_BASE/postgres" node -e '
+TEMPLATE_EXISTS="$(DATABASE_URL="$PG_URL_BASE/postgres" bun -e '
 const {PrismaClient}=require("@prisma/client");
 const p=new PrismaClient({datasources:{db:{url:process.env.DATABASE_URL}}});
 p.$queryRawUnsafe("SELECT 1 FROM pg_database WHERE datname=$1", "nyansapo_template")
@@ -36,7 +36,7 @@ p.$queryRawUnsafe("SELECT 1 FROM pg_database WHERE datname=$1", "nyansapo_templa
   .catch(()=>{console.log(0)});
 ' 2>/dev/null || echo 0)"
 if [ "$TEMPLATE_EXISTS" = "0" ]; then
-  DATABASE_URL="$PG_URL_BASE/postgres" node -e '
+  DATABASE_URL="$PG_URL_BASE/postgres" bun -e '
 const {PrismaClient}=require("@prisma/client");
 const p=new PrismaClient({datasources:{db:{url:process.env.DATABASE_URL}}});
 p.$executeRawUnsafe("CREATE DATABASE \"nyansapo_template\"")
@@ -51,7 +51,7 @@ if ! DATABASE_URL="$PG_URL_BASE/nyansapo_template?schema=public" bunx prisma db 
 fi
 
 # 3. verify the control plane actually answers
-CHECK="$(DATABASE_URL="$PG_URL_BASE/nyansapo_control?schema=public" CONTROL_DATABASE_URL="$PG_URL_BASE/nyansapo_control?schema=public" node -e '
+CHECK="$(DATABASE_URL="$PG_URL_BASE/nyansapo_control?schema=public" CONTROL_DATABASE_URL="$PG_URL_BASE/nyansapo_control?schema=public" bun -e '
 const {PrismaClient}=require("./src/generated/control");
 const p=new PrismaClient({datasources:{db:{url:process.env.CONTROL_DATABASE_URL}}});
 Promise.all([p.plan.count(), p.tenant.count()])

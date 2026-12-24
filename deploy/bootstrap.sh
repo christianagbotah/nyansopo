@@ -19,7 +19,16 @@ log "installing system packages"
 if command -v apt-get >/dev/null; then
   export DEBIAN_FRONTEND=noninteractive
   apt-get update -qq
-  apt-get install -y -qq curl ca-certificates caddy postgresql postgresql-contrib >/dev/null
+  # caddy is NOT in Ubuntu/Debian main repos — official Cloudsmith repo
+  # (caddyserver.com/docs/install). Keyring + repo list, then update again.
+  apt-get install -y -qq curl ca-certificates gnupg \
+    debian-keyring debian-archive-keyring apt-transport-https >/dev/null
+  curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/gpg.key' \
+    | gpg --dearmor -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
+  curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt' \
+    > /etc/apt/sources.list.d/caddy-stable.list
+  apt-get update -qq
+  apt-get install -y -qq postgresql postgresql-contrib caddy >/dev/null
 else
   fail "this bootstrap targets Ubuntu/Debian (apt); adapt package installs for your distro"
 fi
@@ -28,11 +37,22 @@ fi
 if ! command -v bun >/dev/null; then
   log "installing bun"
   curl -fsSL https://bun.sh/install | bash
-  export BUN_INSTALL="$HOME/.bun"
+  export BUN_INSTALL="${BUN_INSTALL:-$HOME/.bun}"
+  # the installer only edits rc files — this script's PATH stays as-is
+  export PATH="$BUN_INSTALL/bin:$PATH"
 fi
-# the systemd unit hardcodes /usr/local/bin/bun — make sure it exists
-# wherever bun actually lives (first install or pre-existing)
-ln -sf "$(command -v bun)" /usr/local/bin/bun
+command -v bun >/dev/null || fail "bun is not on PATH after install"
+# The systemd unit hardcodes /usr/local/bin/bun, and the app user (whose
+# $PATH only reliably sees /usr/local/bin) also needs bunx for prisma.
+# INSTALL a copy, never a symlink: the installed binary usually lives
+# under /root/.bun — mode 700 — a symlink there is unexecutable for others.
+install -m 0755 "$(command -v bun)" /usr/local/bin/bun
+if [ -x "$(dirname "$(command -v bun)")/bunx" ]; then
+  install -m 0755 "$(dirname "$(command -v bun)")/bunx" /usr/local/bin/bunx
+else
+  printf '#!/bin/sh\nexec /usr/local/bin/bun x "$@"\n' > /usr/local/bin/bunx
+  chmod 0755 /usr/local/bin/bunx
+fi
 
 # ── 3. app user + postgres role ────────────────────────────────────────────
 id -u "$APP_USER" >/dev/null 2>&1 || {
