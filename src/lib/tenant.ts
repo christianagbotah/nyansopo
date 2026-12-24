@@ -99,8 +99,30 @@ export function ensureTemplateDb(): Promise<void> {
 
 const BASELINE_MIGRATION = "20261213000000_init";
 
-/** Resolve the prisma CLI even outside a full checkout: the standalone
- *  production image ships node_modules/prisma + the schema, not dev tooling. */
+/** Resolve the prisma CLI even outside a full checkout: prefer roots that
+ * carry BOTH node_modules/.bin/prisma and prisma/migrations — the cwd first
+ * (dev checkout, docker standalone with bundled tooling), then its parents:
+ * the standalone production server chdirs into .next/standalone, a
+ * schema-only tree that sits two levels inside the full deployment checkout
+ * (VPS layout). Bare "prisma" is the last resort (global install). */
+function resolvePrismaRoot(): string {
+  const roots: string[] = [];
+  let cur = process.cwd();
+  for (let i = 0; i < 5; i++) {
+    roots.push(cur);
+    const parent = path.dirname(cur);
+    if (parent === cur) break;
+    cur = parent;
+  }
+  for (const r of roots) {
+    if (fs.existsSync(path.join(r, "node_modules", ".bin", "prisma")) && hasMigrations(r)) return r;
+  }
+  for (const r of roots) {
+    if (hasMigrations(r)) return r; // migrations without a local CLI — PATH must serve it
+  }
+  return process.cwd();
+}
+
 function prismaBin(root: string): string {
   const local = path.join(root, "node_modules", ".bin", "prisma");
   if (fs.existsSync(local)) return local;
@@ -200,7 +222,7 @@ async function migrateDbUpToDate(root: string, dbName: string): Promise<void> {
 
 async function ensureTemplateDbInner(): Promise<void> {
   const exists = await mainClient.$queryRaw<{ datname: string }[]>`SELECT datname FROM pg_database WHERE datname = ${TEMPLATE_DB_NAME}`;
-  const root = process.cwd();
+  const root = resolvePrismaRoot();
   if (exists.length) {
     // Pre-existing template (created by an older build, or restored from a
     // snapshot): reconcile its migration bookkeeping, then deploy forward.
