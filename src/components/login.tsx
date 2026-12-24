@@ -10,7 +10,7 @@ import { useStore, ROLE_LABELS, ModuleId } from "@/lib/store";
 import { DEEPLINK_MODULES } from "@/lib/rbac";
 import { apiGet, apiPost } from "@/lib/api";
 import { toast } from "@/hooks/use-toast";
-import { ArrowLeft, KeyRound, Loader2, LogIn, ShieldCheck, Timer, Users } from "lucide-react";
+import { ArrowLeft, CreditCard, KeyRound, Landmark, Layers, Loader2, LogIn, ShieldCheck, Timer, Users } from "lucide-react";
 
 // grouped one-click demo accounts — every portal in the ecosystem
 // (rendered only when the deployment opts into demo mode)
@@ -85,18 +85,26 @@ export function Login() {
   // wave 92 — when visited via the school's own subdomain (e.g.
   // adomschool-nyansapo.lightworldtech.com), show that school's branding
   const [tenant, setTenant] = useState<{ name: string; motto?: string | null } | null>(null);
+  // nyansapoadmin.lightworldtech.com — the Lightworld platform console, the
+  // super-admin front door (operator username: lightworld). Branded for
+  // operators; never shows demo affordances.
+  const [platformHost, setPlatformHost] = useState(false);
   useEffect(() => {
-    apiGet<{ school: { name: string; motto?: string | null } | null }>("/api/public/tenant")
-      .then((r) => { if (r.school) setTenant(r.school); })
+    apiGet<{ school: { name: string; motto?: string | null } | null; platform?: boolean }>("/api/public/tenant")
+      .then((r) => {
+        if (r.platform) setPlatformHost(true);
+        else if (r.school) setTenant(r.school);
+      })
       .catch(() => null);
   }, []);
   // The demo affordances (prefilled credentials, one-click portals) belong to
   // the PLATFORM demo host only — a school signing in on their own subdomain
-  // sees a clean credential form, never another school's demo logins.
-  const onTenantHost = !!tenant;
+  // (or an operator on the platform console) sees a clean credential form,
+  // never another school's demo logins.
+  const onTenantHost = !!tenant || platformHost;
   useEffect(() => {
-    if (DEMO_MODE && tenant) { setEmail(""); setPassword(""); }
-  }, [tenant]);
+    if (DEMO_MODE && (tenant || platformHost)) { setEmail(""); setPassword(""); }
+  }, [tenant, platformHost]);
 
   async function signIn(em: string, pw: string) {
     setBusy(true);
@@ -143,19 +151,27 @@ export function Login() {
           <BrandWord className="[&_span]:text-white" />
         </motion.div>
         <motion.div variants={panelStagger} initial="hidden" animate="visible" className="my-auto max-w-md">
-          <motion.h1 variants={fadeRise} className="text-3xl font-bold leading-snug">{tenant ? <>Welcome back to <span className="text-[#e5b83b]">{tenant.name}.</span></> : <>One login. <span className="text-[#e5b83b]">The whole ecosystem.</span></>}</motion.h1>
+          <motion.h1 variants={fadeRise} className="text-3xl font-bold leading-snug">{platformHost ? <>The Lightworld <span className="text-[#e5b83b]">control plane.</span></> : tenant ? <>Welcome back to <span className="text-[#e5b83b]">{tenant.name}.</span></> : <>One login. <span className="text-[#e5b83b]">The whole ecosystem.</span></>}</motion.h1>
           {tenant?.motto && <motion.p variants={fadeRise} className="mt-2 text-sm italic text-white/70">&ldquo;{tenant.motto}&rdquo;</motion.p>}
           <motion.p variants={fadeRise} className="mt-4 text-white/80 leading-relaxed">
-            Five admin levels — Super Admin, Administrator, Accountant, Cashier, Bus Conductor — plus teachers,
-            non-teaching staff, librarians, parents and learners. Every portal is permission-based: you see exactly
-            what your role allows, nothing more.
+            {platformHost ? (
+              <>Every tenant, subscription and cedi of platform revenue — provisioned, metered and settled from one console. Operator access only.</>
+            ) : (
+              <>Five admin levels — Super Admin, Administrator, Accountant, Cashier, Bus Conductor — plus teachers,
+              non-teaching staff, librarians, parents and learners. Every portal is permission-based: you see exactly
+              what your role allows, nothing more.</>
+            )}
           </motion.p>
           <div className="mt-8 space-y-3">
-            {[
+            {(platformHost ? [
+              { icon: Layers, t: "Every tenant, one console", d: "Provision schools, watch trials, suspend and restore — all from one place." },
+              { icon: CreditCard, t: "Subscriptions & plans", d: "Starter, Growth and Association — per-student, per-term billing." },
+              { icon: Landmark, t: "The money ledger", d: "Every cedi of platform revenue — invoices, settlements and channels." },
+            ] : [
               { icon: ShieldCheck, t: "Level-based RBAC", d: "iEduPro-style admin ladder with per-user permission overrides." },
               { icon: Users, t: "A portal for everyone", d: "Library circulation, bus manifests, payslips, fee statements — scoped to each account." },
               { icon: KeyRound, t: "Nyansapo Index", d: "Every learner gets a national index that follows them school to school." },
-            ].map((x) => (
+            ]).map((x) => (
               <motion.div key={x.t} variants={fadeRise} className="flex gap-3 items-start rounded-xl bg-white/10 border border-white/15 p-3">
                 <x.icon className="size-5 text-[#e5b83b] mt-0.5" />
                 <div>
@@ -166,7 +182,7 @@ export function Login() {
             ))}
           </div>
         </motion.div>
-        <div className="text-xs text-white/50">{DEMO_MODE && !onTenantHost ? "Demo environment · seeded with realistic Ghanaian data" : "One login for your whole school."}</div>
+        <div className="text-xs text-white/50">{platformHost ? "Lightworld Technologies · platform operations" : DEMO_MODE && !onTenantHost ? "Demo environment · seeded with realistic Ghanaian data" : "One login for your whole school."}</div>
       </div>
 
       {/* form */}
@@ -209,13 +225,13 @@ export function Login() {
               >
                 <LogoMark size={44} />
               </motion.div>
-              <CardTitle>{tenant ? `Sign in to ${tenant.name}` : "Sign in to Nyansapo"}</CardTitle>
-              <CardDescription>{tenant ? "Enter your school credentials." : DEMO_MODE ? "Choose a demo account or enter credentials." : "Enter your credentials."}</CardDescription>
+              <CardTitle>{platformHost ? "Lightworld Platform Console" : tenant ? `Sign in to ${tenant.name}` : "Sign in to Nyansapo"}</CardTitle>
+              <CardDescription>{platformHost ? "Operator sign-in — tenants, subscriptions & the money ledger." : tenant ? "Enter your school credentials." : DEMO_MODE ? "Choose a demo account or enter credentials." : "Enter your credentials."}</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="space-y-2">
                 <Label htmlFor="email">Email</Label>
-                <Input id="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@school.edu.gh" />
+                <Input id="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder={platformHost ? "lightworld@nyansapoadmin.lightworldtech.com" : "you@school.edu.gh"} />
               </div>
               <div className="space-y-2">
                 <Label htmlFor="password">Password</Label>

@@ -73,18 +73,32 @@ async function main() {
   }
 
   // 2 · rotate the platform operator off the public demo password
-  const operator = await db.user.findUnique({ where: { email: "platform@nyansapo.gh" } });
+  //    (the operator signs in as lightworld@nyansapoadmin.lightworldtech.com;
+  //     older deployments still carry the legacy platform@nyansapo.gh row —
+  //     rename it so the rotated password survives the identity change)
+  const OPERATOR_EMAIL = "lightworld@nyansapoadmin.lightworldtech.com";
+  let operator = await db.user.findUnique({ where: { email: OPERATOR_EMAIL } });
+  if (!operator) {
+    const legacy = await db.user.findUnique({ where: { email: "platform@nyansapo.gh" } });
+    if (legacy) {
+      operator = await db.user.update({
+        where: { id: legacy.id },
+        data: { email: OPERATOR_EMAIL, fullName: "Lightworld Platform Admin", title: "Lightworld Platform Admin — Nyansapo" },
+      });
+      console.log(`platform operator renamed: platform@nyansapo.gh → ${OPERATOR_EMAIL}`);
+    }
+  }
   if (operator) {
     const pw = randomBytes(15).toString("base64url"); // ~20 chars, unguessable
     await db.user.update({
       where: { id: operator.id },
       data: { password: await hashPassword(pw), failedLogins: 0, lockedUntil: null },
     });
-    console.log(`\nplatform operator rotated: platform@nyansapo.gh`);
+    console.log(`\nplatform operator rotated: ${OPERATOR_EMAIL}`);
     console.log(`NEW OPERATOR PASSWORD: ${pw}`);
     console.log(`(store this now — it is not printed again)\n`);
   } else {
-    console.log("platform operator platform@nyansapo.gh not found — password NOT rotated");
+    console.log(`platform operator ${OPERATOR_EMAIL} not found — password NOT rotated`);
   }
 
   // 3 · smoke: resolve one key back through the same decrypt path

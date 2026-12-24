@@ -77,7 +77,7 @@ async function main() {
 
   // 4. platform operator session
   jar.length = 0;
-  const login = await call("POST", "/api/auth", { email: "platform@nyansapo.gh", password: "nyansapo" });
+  const login = await call("POST", "/api/auth", { email: "lightworld@nyansapoadmin.lightworldtech.com", password: "nyansapo" });
   check("platform admin login", login.status === 200, `status=${login.status}`);
 
   // 5. console GET shape (ledger + fin + auto-sweep present)

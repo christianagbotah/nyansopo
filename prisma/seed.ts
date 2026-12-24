@@ -641,7 +641,9 @@ async function main() {
   // wave 144 — the platform operator (SYSTEM_ADMIN) was previously only seeded
   // by the stale pre-control-plane seed-saas.ts, so fresh reseeds left the
   // Platform Operator Console without a login. Seed it here (hashed — wave 82).
-  await db.user.create({ data: { email: "platform@nyansapo.gh", password: await hashPassword(pw), fullName: "Nyansapo Platform Operator", phone: "+233 24 000 9000", role: "SYSTEM_ADMIN", title: "Platform Operator — Nyansapo" } });
+  // The operator signs in as lightworld@nyansapoadmin.lightworldtech.com — the
+  // username "lightworld" at the dedicated platform-console host.
+  await db.user.create({ data: { email: "lightworld@nyansapoadmin.lightworldtech.com", password: await hashPassword(pw), fullName: "Lightworld Platform Admin", phone: "+233 24 000 9000", role: "SYSTEM_ADMIN", title: "Lightworld Platform Admin — Nyansapo" } });
 
   // update studentsOnRoll
   for (const code of Object.keys(schools)) {

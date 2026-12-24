@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { control } from "@/lib/control";
 import { getTenantClient, MAIN_DB_NAME } from "@/lib/tenant";
 import { mainClient } from "@/lib/db";
-import { cloudflareSettings, slugFromHost } from "@/lib/cloudflare";
+import { cloudflareSettings, isPlatformAdminHost, slugFromHost } from "@/lib/cloudflare";
 
 /* ── Wave 92 · Tenant resolution by host (DB-per-tenant edition) ───────────
  * GET /api/public/tenant — resolves the requesting host
@@ -14,12 +14,19 @@ import { cloudflareSettings, slugFromHost } from "@/lib/cloudflare";
  * School lookup can only ever find the demo school. The control plane owns
  * the slug→tenant mapping; the school's name/motto are read (best-effort)
  * from the tenant's own database.
+ *
+ * The Lightworld platform console host (nyansapoadmin.lightworldtech.com)
+ * answers with { platform: true } — the login page then brands itself as
+ * the operator console and hides all demo affordances.
  * ─────────────────────────────────────────────────────────────────────── */
 
 export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
   const host = req.headers.get("x-forwarded-host") ?? req.headers.get("host");
+  if (isPlatformAdminHost(host)) {
+    return NextResponse.json({ school: null, platform: true });
+  }
   const s = await cloudflareSettings();
   const slug = slugFromHost(host, s);
   if (!slug) return NextResponse.json({ school: null });

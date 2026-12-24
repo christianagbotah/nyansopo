@@ -31,19 +31,34 @@ async function main() {
     console.log(`plan ready: ${p.code} — ₵${(p.price / 100).toFixed(2)}/student/term`);
   }
 
-  const existing = await db.user.findUnique({ where: { email: "platform@nyansapo.gh" } });
+  // The platform operator — username "lightworld" at the dedicated platform
+  // console host (nyansapoadmin.lightworldtech.com). Deployments seeded before
+  // the rename still carry platform@nyansapo.gh: rename that row in place so
+  // its (already rotated) password survives.
+  const OPERATOR_EMAIL = "lightworld@nyansapoadmin.lightworldtech.com";
+  const OPERATOR_NAME = "Lightworld Platform Admin";
+  const LEGACY_EMAIL = "platform@nyansapo.gh";
+  const legacy = await db.user.findUnique({ where: { email: LEGACY_EMAIL } });
+  if (legacy) {
+    await db.user.update({
+      where: { id: legacy.id },
+      data: { email: OPERATOR_EMAIL, fullName: OPERATOR_NAME, title: "Lightworld Platform Admin — Nyansapo" },
+    });
+    console.log(`platform operator renamed: ${LEGACY_EMAIL} → ${OPERATOR_EMAIL}`);
+  }
+  const existing = await db.user.findUnique({ where: { email: OPERATOR_EMAIL } });
   if (!existing) {
     await db.user.create({
       data: {
-        email: "platform@nyansapo.gh",
+        email: OPERATOR_EMAIL,
         password: await hashPassword("nyansapo"),
-        fullName: "Nyansapo Platform Operator",
+        fullName: OPERATOR_NAME,
         phone: "+233 24 000 9000",
         role: "SYSTEM_ADMIN",
-        title: "Platform Operator — Nyansapo",
+        title: "Lightworld Platform Admin — Nyansapo",
       },
     });
-    console.log("platform operator: platform@nyansapo.gh / nyansapo");
+    console.log(`platform operator: ${OPERATOR_EMAIL} / nyansapo`);
   } else {
     console.log("platform operator exists");
   }

@@ -59,6 +59,9 @@ export const RESERVED_SLUGS = new Set([
   "www", "api", "app", "admin", "mail", "webmail", "smtp", "imap", "pop", "ftp", "ns1", "ns2",
   "cpanel", "whm", "autoconfig", "autodiscover", "dashboard", "portal", "demo", "staging",
   "dev", "test", "nyansapo", "support", "help", "docs", "status", "billing", "vpn", "cdn",
+  // the Lightworld platform console host (nyansapoadmin.lightworldtech.com)
+  // must never be claimable as a school web address, whatever the suffix
+  "nyansapoadmin",
 ]);
 
 export function normalizeSlug(raw: string): string {
@@ -207,4 +210,17 @@ export function slugFromHost(host: string | null, s: CfSettings | null): string 
   if (!label || !label.endsWith(s.suffix)) return null;
   const slug = label.slice(0, -1 * s.suffix.length);
   return slug || null;
+}
+
+/* ── The Lightworld platform console host ────────────────────────────────
+ * nyansapoadmin.lightworldtech.com is the super-admin front door — the
+ * portal where Lightworld's own staff sign in (username lightworld) to
+ * manage tenants and subscriptions. It serves the same app, but the login
+ * page brands itself as the platform console and never shows demo logins. */
+export const PLATFORM_ADMIN_HOST = "nyansapoadmin.lightworldtech.com";
+
+/** Is this request host the dedicated Lightworld platform console? */
+export function isPlatformAdminHost(host: string | null): boolean {
+  if (!host) return false;
+  return host.trim().toLowerCase().split(":")[0] === PLATFORM_ADMIN_HOST;
 }
