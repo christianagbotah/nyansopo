@@ -1,4 +1,14 @@
-import { providerKey, cachedProviderKey } from "@/lib/provider-keys";
+import dns from "node:dns";
+import { platformProviderKey } from "@/lib/provider-keys";
+
+// The production Cloudflare API token is IP-restricted to the VPS's IPv4
+// address (its allowlist does not include the box's IPv6). Node's happy-eyeballs
+// happily races IPv6 and WINS often enough to make every DNS call fail with
+// Cloudflare error 9109 ("Cannot use the access token from location …") —
+// prefer A records process-wide so api.cloudflare.com always connects over
+// the address family the token is scoped to. Outbound third-party APIs
+// (Paystack, Hubtel, …) are dual-stack and unaffected in practice.
+dns.setDefaultResultOrder("ipv4first");
 
 /* ── Wave 92 · Tenant subdomains via Cloudflare ───────────────────────────
  * Each school gets <slug>-nyansapo.lightworldtech.com (suffix + zone
@@ -23,14 +33,18 @@ export type CfSettings = {
   target: string; suffix: string; proxied: boolean;
 };
 
-export function cloudflareConfigured(): boolean {
-  return !!(cachedProviderKey("CLOUDFLARE_API_TOKEN") && cachedProviderKey("CLOUDFLARE_ZONE_ID") && cachedProviderKey("CLOUDFLARE_ZONE_TARGET"));
+export async function cloudflareConfigured(): Promise<boolean> {
+  const s = await cloudflareSettings();
+  return !!(s && s.token && s.zoneId && s.target);
 }
 
 export async function cloudflareSettings(): Promise<CfSettings | null> {
+  // platformProviderKey: request DB → MAIN db → env — the Cloudflare suite is
+  // platform-scoped (see lib/provider-keys.ts), so tenant-school sessions
+  // resolve the operator's keys instead of an empty tenant ProviderSetting.
   const [token, zoneId, zoneName, target, suffix, proxied] = await Promise.all([
-    providerKey("CLOUDFLARE_API_TOKEN"), providerKey("CLOUDFLARE_ZONE_ID"), providerKey("CLOUDFLARE_ZONE_NAME"),
-    providerKey("CLOUDFLARE_ZONE_TARGET"), providerKey("CLOUDFLARE_SUBDOMAIN_SUFFIX"), providerKey("CLOUDFLARE_PROXIED"),
+    platformProviderKey("CLOUDFLARE_API_TOKEN"), platformProviderKey("CLOUDFLARE_ZONE_ID"), platformProviderKey("CLOUDFLARE_ZONE_NAME"),
+    platformProviderKey("CLOUDFLARE_ZONE_TARGET"), platformProviderKey("CLOUDFLARE_SUBDOMAIN_SUFFIX"), platformProviderKey("CLOUDFLARE_PROXIED"),
   ]);
   if (!token || !zoneId || !target) return null;
   return {

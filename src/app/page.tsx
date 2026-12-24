@@ -52,6 +52,19 @@ export default function Home() {
     }
   }, [session?.id]);
 
+  // wave 92 · tenant subdomains skip the marketing landing: a visitor on
+  // adomschool-nyansapo.lightworldtech.com came for their school's sign-in
+  // door, not the platform's sales page — resolve the host and jump straight
+  // to the (school-branded) login screen.
+  useEffect(() => {
+    if (session) return;
+    let alive = true;
+    apiGet<{ school: unknown | null }>("/api/public/tenant")
+      .then((r) => { if (alive && r.school) setScreen("login"); })
+      .catch(() => null);
+    return () => { alive = false; };
+  }, [session?.id]);
+
   if (!mounted) {
     // identical on server + first client paint (no browser reads) — the boot
     // frame between SSR and the hydrated tree, kept brand-stable on purpose

@@ -418,16 +418,19 @@ export async function provisionTenant(input: ProvisionInput): Promise<ProvisionR
   }
   await tdb.schoolSetting.create({ data: { schoolId: school.id, key: "onboard.done", value: "false" } }).catch(() => null);
 
-  // wave-92 DNS reservation rides along (best-effort, response reports state)
+  // wave-92 DNS reservation rides along (best-effort, response reports state).
+  // school.subdomain carries the DEDUPED slug — the tenant row's slug and the
+  // school's web address must be the same string everywhere (host resolution,
+  // DNS records and the operator console all key on it).
   let dns: ProvisionResult["dns"] = null;
   if (input.subdomain?.trim()) {
-    await tdb.school.update({ where: { id: school.id }, data: { subdomain: input.subdomain.trim() } });
-    dns = await createSubdomainRecord(input.subdomain.trim());
+    await tdb.school.update({ where: { id: school.id }, data: { subdomain: slug } });
+    dns = await createSubdomainRecord(slug);
     const s = await cloudflareSettings();
     await tdb.schoolSetting.create({
       data: {
         schoolId: school.id, key: "subdomain.dns",
-        value: JSON.stringify({ slug: input.subdomain.trim(), status: dns?.ok ? "active" : dns?.pending ? "pending" : "error", fullDomain: dns?.fullDomain ?? (s && s.zoneName ? fullSubdomain(input.subdomain.trim(), s) : null), error: dns?.error ?? null, lastAttemptAt: now.toISOString() }),
+        value: JSON.stringify({ slug, status: dns?.ok ? "active" : dns?.pending ? "pending" : "error", fullDomain: dns?.fullDomain ?? (s && s.zoneName ? fullSubdomain(slug, s) : null), error: dns?.error ?? null, lastAttemptAt: now.toISOString() }),
       },
     }).catch(() => null);
   }

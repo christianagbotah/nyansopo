@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getUser } from "@/lib/session";
 import { control, parsePlan, type PlanLite } from "@/lib/control";
 import { getTenantClient } from "@/lib/tenant";
+import { cloudflareSettings } from "@/lib/cloudflare";
 import { SAAS_CHANNELS, currentTermLabel, type SaasChannel } from "@/lib/saas";
 import type { PrismaClient } from "@prisma/client";
 
@@ -174,9 +175,15 @@ export async function GET(req: NextRequest) {
   const schools = rows.filter((r) => r.kind === "SCHOOL");
   const termLabel = currentTermLabel();
   const paidThisTerm = invoices.filter((i) => i.status === "PAID" && i.termLabel === termLabel);
+  // tenant web addresses: <slug> + the configured subdomain suffix + zone
+  // (wave 92 DNS automation — surfaced so the operator can see/visit every
+  // school's live address right from the console)
+  const cf = await cloudflareSettings().catch(() => null);
+  const domainTemplate = cf && cf.zoneName ? `${cf.suffix}.${cf.zoneName}` : null;
 
   return NextResponse.json({
     tenants: rows,
+    domainTemplate,
     plans: plans.map((p) => { const l = parsePlan(p); return { code: l.code, name: l.name, pricePerStudentPerTermCents: l.pricePerStudentPerTermCents, moduleCount: l.moduleCodes.length }; }),
     summary: {
       schools: schools.length,

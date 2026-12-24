@@ -89,6 +89,16 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "An account with this email already exists — sign in instead" }, { status: 409 });
   }
 
+  // A requested web address is platform-wide unique — the control plane's
+  // slug registry already holds every provisioned tenant (and the demo
+  // tenant), so a clash here can never produce a clean signup.
+  if (subdomain) {
+    const slugClash = await control.tenant.findUnique({ where: { slug: subdomain } });
+    if (slugClash) {
+      return NextResponse.json({ error: "That web address is already taken — choose another" }, { status: 409 });
+    }
+  }
+
   try {
     const prov = await provisionTenant({
       schoolName, town, region, fullName, email, phone, password, subdomain, planId,
@@ -105,7 +115,7 @@ export async function POST(req: NextRequest) {
         landingModule: "setup",
       },
       schoolId: prov.schoolId,
-      subdomain: subdomain || null,
+      subdomain: subdomain ? prov.slug : null,
       dns: prov.dns,
       trial: { planCode: plan.code, endsAt: prov.trialEnd },
     });

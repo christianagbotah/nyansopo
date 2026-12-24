@@ -42,6 +42,7 @@ type PlatInvoice = {
 };
 type OperatorData = {
   tenants: TenantRow[];
+  domainTemplate: string | null;
   plans: { code: string; name: string; pricePerStudentPerTermCents: number; moduleCount: number }[];
   summary: { schools: number; trialing: number; trialEnded: number; active: number; suspended: number; expired: number; users: number };
   invoices: PlatInvoice[];
@@ -305,21 +306,29 @@ export function SaasBilling() {
           </div>
 
           <div className="overflow-x-auto rounded-xl border">
-            <table className="w-full min-w-[880px] text-sm">
+            <table className="w-full min-w-[980px] text-sm">
               <thead className="bg-muted/50 text-left text-xs text-muted-foreground">
                 <tr>
-                  <th className="p-3 font-medium">School</th><th className="p-3 font-medium">Plan</th><th className="p-3 font-medium">Status</th>
+                  <th className="p-3 font-medium">School</th><th className="p-3 font-medium">Web address</th><th className="p-3 font-medium">Plan</th><th className="p-3 font-medium">Status</th>
                   <th className="p-3 font-medium">Trial ends</th><th className="p-3 font-medium">Admin</th><th className="p-3 font-medium">Database</th><th className="p-3 font-medium">Actions</th>
                 </tr>
               </thead>
               <tbody>
                 {(operator?.tenants ?? []).map((t) => {
                   const open = t.kind === "SCHOOL" ? openInvoiceByTenant.get(t.id) : undefined;
+                  const fullDomain = operator?.domainTemplate ? `${t.slug}${operator.domainTemplate}` : null;
                   return (
                   <tr key={t.id} className={`border-t ${t.kind === "DEMO" ? "bg-muted/20" : ""}`}>
                     <td className="p-3 font-medium">
                       {t.name}{t.kind === "DEMO" && <Badge variant="outline" className="ml-2">demo</Badge>}
                       <div className="text-xs text-muted-foreground">{t.town ? `${t.town}${t.region ? " · " + t.region : ""}` : t.slug}</div>
+                    </td>
+                    <td className="p-3">
+                      {t.kind === "SCHOOL" && fullDomain ? (
+                        <a href={`https://${fullDomain}`} target="_blank" rel="noreferrer" className="font-mono text-xs text-primary underline-offset-2 hover:underline">{fullDomain}</a>
+                      ) : (
+                        <span className="text-xs text-muted-foreground">{t.kind === "SCHOOL" ? "no web address yet" : "platform host"}</span>
+                      )}
                     </td>
                     <td className="p-3">{t.planName} <span className="text-xs text-muted-foreground">({cedi(t.pricePerStudentPerTermCents)}/st/term)</span></td>
                     <td className="p-3">

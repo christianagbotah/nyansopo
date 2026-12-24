@@ -90,6 +90,13 @@ export function Login() {
       .then((r) => { if (r.school) setTenant(r.school); })
       .catch(() => null);
   }, []);
+  // The demo affordances (prefilled credentials, one-click portals) belong to
+  // the PLATFORM demo host only — a school signing in on their own subdomain
+  // sees a clean credential form, never another school's demo logins.
+  const onTenantHost = !!tenant;
+  useEffect(() => {
+    if (DEMO_MODE && tenant) { setEmail(""); setPassword(""); }
+  }, [tenant]);
 
   async function signIn(em: string, pw: string) {
     setBusy(true);
@@ -159,14 +166,16 @@ export function Login() {
             ))}
           </div>
         </motion.div>
-        <div className="text-xs text-white/50">{DEMO_MODE ? "Demo environment · seeded with realistic Ghanaian data" : "One login for your whole school."}</div>
+        <div className="text-xs text-white/50">{DEMO_MODE && !onTenantHost ? "Demo environment · seeded with realistic Ghanaian data" : "One login for your whole school."}</div>
       </div>
 
       {/* form */}
       <div className="flex flex-col">
         <div className="p-6 flex items-center justify-between">
-          <Button variant="ghost" size="sm" className="gap-1.5" onClick={() => setScreen("landing")}><ArrowLeft className="size-4" /> Back</Button>
-          {DEMO_MODE && <span className="text-xs text-muted-foreground">All demo passwords: <code className="bg-muted px-1.5 py-0.5 rounded">nyansapo</code></span>}
+          {!onTenantHost && (
+            <Button variant="ghost" size="sm" className="gap-1.5" onClick={() => setScreen("landing")}><ArrowLeft className="size-4" /> Back</Button>
+          )}
+          {DEMO_MODE && !onTenantHost && <span className="text-xs text-muted-foreground">All demo passwords: <code className="bg-muted px-1.5 py-0.5 rounded">nyansapo</code></span>}
         </div>
         <div className="flex-1 flex items-center justify-center p-6 pt-0">
           <motion.div
@@ -200,8 +209,8 @@ export function Login() {
               >
                 <LogoMark size={44} />
               </motion.div>
-              <CardTitle>Sign in to Nyansapo</CardTitle>
-              <CardDescription>{DEMO_MODE ? "Choose a demo account or enter credentials." : "Enter your credentials."}</CardDescription>
+              <CardTitle>{tenant ? `Sign in to ${tenant.name}` : "Sign in to Nyansapo"}</CardTitle>
+              <CardDescription>{tenant ? "Enter your school credentials." : DEMO_MODE ? "Choose a demo account or enter credentials." : "Enter your credentials."}</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="space-y-2">
@@ -215,7 +224,7 @@ export function Login() {
               <Button className="w-full gap-2" disabled={busy || !email || !password} onClick={() => signIn(email, password)}>
                 {busy ? <Loader2 className="size-4 animate-spin" /> : <LogIn className="size-4" />} Sign in
               </Button>
-              {DEMO_MODE && (<>
+              {DEMO_MODE && !onTenantHost && (<>
               <div className="relative">
                 <div className="absolute inset-0 flex items-center"><span className="w-full border-t" /></div>
                 <div className="relative flex justify-center text-xs uppercase"><span className="bg-card px-2 text-muted-foreground">One-click demo portals</span></div>

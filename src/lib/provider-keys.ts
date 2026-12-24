@@ -1,4 +1,4 @@
-import { db } from "@/lib/db";
+import { db, mainClient } from "@/lib/db";
 import { decryptSecret } from "@/lib/secrets";
 
 /* ── Wave 90 · Provider credential resolution — DB first, env second ──────
@@ -43,4 +43,30 @@ export function cachedProviderKey(key: string): string | undefined {
 /** After the admin saves/clears a key, the next read must hit the DB again. */
 export function invalidateProviderKeys(): void {
   mem.clear();
+}
+
+/* ── Platform-scoped keys (wave 92 DNS automation) ────────────────────────
+ * The Cloudflare credential suite is PLATFORM infrastructure, not a
+ * per-school setting: the operator configures it once (on the deployment's
+ * main database) and every tenant school inherits it. providerKey() reads the
+ * REQUEST's database (a school admin session lands in their own database),
+ * so a school proprietor managing their web address would see "not configured"
+ * and DNS automation would silently break for every tenant.
+ *
+ * platformProviderKey resolves with a fallback chain: request DB row →
+ * MAIN db row → env var. Tenant DBs never hold platform keys, so the
+ * chain is just "tenant override if they somehow have one, else the platform
+ * value" — exactly the seam wave 90 established, now extended for
+ * platform-scoped keys only.
+ * ─────────────────────────────────────────────────────────────────────── */
+export async function platformProviderKey(key: string): Promise<string | undefined> {
+  const local = await providerKey(key);
+  if (local) return local;
+  try {
+    const row = await mainClient.providerSetting.findUnique({ where: { key } });
+    if (row) return decryptSecret(row.value) ?? undefined;
+  } catch {
+    /* main DB unreachable — fall through to env */
+  }
+  return process.env[key] || undefined;
 }

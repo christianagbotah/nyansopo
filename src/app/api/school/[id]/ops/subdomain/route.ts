@@ -1,6 +1,8 @@
 import { tenantRoute } from "@/lib/tenant-route";
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
+import { control } from "@/lib/control";
+import { resolveSessionTenant } from "@/lib/tenant";
 import { opsAuth } from "@/lib/ops-auth";
 import { cloudflareSettings, createSubdomainRecord, deleteSubdomainRecord, normalizeSlug, slugProblem, fullSubdomain, cloudflareConfigured } from "@/lib/cloudflare";
 
@@ -37,7 +39,7 @@ async function GET_impl(req: NextRequest, { params }: { params: Promise<{ id: st
     subdomain: school?.subdomain ?? null,
     fullDomain: school?.subdomain && s && s.zoneName ? fullSubdomain(school.subdomain, s) : null,
     zoneConfigured: !!(s && s.zoneName),
-    cloudflareConfigured,
+    cloudflareConfigured: await cloudflareConfigured(),
     dns: await readDns(schoolId),
   });
 }
@@ -54,8 +56,17 @@ async function POST_impl(req: NextRequest, { params }: { params: Promise<{ id: s
 
   if (action === "set") {
     const slug = normalizeSlug(String(body.slug ?? ""));
+    // database-per-tenant: this school's own DB cannot see other schools, so
+    // uniqueness is platform-wide — the control plane owns every slug (the
+    // demo tenant's slug included), plus this DB's own rows for completeness.
+    const st = await resolveSessionTenant(req).catch(() => null);
+    const clash = await control.tenant.findFirst({
+      where: { slug, ...(st?.tenant.id ? { id: { not: st.tenant.id } } : {}) },
+      select: { id: true },
+    });
     const problem = slugProblem(slug)
-      ?? (await db.school.findUnique({ where: { subdomain: slug } }) ? "That name is taken by another school" : null);
+      ?? (clash ? "That name is taken by another school" : null)
+      ?? ((await db.school.findUnique({ where: { subdomain: slug } })) && school.subdomain !== slug ? "That name is taken by another school" : null);
     if (problem) return NextResponse.json({ error: problem }, { status: 400 });
     // release the previous DNS record when renaming
     if (school.subdomain && school.subdomain !== slug) await deleteSubdomainRecord(school.subdomain).catch(() => null);
