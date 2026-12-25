@@ -55,6 +55,11 @@ type Store = {
   screen: "landing" | "login" | "app";
   module: ModuleId;
   navTarget: NavTarget;
+  // wave 145 — the platform operator's (SYSTEM_ADMIN) landing surface: the
+  // dedicated operator portal by default, with an escape hatch into the full
+  // school workspace (support / demo inspection) that persists across
+  // reloads so an operator mid-task returns where they left off.
+  operatorView: "portal" | "workspace";
   cashierTab: string; // live tab of the cashier console ("collect" = fee collection portal)
   queue: QueuedOp[];
   online: boolean;
@@ -79,6 +84,7 @@ type Store = {
   setSchools: (s: SchoolLite[]) => void;
   setCurrentSchool: (id: string | null) => void;
   setScreen: (s: "landing" | "login" | "app") => void;
+  setOperatorView: (v: "portal" | "workspace") => void;
   setModule: (m: ModuleId, target?: NavTarget) => void;
   setCashierTab: (t: string) => void;
   setOnline: (v: boolean) => void;
@@ -104,6 +110,7 @@ export const useStore = create<Store>()(
       screen: "landing",
       module: "dashboard",
       navTarget: null,
+      operatorView: "portal",
       cashierTab: "collect",
       queue: [],
       online: true,
@@ -128,6 +135,7 @@ export const useStore = create<Store>()(
       },
       setCurrentSchool: (id) => set({ currentSchoolId: id }),
       setScreen: (screen) => set({ screen }),
+      setOperatorView: (operatorView) => set({ operatorView }),
       setModule: (module, target) => set({ module, navTarget: target ?? null }),
       setCashierTab: (t) => set({ cashierTab: t }),
       setOnline: (online) => set({ online }),
@@ -144,7 +152,7 @@ export const useStore = create<Store>()(
        * explanation flag set. Idempotent (parallel 401s all call this). */
       expireSession: () => {
         try { fetch("/api/auth", { method: "DELETE" }).catch(() => {}); } catch { /* ignore */ }
-        set((st) => st.session ? { session: null, schools: [], currentSchoolId: null, screen: "login", module: "dashboard", navTarget: null, cashierTab: "collect", queue: [], packAt: null, planModules: null, planName: null, planStatus: null, sessionExpired: true } : { sessionExpired: st.sessionExpired });
+        set((st) => st.session ? { session: null, schools: [], currentSchoolId: null, screen: "login", module: "dashboard", navTarget: null, operatorView: "portal", cashierTab: "collect", queue: [], packAt: null, planModules: null, planName: null, planStatus: null, sessionExpired: true } : { sessionExpired: st.sessionExpired });
       },
       clearSessionExpired: () => set({ sessionExpired: false }),
       logout: () => {
@@ -152,12 +160,12 @@ export const useStore = create<Store>()(
         // client can't clear it itself). Fire-and-forget; local state clears
         // regardless so sign-out never waits on the network.
         try { fetch("/api/auth", { method: "DELETE" }).catch(() => {}); } catch { /* ignore */ }
-        set({ session: null, schools: [], currentSchoolId: null, screen: "landing", module: "dashboard", navTarget: null, cashierTab: "collect", queue: [], packAt: null, planModules: null, planName: null, planStatus: null, sessionExpired: false });
+        set({ session: null, schools: [], currentSchoolId: null, screen: "landing", module: "dashboard", navTarget: null, operatorView: "portal", cashierTab: "collect", queue: [], packAt: null, planModules: null, planName: null, planStatus: null, sessionExpired: false });
       },
     }),
     {
       name: "nyansapo-store",
-      partialize: (st) => ({ session: st.session, currentSchoolId: st.currentSchoolId, module: st.module, queue: st.queue, lastSyncAt: st.lastSyncAt }),
+      partialize: (st) => ({ session: st.session, currentSchoolId: st.currentSchoolId, module: st.module, operatorView: st.operatorView, queue: st.queue, lastSyncAt: st.lastSyncAt }),
     }
   )
 );

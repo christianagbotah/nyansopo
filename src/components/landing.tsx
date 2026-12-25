@@ -1,18 +1,21 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { motion, MotionConfig, useReducedMotion, type Variants } from "framer-motion";
 import { SignupWizard } from "@/components/signup";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
+import { Label } from "@/components/ui/label";
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
+import { Slider } from "@/components/ui/slider";
 import { BrandWord, KenteStrip, LogoMark } from "@/components/brand";
 import { useStore } from "@/lib/store";
 import { apiGet } from "@/lib/api";
 import { MODULE_LABELS } from "@/lib/page-index";
 import {
-  ArrowRight, Banknote, BookOpenCheck, BrainCircuit, CloudOff, GraduationCap, Handshake,
-  MonitorSmartphone, Monitor, Smartphone, Network, RefreshCcw, ShieldCheck, Sparkles, Users, WifiOff, CheckCircle2,
-  UtensilsCrossed, Bus, Calculator, Package, Ticket, ChevronDown, Database, Hourglass,
+  ArrowRight, Banknote, BrainCircuit, Bus, CheckCircle2, ChevronDown,
+  Database, Handshake, Hourglass, MapPin, Monitor, MonitorSmartphone, Network,
+  RefreshCcw, ShieldCheck, Smartphone, Smartphone as PhoneIcon, Sparkles, Users, WifiOff,
 } from "lucide-react";
 
 const DEMO = [
@@ -24,15 +27,15 @@ const DEMO = [
   { email: "national@nyansapo.gh", label: "National Executive — GNACOPS", desc: "Everything, everywhere: the national picture" },
 ];
 
-// Demo marketing (one-click credentials, seeded-data callouts) ships only when
-// the deployment opts in via NEXT_PUBLIC_DEMO_MODE=1 — a production VPS with
-// real schools never advertises working logins on its landing page.
 const DEMO_MODE = process.env.NEXT_PUBLIC_DEMO_MODE === "1";
 
 /* ── Wave 113 · public packages — “the packages and their allowed modules” ──
  * The control plane's plan catalogue (₵/student/term + module allowlist) is
  * public marketing data: the landing renders it as pricing cards so a
- * proprietor sees exactly what each package unlocks BEFORE signing up. */
+ * proprietor sees exactly what each package unlocks BEFORE signing up.
+ * Wave 145 — the smartscholix play: show the PRODUCT itself (live-feeling
+ * mock panels), follow one learner through a term, and let the school
+ * compute their own bill before they ever talk to us. */
 type PublicPlan = {
   id: string; code: string; name: string; description: string;
   pricePerStudentPerTermCents: number; trialDays: number; maxStudents: number | null;
@@ -41,21 +44,6 @@ type PublicPlan = {
 
 const moduleLabel = (id: string) =>
   MODULE_LABELS[id] ?? id.replace(/(^|\s)\w/g, (c) => c.toUpperCase());
-
-const FEATURES = [
-  { icon: Banknote, title: "Fees, Invoicing & Discounts", text: "Term billing in ₵ — tuition, exam, books, ICT, meals & transport items. MoMo receipts, payment plans, sibling & scholarship discounts, arrears chase-lists and defaulter flagging." },
-  { icon: UtensilsCrossed, title: "Daily Services & Tuck", text: "Lunch, breakfast, sachet water, remedial classes — billed by the school day with a fast POS counter, weekly water days, subsidised rates and automatic SMS receipts." },
-  { icon: Bus, title: "Transportation", text: "Bus routes, vehicles and drivers. Assign learners to pickup stops, log daily trips and bill the termly fare straight onto invoices." },
-  { icon: Calculator, title: "Payroll & HR", text: "Ghana-compliant payroll: SSNIT Tier 1 (5%/13%) and Tier 2 (5%), progressive PAYE, allowances and deductions — with payslips and MoMo payout lists." },
-  { icon: Package, title: "Inventory & Stores", text: "Uniforms, exercise books, textbooks and kitchen supplies — stock levels, reorder alerts, suppliers, and issues charged straight to learners' invoices." },
-  { icon: Smartphone, title: "SMS Alerts", text: "Fee reminders, absence alerts, payment receipts and announcements to guardians — broadcast by class or arrears list, with templates and auto-alerts." },
-  { icon: Network, title: "Cross-School Transfer Tracker", text: "The Nyansapo Index follows every learner. A school admits → the registry instantly pulls records, contacts and flags from every prior school." },
-  { icon: BookOpenCheck, title: "Attendance & Gradebook", text: "Daily class registers, continuous assessment, exercises, quizzes, projects and mid-term marks — all offline-capable." },
-  { icon: GraduationCap, title: "Exams & Terminal Reports", text: "GES SBC/CCP proficiency grades, BECE & WASSCE scales, Cambridge and IB pathways. Positioned report cards with AI-drafted remarks." },
-  { icon: ShieldCheck, title: "Association Oversight", text: "National → Regional → District → Zone. Live school directories, NaSIA licensing status, GNACOPS verification and a national flagged-students registry." },
-  { icon: BrainCircuit, title: "AI Suite", text: "Ask the assistant anything about your school, predict fee-default risk per learner, auto-draft report remarks and catch anomalies early." },
-  { icon: CloudOff, title: "Offline-First", text: "Dumsa or no data? Mark attendance, take payments, sell tuck and enrol learners offline — everything syncs the moment network returns." },
-];
 
 // transform/opacity-only motion — composed so every reveal is a soft rise
 const fadeRise: Variants = {
@@ -84,22 +72,237 @@ const featureCard: Variants = {
   hover: { y: -4, transition: { duration: 0.2, ease: "easeOut" } },
 };
 
-const iconNudge: Variants = {
-  hidden: {},
-  visible: {},
-  hover: { y: -2, scale: 1.08, transition: { type: "spring", stiffness: 420, damping: 16 } },
-};
+/* ═══════════ the twelve parts — each card carries a live-feeling replica ═══════════ */
+const TWELVE = [
+  {
+    title: "Online fee payments",
+    text: "Parents pay from their phone by MoMo, card or bank transfer. The balance and the receipt update by themselves.",
+    replica: (
+      <div className="space-y-1.5 font-mono text-[10px]">
+        <div className="flex justify-between"><span className="text-muted-foreground">Term 1 fees · Ama Serwaa</span><span className="font-bold">GH₵450.00</span></div>
+        <div className="flex gap-1.5"><span className="rounded bg-emerald-600/10 text-emerald-700 dark:text-emerald-300 px-1.5 py-0.5">Mobile money</span><span className="rounded bg-primary/10 text-primary px-1.5 py-0.5">Bank card</span></div>
+        <div className="rounded border bg-card px-2 py-1 text-emerald-700 dark:text-emerald-300">Paid — receipt ready</div>
+      </div>
+    ),
+  },
+  {
+    title: "The fees desk",
+    text: "Bill a class in seconds, take part payments, print receipts and see exactly who still owes — arrears chase-lists included.",
+    replica: (
+      <div className="font-mono text-[10px] space-y-1">
+        <div className="grid grid-cols-3 gap-2 text-muted-foreground"><span>Learner</span><span className="text-right">Paid</span><span className="text-right">Owing</span></div>
+        <div className="grid grid-cols-3 gap-2"><span>Ama S. O.</span><span className="text-right text-emerald-600">850</span><span className="text-right">—</span></div>
+        <div className="grid grid-cols-3 gap-2"><span>Kofi A.</span><span className="text-right">400</span><span className="text-right text-amber-600">450</span></div>
+        <div className="grid grid-cols-3 gap-2"><span>Esi B.</span><span className="text-right text-emerald-600">850</span><span className="text-right">—</span></div>
+      </div>
+    ),
+  },
+  {
+    title: "Attendance & ID cards",
+    text: "Scan a card at the gate or tap a name. The daily, weekly and monthly registers fill themselves.",
+    replica: (
+      <div className="font-mono text-[10px] space-y-1">
+        <div className="flex items-center gap-1.5"><span className="size-2 rounded-full bg-emerald-500" /><span>Present · 7:42 am</span><span className="ml-auto text-muted-foreground">card scan</span></div>
+        <div className="flex gap-1">{["P", "P", "A", "P", "P"].map((x, i) => <span key={i} className={`size-4 grid place-items-center rounded ${x === "P" ? "bg-emerald-600/15 text-emerald-700 dark:text-emerald-300" : "bg-amber-500/15 text-amber-600"}`}>{x}</span>)}</div>
+        <div className="text-muted-foreground">Week 6 · 24 of 26 present</div>
+      </div>
+    ),
+  },
+  {
+    title: "Scores & report cards",
+    text: "Totals, grades and positions are worked out for you — GES, Cambridge and IB pathways, three report designs, print or publish.",
+    replica: (
+      <div className="font-mono text-[10px] space-y-1">
+        <div className="flex justify-between"><span>Mathematics</span><span className="font-bold">87 · A</span></div>
+        <div className="flex justify-between"><span>English Language</span><span className="font-bold">85 · A</span></div>
+        <div className="flex justify-between text-muted-foreground"><span>Average · position</span><span className="font-bold text-foreground">86% · 3rd</span></div>
+      </div>
+    ),
+  },
+  {
+    title: "Messages & notices",
+    text: "SMS, WhatsApp and announcements sent in your school's name — auto absence alerts, fee reminders, PTA broadcasts.",
+    replica: (
+      <div className="space-y-1 text-[10px]">
+        <div className="rounded-lg rounded-tl-none bg-primary px-2.5 py-1.5 text-primary-foreground">Ridgeview: Kojo marked ABSENT on Friday. Contact the office if unexpected.</div>
+        <div className="rounded-lg rounded-tl-none bg-primary/80 px-2.5 py-1.5 text-primary-foreground">PTA meeting Saturday 9am, assembly hall.</div>
+      </div>
+    ),
+  },
+  {
+    title: "Parent & learner portals",
+    text: "Results, attendance, timetables and fee balances — on any phone, no app to install.",
+    replica: (
+      <div className="rounded-lg border bg-card p-2 space-y-1 text-[10px]">
+        <div className="flex items-center gap-1.5 font-semibold"><PhoneIcon className="size-3 text-primary" /> Ama Serwaa Osei · Basic 6 A</div>
+        <div className="grid grid-cols-3 gap-1 text-center">
+          <div className="rounded bg-muted px-1 py-0.5"><div className="font-bold">86%</div><div className="text-muted-foreground text-[9px]">average</div></div>
+          <div className="rounded bg-muted px-1 py-0.5"><div className="font-bold">61/64</div><div className="text-muted-foreground text-[9px]">present</div></div>
+          <div className="rounded bg-muted px-1 py-0.5"><div className="font-bold">₵0</div><div className="text-muted-foreground text-[9px]">owing</div></div>
+        </div>
+      </div>
+    ),
+  },
+  {
+    title: "Admissions & records",
+    text: "One record per learner from first enquiry to graduation — with the Nyansapo Index that follows them school to school.",
+    replica: (
+      <div className="flex items-center gap-2 text-[10px]">
+        <span className="grid place-items-center size-7 rounded-full bg-primary/10 text-primary font-bold">AS</span>
+        <div className="font-mono space-y-0.5"><div className="font-semibold text-foreground">Ama Serwaa Osei</div><div className="text-muted-foreground">NY-2026-000014 · Basic 6 A</div></div>
+      </div>
+    ),
+  },
+  {
+    title: "Payroll & HR",
+    text: "Ghana-compliant payroll — SSNIT Tier 1 & 2, PAYE, allowances — payslips and MoMo payout lists included.",
+    replica: (
+      <div className="font-mono text-[10px] space-y-1">
+        <div className="flex justify-between"><span>Gross</span><span>GH₵2,400.00</span></div>
+        <div className="flex justify-between text-muted-foreground"><span>SSNIT + PAYE</span><span>-GH₵402.50</span></div>
+        <div className="flex justify-between font-bold text-emerald-700 dark:text-emerald-300"><span>Net payslip</span><span>GH₵1,997.50</span></div>
+      </div>
+    ),
+  },
+  {
+    title: "Transport & boarding",
+    text: "Bus routes, pickup stops, daily trip logs and termly fares billed straight onto invoices. Dormitory rosters too.",
+    replica: (
+      <div className="text-[10px] space-y-1 font-mono">
+        <div className="flex items-center gap-1.5"><Bus className="size-3 text-primary" /> Route 2 — Madina circuit</div>
+        <div className="flex items-center gap-1"><span className="size-1.5 rounded-full bg-emerald-500" /> 6:58 am · picked up</div>
+        <div className="flex items-center gap-1"><span className="size-1.5 rounded-full bg-primary" /> 7:12 am · at school</div>
+      </div>
+    ),
+  },
+  {
+    title: "Library & the tuck shop",
+    text: "Circulation, overdue lists and fines — and a fast POS for lunch, water and books charged to the learner's invoice.",
+    replica: (
+      <div className="font-mono text-[10px] space-y-1">
+        <div className="flex justify-between"><span>Lunch · today</span><span>GH₵12.00</span></div>
+        <div className="flex justify-between"><span>Science workbook</span><span>GH₵25.00</span></div>
+        <div className="text-right text-muted-foreground">→ charged to invoice</div>
+      </div>
+    ),
+  },
+  {
+    title: "Your school's website",
+    text: "Build and change it yourself — admissions page, news, gallery — live on your own web address.",
+    replica: (
+      <div className="rounded-lg border overflow-hidden">
+        <div className="flex items-center gap-1 bg-muted px-2 py-1 font-mono text-[9px] text-muted-foreground"><span className="size-1.5 rounded-full bg-red-400" /><span className="size-1.5 rounded-full bg-amber-400" /><span className="size-1.5 rounded-full bg-emerald-400" />yourschool.edu.gh</div>
+        <div className="px-2 py-1.5 text-[10px] font-semibold text-primary">Admissions are open →</div>
+      </div>
+    ),
+  },
+  {
+    title: "Offline classroom mode",
+    text: "Dumsor or no data? Keep marking attendance, taking payments and entering scores — everything syncs when the network returns.",
+    replica: (
+      <div className="flex items-center gap-2 text-[10px]">
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/50 bg-amber-500/10 px-2 py-1 text-amber-700 dark:text-amber-300"><WifiOff className="size-3" /> No internet</span>
+        <span className="text-muted-foreground font-mono">38 marks kept on this device</span>
+      </div>
+    ),
+  },
+];
 
-const rowsStagger: Variants = {
-  hidden: {},
-  visible: { transition: { staggerChildren: 0.07, delayChildren: 0.4 } },
-};
+/* ═══════════ follow one learner through the term ═══════════ */
+const STORY = [
+  {
+    when: "Monday, 7:42 am",
+    title: "Her card is scanned at the gate",
+    text: "Ama Serwaa Osei is marked present in the register, and her mother gets a message. No one writes it down again.",
+    replica: (
+      <div className="space-y-1.5">
+        <div className="flex items-center gap-2 text-xs font-medium"><CheckCircle2 className="size-4 text-emerald-600" /> Present · Basic 6 A</div>
+        <div className="rounded-lg rounded-tl-none bg-primary px-3 py-2 text-[11px] text-primary-foreground">Good morning, Akosua — Ama arrived at 7:42 am. Class has started.</div>
+      </div>
+    ),
+  },
+  {
+    when: "Week 6",
+    title: "Her teacher enters one score",
+    text: "Mathematics, 87 out of 100, typed on a phone. Her total, grade and position are worked out from here on.",
+    replica: (
+      <div className="font-mono text-[11px] space-y-1">
+        <div className="flex justify-between"><span className="text-muted-foreground">Mathematics score sheet</span><span>87 / 100 · A</span></div>
+        <div className="flex justify-between"><span className="text-muted-foreground">Class position</span><span className="font-semibold">3rd of 26</span></div>
+      </div>
+    ),
+  },
+  {
+    when: "Week 8",
+    title: "Her father pays the rest of the fees",
+    text: "The bursar records it once. The receipt, her balance and the school's income for the term all change together.",
+    replica: (
+      <div className="font-mono text-[11px] space-y-1">
+        <div className="flex justify-between"><span className="text-muted-foreground">Term 1 bill</span><span>GH₵850</span></div>
+        <div className="flex justify-between"><span className="text-muted-foreground">Paid today · MoMo</span><span className="text-emerald-600 font-semibold">GH₵450</span></div>
+        <div className="flex justify-between border-t pt-1"><span className="text-muted-foreground">Balance</span><span className="font-bold">GH₵0</span></div>
+      </div>
+    ),
+  },
+  {
+    when: "Week 13",
+    title: "Her report card is already written",
+    text: "The scores and the attendance were there all along. The class teacher and head teacher add their remarks — ready to print.",
+    replica: (
+      <div className="font-mono text-[11px] space-y-1">
+        <div className="font-semibold text-foreground">End of term report · Basic 6 A</div>
+        <div className="text-muted-foreground">Attendance 61 of 64 days</div>
+        <div className="text-primary italic">“An excellent term. Keep practising long division.”</div>
+      </div>
+    ),
+  },
+  {
+    when: "That evening",
+    title: "Her mother opens it at home",
+    text: "The report card, the attendance and the fee balance are on her phone. She saw each of them coming.",
+    replica: (
+      <div className="rounded-xl border bg-card p-3 space-y-1.5">
+        <div className="flex items-center gap-1.5 text-xs font-semibold"><PhoneIcon className="size-3.5 text-primary" /> Ridgeview Basic School</div>
+        <div className="text-[11px] text-muted-foreground">Good evening, Akosua. The report card for Ama Serwaa Osei is ready.</div>
+        <div className="flex gap-2 text-[10px]">
+          <span className="rounded bg-muted px-2 py-1">Avg 86%</span>
+          <span className="rounded bg-muted px-2 py-1">61/64 days</span>
+          <span className="rounded bg-emerald-600/10 text-emerald-700 dark:text-emerald-300 px-2 py-1">Fees ₵0 owed</span>
+        </div>
+      </div>
+    ),
+  },
+];
+
+const FAQ = [
+  {
+    q: "Do teachers need a computer?",
+    a: "No. Nyansapo opens in the browser on a phone, tablet or computer, and installs to the home screen like an app. Attendance, scores and lesson notes are all one-thumb work.",
+  },
+  {
+    q: "What happens when the internet goes off?",
+    a: "Teachers keep marking attendance, entering scores and taking payments offline — everything queues on the device and syncs the moment the connection returns. Ghana-first, dumsor-proof.",
+  },
+  {
+    q: "Who can see our school's records?",
+    a: "Only the people your school invites, and each person sees exactly what their role allows. A parent sees their own children and no one else's — and your data lives in your own private database, never shared.",
+  },
+  {
+    q: "Does it follow the GES / NaCCA curriculum?",
+    a: "Yes — Standards-Based (KG–B6) and Common Core (B7–B9) with BECE and WASSCE grading, plus Cambridge and IB pathways for international schools. Report cards, grading scales and subjects adapt to your pathway.",
+  },
+  {
+    q: "Can we sign up by ourselves?",
+    a: "Yes — the 30-day trial is self-service, and your school runs in its own dedicated database from day one. Our team is also happy to set it up with you: classes, terms and access right from the first day.",
+  },
+];
 
 export function Landing() {
   const [signupOpen, setSignupOpen] = useState(false);
   const [signupPlan, setSignupPlan] = useState<string | undefined>(undefined);
   const [packages, setPackages] = useState<{ plans: PublicPlan[]; term: string } | null>(null);
   const [showModules, setShowModules] = useState<string | null>(null);
+  const [students, setStudents] = useState(250);
   const setScreen = useStore((s) => s.setScreen);
   const prefersReduced = useReducedMotion();
 
@@ -115,109 +318,146 @@ export function Landing() {
     setSignupPlan(planCode);
     setSignupOpen(true);
   };
+
+  // cheapest per-student rate for the hero anchor (₵/student/term)
+  const cheapest = useMemo(() => {
+    if (!packages?.plans.length) return null;
+    return Math.min(...packages.plans.map((p) => p.pricePerStudentPerTermCents / 100));
+  }, [packages]);
+
   return (
     <MotionConfig reducedMotion="user">
     <div className="min-h-screen flex flex-col bg-background">
       <SignupWizard open={signupOpen} onOpenChange={setSignupOpen} initialPlanCode={signupPlan} />
+
       {/* nav */}
       <header className="sticky top-0 z-40 bg-background/85 backdrop-blur border-b border-border">
         <div className="mx-auto max-w-6xl px-4 sm:px-6 h-16 flex items-center justify-between">
           <BrandWord />
-          <nav className="hidden lg:flex items-center gap-6 text-sm text-muted-foreground whitespace-nowrap">
+          <nav className="hidden lg:flex items-center gap-6 text-sm text-muted-foreground whitespace-nowrap" aria-label="Marketing sections">
             <a href="#features" className="hover:text-foreground">Features</a>
-            <a href="#packages" className="hover:text-foreground">Packages</a>
-            <a href="#how" className="hover:text-foreground">How the knot works</a>
-            <a href="#curricula" className="hover:text-foreground">Curricula</a>
+            <a href="#story" className="hover:text-foreground">A term, followed</a>
+            <a href="#packages" className="hover:text-foreground">Pricing</a>
+            <a href="#faq" className="hover:text-foreground">FAQ</a>
             {DEMO_MODE && <a href="#demo" className="hover:text-foreground">Demo accounts</a>}
           </nav>
           <div className="flex items-center gap-2">
             <Button onClick={() => openSignup()} className="gap-1.5 whitespace-nowrap bg-[#0e5f3f] hover:bg-[#0c5236]">Start free trial</Button>
             <Button variant="outline" className="hidden sm:inline-flex" onClick={() => setScreen("login")}>Sign in</Button>
-            {DEMO_MODE && <Button onClick={() => setScreen("login")} className="hidden lg:inline-flex gap-1.5 whitespace-nowrap">Launch demo <ArrowRight className="size-4" /></Button>}
           </div>
         </div>
         <KenteStrip />
       </header>
 
       <main className="flex-1">
-        {/* hero */}
-        <section className="relative overflow-hidden">
-          <div className="adinkra-bg text-white">
-            <motion.div variants={heroStagger} initial="hidden" animate="visible" className="mx-auto max-w-6xl px-4 sm:px-6 py-16 md:py-24 grid md:grid-cols-2 gap-10 items-center">
-              <div>
-                <motion.div variants={fadeRise} className="inline-flex items-center gap-2 rounded-full bg-white/10 border border-white/20 px-3 py-1 text-xs font-medium mb-5">
-                  <Sparkles className="size-3.5 text-[#e5b83b]" /> Built for Ghana&apos;s 22,000+ private schools · GNACOPS ecosystem
-                </motion.div>
-                <motion.h1 variants={fadeRise} className="text-4xl md:text-5xl font-bold leading-tight tracking-tight">
-                  The Wisdom Knot that binds <span className="text-[#e5b83b]">Ghana&apos;s schools.</span>
-                </motion.h1>
-                <motion.p variants={fadeRise} className="mt-5 text-white/85 text-lg leading-relaxed max-w-xl">
-                  Nyansapo is the complete school management cloud for Ghanaian private schools — from daily operations in a single
-                  branch to association-wide oversight across every region, district and zone. And when a parent moves a ward owing fees,
-                  the whole network knows.
-                </motion.p>
-                <motion.div variants={fadeRise} className="mt-8 flex flex-wrap gap-3">
-                  <Button size="lg" onClick={() => openSignup()} className="bg-[#e5b83b] hover:bg-[#d9a521] text-[#20180a] gap-2">
-                    Create your school — free <ArrowRight className="size-4" />
-                  </Button>
-                  <Button size="lg" onClick={() => setScreen("login")} className="bg-[#d9a521]/40 hover:bg-[#d9a521]/60 border border-[#e5b83b]/50 text-white gap-2">
-                    {DEMO_MODE ? <>Explore the live demo <ArrowRight className="size-4" /></> : <>Sign in to your school <ArrowRight className="size-4" /></>}
-                  </Button>
-                  <Button size="lg" variant="outline" className="bg-white/10 border-white/30 text-white hover:bg-white/20 hover:text-white" onClick={() => document.getElementById("how")?.scrollIntoView({ behavior: "smooth" })}>
-                    See how the knot works
-                  </Button>
-                </motion.div>
-                <motion.div variants={fadeRise} className="mt-8 flex flex-wrap gap-x-6 gap-y-2 text-sm text-white/75">
-                  {["Windows", "macOS", "iOS", "Android", "Web portal", "Offline-first"].map((p) => (
-                    <span key={p} className="inline-flex items-center gap-1.5"><CheckCircle2 className="size-4 text-[#e5b83b]" /> {p}</span>
-                  ))}
-                </motion.div>
-              </div>
-              <motion.div variants={fadeRise} className="hidden md:block">
-                {/* association hierarchy visual — set gently adrift */}
-                <motion.div
-                  animate={prefersReduced ? undefined : { y: [0, -8, 0] }}
-                  transition={{ duration: 7, repeat: Infinity, ease: "easeInOut" }}
-                >
-                <div className="rounded-2xl border border-white/15 bg-[#0a3f2a]/70 p-6 backdrop-blur">
-                  <div className="text-sm font-semibold text-white/90 mb-4 flex items-center gap-2"><Network className="size-4 text-[#e5b83b]" /> The knot — one network, every school</div>
-                  <motion.div initial="hidden" animate="visible" variants={rowsStagger}>
-                  {[
-                    { l: "GNACOPS National Secretariat", d: "National picture · compliance · registry" },
-                    { l: "Regional Councils", d: "Greater Accra · Ashanti · Eastern …" },
-                    { l: "District Coordinators", d: "Ga East · Kumasi Metro · New Juaben …" },
-                    { l: "Zones", d: "Adenta · Madina · Asokwa · Koforidua …" },
-                    { l: "Schools & Branches", d: "10 demo schools · 430+ learners · 3 curricula" },
-                  ].map((row, i) => (
-                    <motion.div key={row.l} variants={fadeRise} className="relative pl-5 pb-4 last:pb-0">
-                      {i < 4 && <div className="absolute left-[5px] top-4 bottom-0 w-px bg-white/25" />}
-                      <div className="absolute left-0 top-1.5 size-[11px] rounded-full border-2 border-[#e5b83b] bg-[#0e5f3f]" />
-                      <div className="text-sm font-medium">{row.l}</div>
-                      <div className="text-xs text-white/60">{row.d}</div>
-                    </motion.div>
-                  ))}
-                  </motion.div>
+        {/* ── hero: the promise + the product itself ── */}
+        <section className="adinkra-bg text-white relative overflow-hidden">
+          <div className="mx-auto max-w-6xl px-4 sm:px-6 py-14 md:py-20 grid lg:grid-cols-2 gap-12 items-center">
+            <motion.div variants={heroStagger} initial="hidden" animate="visible">
+              <motion.div variants={fadeRise} className="inline-flex items-center gap-2 rounded-full bg-white/10 border border-white/20 px-3 py-1 text-xs font-medium mb-5">
+                <Sparkles className="size-3.5 text-[#e5b83b]" /> School management software built for Ghana — KG to SHS
+              </motion.div>
+              <motion.h1 variants={fadeRise} className="text-4xl md:text-5xl font-bold leading-tight tracking-tight">
+                Run the whole school. <span className="text-[#e5b83b]">Keep every parent informed.</span>
+              </motion.h1>
+              <motion.p variants={fadeRise} className="mt-5 text-white/85 text-lg leading-relaxed">
+                Attendance, scores, report cards, online fee payments and messages to parents — kept in
+                one place, so nobody writes the same thing twice.
+              </motion.p>
+              <motion.div variants={fadeRise} className="mt-7 flex flex-wrap gap-3">
+                <Button size="lg" onClick={() => openSignup()} className="bg-[#e5b83b] hover:bg-[#d9a521] text-[#20180a] gap-2">
+                  Start your free trial <ArrowRight className="size-4" />
+                </Button>
+                <Button size="lg" variant="outline" className="bg-white/10 border-white/30 text-white hover:bg-white/20 hover:text-white gap-2" onClick={() => document.getElementById("features")?.scrollIntoView({ behavior: "smooth" })}>
+                  See the features
+                </Button>
+              </motion.div>
+              <motion.p variants={fadeRise} className="mt-6 text-sm text-white/75">
+                {cheapest ? <>From <strong className="text-white">GH₵{cheapest.toFixed(0)} per student</strong> each term. The first 30 days are free.</> : <>Priced per student, per term — the first 30 days are free.</>}
+              </motion.p>
+            </motion.div>
+
+            {/* the product, right there in the hero — three live-feeling panels */}
+            <motion.div
+              initial={{ opacity: 0, y: 24 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.7, ease: "easeOut", delay: 0.15 }}
+              className="relative hidden lg:block"
+              aria-label="Preview of the Nyansapo school console"
+            >
+              <motion.div animate={prefersReduced ? undefined : { y: [0, -6, 0] }} transition={{ duration: 6, repeat: Infinity, ease: "easeInOut" }} className="space-y-4">
+                {/* class register */}
+                <div className="rounded-2xl border border-white/15 bg-[#0a3f2a]/80 backdrop-blur p-4">
+                  <div className="text-xs font-semibold text-white/90 mb-2.5">Basic 6 A · Friday register</div>
+                  <div className="grid grid-cols-[1fr_repeat(5,1.5rem)] gap-1.5 text-[11px] items-center">
+                    <span className="text-white/50 text-[10px] uppercase tracking-wide">Name</span>
+                    {["Mon", "Tue", "Wed", "Thu", "Fri"].map((d) => <span key={d} className="text-white/50 text-[9px] text-center">{d}</span>)}
+                    {[
+                      { n: "Kofi Annor", row: ["P", "P", "P", "P", "P"] },
+                      { n: "Ama Serwaa O.", row: ["P", "P", "P", "P", "P"] },
+                      { n: "Kojo Tetteh", row: ["P", "A", "P", "A", "P"] },
+                    ].map((s) => (
+                      <div key={s.n} className="contents">
+                        <span className="text-white/85">{s.n}</span>
+                        {s.row.map((x, i) => (
+                          <span key={i} className={`size-4 rounded grid place-items-center text-[9px] font-bold ${x === "P" ? "bg-emerald-400/20 text-emerald-300" : "bg-amber-400/20 text-amber-300"}`}>{x}</span>
+                        ))}
+                      </div>
+                    ))}
+                  </div>
                 </div>
-                </motion.div>
+                {/* fees today */}
+                <div className="rounded-2xl border border-white/15 bg-[#0a3f2a]/80 backdrop-blur p-4">
+                  <div className="flex items-center justify-between mb-2.5">
+                    <span className="text-xs font-semibold text-white/90">Fees paid online today</span>
+                    <span className="text-[10px] text-emerald-300 bg-emerald-400/10 rounded-full px-2 py-0.5">the list fills itself</span>
+                  </div>
+                  <div className="space-y-1.5 text-[11px]">
+                    {[
+                      { n: "Ama Serwaa O.", m: "MoMo", a: "GH₵450" },
+                      { n: "Kofi Annor", m: "Card", a: "GH₵400" },
+                      { n: "Esi Boateng", m: "Bank", a: "GH₵850" },
+                    ].map((r) => (
+                      <div key={r.n} className="flex items-center gap-2">
+                        <span className="text-white/85 flex-1">{r.n}</span>
+                        <span className="rounded bg-white/10 px-1.5 py-0.5 text-[9px] text-white/70">{r.m}</span>
+                        <span className="font-semibold tabular-nums w-14 text-right">{r.a}</span>
+                      </div>
+                    ))}
+                    <div className="flex justify-between border-t border-white/15 pt-1.5 mt-1.5">
+                      <span className="text-white/60">Collected today</span>
+                      <span className="font-bold text-[#e5b83b] tabular-nums">GH₵3,450</span>
+                    </div>
+                  </div>
+                </div>
+                {/* AI assistant */}
+                <div className="rounded-2xl border border-white/15 bg-[#0a3f2a]/80 backdrop-blur p-4">
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-white/90 mb-2"><BrainCircuit className="size-3.5 text-[#e5b83b]" /> Nyansapo AI — ask in your own words</div>
+                  <div className="text-[11px] text-white/70 italic mb-1.5">“Who needs help in Mathematics?”</div>
+                  <div className="text-[11px] text-white/85">Three learners are below 50 this term — <span className="text-amber-300">Yaw D. 42</span>, <span className="text-amber-300">Esi B. 46</span>, <span className="text-amber-300">Kofi A. 48</span>. Want a remedial plan?</div>
+                </div>
               </motion.div>
             </motion.div>
           </div>
           <KenteStrip />
         </section>
 
-        {/* the problem story */}
-        <section id="how" className="mx-auto max-w-6xl px-4 sm:px-6 py-16">
+        {/* ── the knot — one short explainer ── */}
+        <section id="how" className="mx-auto max-w-6xl px-4 sm:px-6 py-14">
           <motion.div initial={{ opacity: 0, y: 14 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, margin: "-40px" }} transition={{ duration: 0.5, ease: "easeOut" }} className="text-center max-w-2xl mx-auto">
-            <Badge variant="secondary" className="mb-3">The problem Nyansapo solves</Badge>
-            <h2 className="text-3xl font-bold tracking-tight">A parent owes fees at School A…</h2>
-            <p className="mt-3 text-muted-foreground">…then quietly moves the child to School B down the road. School A is left with bad debt; School B has no idea. In a knot of 22,000 schools, this ends today.</p>
+            <Badge variant="secondary" className="mb-3">Why schools switch</Badge>
+            <h2 className="text-3xl font-bold tracking-tight">Written down once. Known everywhere.</h2>
+            <p className="mt-3 text-muted-foreground">
+              From the gate scan to the report card, every record lives once and works everywhere — the bursar, the teacher,
+              the proprietor and the parent all see the same truth. And when a parent moves a ward owing fees, the whole network knows.
+            </p>
           </motion.div>
           <motion.div variants={revealGrid} initial="hidden" whileInView="visible" viewport={{ once: true, margin: "-40px" }} className="mt-10 grid md:grid-cols-4 gap-4">
             {[
-              { n: "1", t: "Admission inquiry", d: "A guardian applies at a new school. Nyansapo checks the national registry by name, date of birth or MoMo number." },
-              { n: "2", t: "Records pulled", d: "The learner's full history appears — every school attended, with contact details for record requests." },
-              { n: "3", t: "Flags surface", d: "Outstanding fees, withdrawals owing, discipline and exam-malpractice flags from prior schools — verified by association officers." },
-              { n: "4", t: "Clean resolution", d: "The new school requests records, the old school responds, arrears are settled and the flag resolves — everyone protected." },
+              { n: "1", t: "One record per learner", d: "Admissions, attendance, marks, fees and messages hang off a single Nyansapo Index." },
+              { n: "2", t: "Every role in its lane", d: "Five admin levels plus teachers, librarians, conductors, parents and learners — permission-based, nothing more." },
+              { n: "3", t: "Branches & associations", d: "Multi-branch proprietorship and National → Zonal oversight with live directories and compliance." },
+              { n: "4", t: "Money that reconciles", d: "Online MoMo payments, receipts, arrears lists and payroll — the books close themselves." },
             ].map((s) => (
               <motion.div key={s.n} variants={revealCard} className="h-full">
                 <Card className="relative overflow-hidden h-full">
@@ -233,37 +473,78 @@ export function Landing() {
           </motion.div>
         </section>
 
-        {/* features */}
-        <section id="features" className="bg-secondary/40 py-16">
+        {/* ── follow one name through the term ── */}
+        <section id="story" className="bg-secondary/40 py-16">
+          <div className="mx-auto max-w-6xl px-4 sm:px-6">
+            <motion.div initial={{ opacity: 0, y: 14 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, margin: "-40px" }} transition={{ duration: 0.5, ease: "easeOut" }} className="text-center max-w-2xl mx-auto mb-12">
+              <Badge variant="secondary" className="mb-3">A term, followed</Badge>
+              <h2 className="text-3xl font-bold tracking-tight">Follow Ama Serwaa Osei through the term</h2>
+              <p className="mt-3 text-muted-foreground">
+                One learner, written down once. Watch where the same record turns up — from the morning gate scan to the report card her mother opens at home.
+              </p>
+            </motion.div>
+            <ol className="relative space-y-10 before:absolute before:left-[19px] md:before:left-1/2 md:before:-translate-x-px before:top-2 before:bottom-2 before:w-px before:bg-border" aria-label="One learner's term">
+              {STORY.map((step, i) => (
+                <motion.li
+                  key={step.when}
+                  initial={{ opacity: 0, y: 18 }}
+                  whileInView={{ opacity: 1, y: 0 }}
+                  viewport={{ once: true, margin: "-60px" }}
+                  transition={{ duration: 0.5, ease: "easeOut" }}
+                  className={`relative grid md:grid-cols-2 gap-4 md:gap-12 items-center ${i % 2 ? "md:[&>*:first-child]:order-2" : ""}`}
+                >
+                  <div className="md:text-right flex md:justify-end">
+                    <div className={i % 2 ? "md:pr-4 text-left md:text-left" : "md:pl-4 md:ml-auto text-left"}>
+                      <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-primary uppercase tracking-wide">
+                        <MapPin className="size-3.5" /> {step.when}
+                      </div>
+                      <h3 className="mt-1.5 text-xl font-bold leading-snug">{step.title}</h3>
+                      <p className="mt-2 text-sm text-muted-foreground leading-relaxed max-w-sm">{step.text}</p>
+                    </div>
+                  </div>
+                  <div className="flex md:justify-center pl-12 md:pl-0">
+                    <Card className="w-full max-w-sm border shadow-sm">
+                      <CardContent className="p-4">{step.replica}</CardContent>
+                    </Card>
+                  </div>
+                </motion.li>
+              ))}
+            </ol>
+          </div>
+        </section>
+
+        {/* ── features: everything the school runs on ── */}
+        <section id="features" className="py-16">
           <div className="mx-auto max-w-6xl px-4 sm:px-6">
             <motion.div initial={{ opacity: 0, y: 14 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, margin: "-40px" }} transition={{ duration: 0.5, ease: "easeOut" }} className="text-center max-w-2xl mx-auto mb-10">
               <Badge variant="secondary" className="mb-3">One rich platform</Badge>
-              <h2 className="text-3xl font-bold tracking-tight">Everything a modern Ghanaian school runs on</h2>
-              <p className="mt-3 text-muted-foreground">Day-to-day school operations, multi-branch proprietorship and association leadership — in one offline-first, AI-powered cloud.</p>
+              <h2 className="text-3xl font-bold tracking-tight">Everything your school runs on</h2>
+              <p className="mt-3 text-muted-foreground">Twelve parts that share the same records — offline-first, AI-powered, and configured to your curriculum.</p>
             </motion.div>
-            <motion.div variants={revealGrid} initial="hidden" whileInView="visible" viewport={{ once: true, margin: "-40px" }} className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              {FEATURES.map((f) => (
+            <motion.div variants={revealGrid} initial="hidden" whileInView="visible" viewport={{ once: true, margin: "-40px" }} className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              {TWELVE.map((f) => (
                 <motion.div key={f.title} variants={featureCard} whileHover="hover" className="h-full">
                   <Card className="h-full transition-shadow duration-300 hover:shadow-lg">
-                    <CardContent className="pt-6">
-                      <motion.span variants={iconNudge} className="mb-3 block">
-                        <f.icon className="size-7 text-primary" />
-                      </motion.span>
+                    <CardContent className="pt-6 flex flex-col gap-3">
                       <div className="font-semibold">{f.title}</div>
-                      <p className="text-sm text-muted-foreground mt-1.5 leading-relaxed">{f.text}</p>
+                      <p className="text-sm text-muted-foreground leading-relaxed">{f.text}</p>
+                      <div className="mt-auto rounded-xl border bg-secondary/30 p-3">{f.replica}</div>
                     </CardContent>
                   </Card>
                 </motion.div>
               ))}
             </motion.div>
+            <p className="text-center text-sm text-muted-foreground mt-8">
+              …plus the association network, the AI suite, discipline &amp; health records, clubs, CCTV, biometric terminals and more — <a href="#packages" className="text-primary underline underline-offset-2">see what each package unlocks</a>.
+            </p>
           </div>
         </section>
 
-        {/* curricula */}
+        {/* ── curricula ── */}
         <section id="curricula" className="mx-auto max-w-6xl px-4 sm:px-6 py-16">
           <motion.div initial={{ opacity: 0, y: 14 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, margin: "-40px" }} transition={{ duration: 0.5, ease: "easeOut" }} className="text-center max-w-2xl mx-auto mb-10">
             <Badge variant="secondary" className="mb-3">Configure to your pathway</Badge>
-            <h2 className="text-3xl font-bold tracking-tight">GES by default. Cambridge & IB ready.</h2>
+            <h2 className="text-3xl font-bold tracking-tight">GES by default. Cambridge &amp; IB ready.</h2>
             <p className="mt-3 text-muted-foreground">Each school configures its curriculum; classes, subjects, grading scales and report cards adapt instantly.</p>
           </motion.div>
           <motion.div variants={revealGrid} initial="hidden" whileInView="visible" viewport={{ once: true, margin: "-40px" }} className="grid md:grid-cols-3 gap-4">
@@ -287,19 +568,57 @@ export function Landing() {
           </motion.div>
         </section>
 
-        {/* packages — the SaaS pricing cards (wave 113): every school gets its
-            own database, every package carries its allowed modules, and the
-            trial runs to the end of the current GES term */}
+        {/* ── pricing: calculator + the packages ── */}
         {packages && packages.plans.length > 0 && (
         <section id="packages" className="bg-secondary/40 py-16">
           <div className="mx-auto max-w-6xl px-4 sm:px-6">
             <motion.div initial={{ opacity: 0, y: 14 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, margin: "-40px" }} transition={{ duration: 0.5, ease: "easeOut" }} className="text-center max-w-2xl mx-auto mb-10">
               <Badge variant="secondary" className="mb-3">Simple, honest pricing</Badge>
-              <h2 className="text-3xl font-bold tracking-tight">Pick the package that fits your school</h2>
+              <h2 className="text-3xl font-bold tracking-tight">What would your school pay?</h2>
               <p className="mt-3 text-muted-foreground">
-                Priced per student per term in Ghana cedis — no big upfront licences. Every school runs in its <strong>own private database</strong>, and your free trial runs to the <strong>end of the current term</strong> ({packages.term}).
+                Move the slider — every school runs in its <strong>own private database</strong>, priced per student per term in cedis. No big upfront licences, and the trial runs to the <strong>end of the current term</strong> ({packages.term}).
               </p>
             </motion.div>
+
+            {/* the calculator */}
+            <Card className="max-w-2xl mx-auto mb-10">
+              <CardContent className="p-6 space-y-5">
+                <div className="flex items-center justify-between gap-4">
+                  <Label htmlFor="calc-students" className="text-sm font-medium">How many students do you have?</Label>
+                  <span className="text-2xl font-bold tabular-nums text-primary" aria-live="polite">{students}</span>
+                </div>
+                <Slider
+                  id="calc-students"
+                  value={[students]}
+                  onValueChange={(v) => setStudents(v[0] ?? students)}
+                  min={50}
+                  max={2000}
+                  step={25}
+                  aria-label="Number of students"
+                />
+                <div className="flex justify-between text-xs text-muted-foreground"><span>50</span><span>1,000</span><span>2,000+</span></div>
+                <div className="grid sm:grid-cols-3 gap-3">
+                  {packages.plans.map((p) => {
+                    const total = Math.round(p.pricePerStudentPerTermCents * students) / 100;
+                    return (
+                      <div key={p.code} className={`rounded-xl border p-4 text-center ${p.code === "growth" ? "border-primary bg-primary/5" : "bg-card"}`}>
+                        <div className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">{p.name}</div>
+                        <div className="mt-1.5 text-xl font-bold tabular-nums">GH₵{total.toLocaleString("en-GH", { maximumFractionDigits: 0 })}</div>
+                        <div className="text-[11px] text-muted-foreground">per term · ≈GH₵{Math.round(total / 3).toLocaleString("en-GH")}/month</div>
+                      </div>
+                    );
+                  })}
+                </div>
+                <p className="text-center text-xs text-muted-foreground flex items-center justify-center gap-1.5">
+                  <Hourglass className="size-3" /> First 30 days free — pay nothing until you have run a full term.
+                </p>
+                <Button size="lg" className="w-full gap-2" onClick={() => openSignup()}>
+                  Start free — <span className="font-normal opacity-90">no card needed</span> <ArrowRight className="size-4" />
+                </Button>
+              </CardContent>
+            </Card>
+
+            {/* the package cards */}
             <motion.div variants={revealGrid} initial="hidden" whileInView="visible" viewport={{ once: true, margin: "-40px" }} className="grid md:grid-cols-3 gap-4 items-stretch">
               {packages.plans.map((p) => {
                 const popular = p.code === "growth";
@@ -323,8 +642,7 @@ export function Landing() {
                             <li key={f} className="flex items-start gap-1.5 text-sm"><CheckCircle2 className="mt-0.5 size-4 shrink-0 text-primary" />{f}</li>
                           ))}
                         </ul>
-                        {/* the allowed-modules matrix — exactly which parts of the
-                            app this package unlocks */}
+                        {/* the allowed-modules matrix */}
                         <button type="button" onClick={() => setShowModules(expanded ? null : p.code)}
                           aria-expanded={expanded}
                           className="mt-3 inline-flex min-h-9 items-center gap-1 text-xs font-medium text-primary hover:underline"
@@ -362,8 +680,23 @@ export function Landing() {
         </section>
         )}
 
-        {/* demo accounts — marketing copy carries working credentials, so it
-            only renders when the deployment opts into demo mode */}
+        {/* ── FAQ ── */}
+        <section id="faq" className="mx-auto max-w-3xl px-4 sm:px-6 py-16">
+          <motion.div initial={{ opacity: 0, y: 14 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, margin: "-40px" }} transition={{ duration: 0.5, ease: "easeOut" }} className="text-center max-w-2xl mx-auto mb-8">
+            <Badge variant="secondary" className="mb-3">Questions schools ask</Badge>
+            <h2 className="text-3xl font-bold tracking-tight">Before you ask</h2>
+          </motion.div>
+          <Accordion type="single" collapsible className="w-full">
+            {FAQ.map((f, i) => (
+              <AccordionItem key={f.q} value={`faq-${i}`}>
+                <AccordionTrigger className="text-left text-base font-medium">{f.q}</AccordionTrigger>
+                <AccordionContent className="text-sm text-muted-foreground leading-relaxed">{f.a}</AccordionContent>
+              </AccordionItem>
+            ))}
+          </Accordion>
+        </section>
+
+        {/* ── demo accounts (deployment-opted marketing credentials) ── */}
         {DEMO_MODE && (
         <section id="demo" className="py-16">
           <div className="mx-auto max-w-6xl px-4 sm:px-6">
@@ -392,7 +725,7 @@ export function Landing() {
         </section>
         )}
 
-        {/* PWA note */}
+        {/* ── PWA / offline note ── */}
         <section className="mx-auto max-w-6xl px-4 sm:px-6 py-16">
           <motion.div initial={{ opacity: 0, y: 16 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, margin: "-40px" }} transition={{ duration: 0.5, ease: "easeOut" }}>
           <Card className="overflow-hidden">
@@ -401,7 +734,7 @@ export function Landing() {
               <div className="md:col-span-2">
                 <div className="flex items-center gap-2 font-semibold"><WifiOff className="size-5 text-primary" /> Install Nyansapo on any device</div>
                 <p className="text-sm text-muted-foreground mt-2 leading-relaxed">
-                  Nyansapo is a Progressive Web App: on Windows and macOS use your browser&apos;s <em>Install</em> option; on iOS tap <em>Share → Add to Home Screen</em>; on Android tap <em>Install app</em>. Once installed it works offline — attendance, payments, marks and enrolments queue locally and sync when your data returns. The demo preview here runs the exact same experience.
+                  Nyansapo is a Progressive Web App: on Windows and macOS use your browser&apos;s <em>Install</em> option; on iOS tap <em>Share → Add to Home Screen</em>; on Android tap <em>Install app</em>. Once installed it works offline — attendance, payments, marks and enrolments queue locally and sync when your data returns.
                 </p>
                 <div className="mt-4 flex flex-wrap gap-2">
                   {["Monitor", "Laptop", "Smartphone", "Tablet", "Globe"].map((t) => {
@@ -426,6 +759,7 @@ export function Landing() {
         </section>
       </main>
 
+      {/* ── footer ── */}
       <footer className="mt-auto bg-foreground text-background">
         <KenteStrip />
         <div className="mx-auto max-w-6xl px-4 sm:px-6 py-10 grid md:grid-cols-3 gap-8">
@@ -439,7 +773,7 @@ export function Landing() {
               <li>Golden Excellence Academy · GES</li>
               <li>Sika Gold International · Cambridge</li>
               <li>Star of the East School · IB</li>
-              <li>Great Kings & Queens · 3 branches</li>
+              <li>Great Kings &amp; Queens · 3 branches</li>
             </ul>
           </div>
           <div className="text-sm text-background/70">
@@ -447,7 +781,7 @@ export function Landing() {
             <ul className="space-y-1">
               <li className="flex items-center gap-1.5"><Users className="size-3.5" /> 10 schools · 430+ learners seeded</li>
               <li className="flex items-center gap-1.5"><ShieldCheck className="size-3.5" /> National → Zonal oversight</li>
-              <li className="flex items-center gap-1.5"><BrainCircuit className="size-3.5" /> AI advisory & risk engine</li>
+              <li className="flex items-center gap-1.5"><BrainCircuit className="size-3.5" /> AI advisory &amp; risk engine</li>
             </ul>
           </div>
         </div>

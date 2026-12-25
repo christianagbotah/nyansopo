@@ -1229,6 +1229,21 @@ export function AppShell() {
               {theme === "light" ? <Moon className="size-4.5" /> : <Sun className="size-4.5" />}
             </Button>
 
+            {/* wave 145 — the platform operator's way back: the workspace is a
+                support/demo surface they can open from their portal; this sends
+                them home to the Operator Portal */}
+            {session?.role === "SYSTEM_ADMIN" && (
+              <Button
+                size="lg" variant="outline"
+                className="gap-1.5 hidden sm:inline-flex text-xs font-medium"
+                title="Back to the Operator Portal"
+                onClick={() => useStore.getState().setOperatorView("portal")}
+              >
+                <Landmark className="size-4" />
+                Operator portal
+              </Button>
+            )}
+
             {/* wave 123 — Help Center: searchable task guides, role-aware,
                 deep-links into the module a guide describes (also F1 anywhere) */}
             <Button
