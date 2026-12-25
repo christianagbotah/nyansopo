@@ -22,6 +22,7 @@ import { cn } from "@/lib/utils";
 import {Settings as SettingsIcon, GraduationCap, BookOpen, Users, CalendarRange, CalendarPlus, Plus, Save, MessageSquareQuote, Sparkles, Trash2, Award, Pencil, Baby, Sigma, PencilLine, ChevronDown, ChevronRight, ImageUp, ReceiptText, ShieldCheck, Banknote, Palette, CheckCircle2, Layers, DatabaseBackup, Download, ArchiveRestore, HardDriveDownload, Lock, LockOpen, Rocket, CalendarCheck} from "lucide-react";
 import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
+import { TemplateGallery, GalleryLauncher, type GalleryPick } from "@/components/template-gallery";
 
 /** Image file → resized JPEG data-URL (logos ≤256px, signatures ≤320px wide). */
 function imageToDataUrl(file: File, maxW: number, maxH: number): Promise<string> {
@@ -63,6 +64,8 @@ export function Settings() {
   const [customTheme, setCustomTheme] = useState<{ primary: string; secondary: string; accent: string }>({ primary: DEFAULT_THEME.primary, secondary: DEFAULT_THEME.secondary, accent: DEFAULT_THEME.accent });
   // statutory rates (OpsSetting — shared with payroll runs)
   const [rates, setRates] = useState<any>({ ssnitTier1Employee: 5, ssnitTier1Employer: 13, ssnitTier2: 5, getfund: 2.5, nhil: 2.5 });
+  // wave 147 — the template gallery (visual picker for every print sheet)
+  const [galleryOpen, setGalleryOpen] = useState(false);
 
   /* iEduPro nested nav: deep-link to any settings tab */
   const [appliedTarget, setAppliedTarget] = useState<any>(null);
@@ -90,6 +93,9 @@ export function Settings() {
 
   if (!data) return <LoadingBlock label="Loading settings…" />;
   const s = data.school;
+  /* the gallery previews every sheet with the school's own letterhead */
+  const gallerySchool = { name: s.name, motto: s.motto, town: s.town, region: s.region, phone: s.phone, email: s.email, logoUrl: branding.logoUrl, signatureUrl: branding.signatureUrl };
+  const galleryPick = ({ kind, value }: GalleryPick) => setBranding((b) => ({ ...b, [kind === "receipt" ? "receiptStyle" : kind === "marksheet" ? "marksheetStyle" : "crecheStyle"]: value }));
 
   async function saveSchool() {
     setBusy(true);
@@ -308,9 +314,14 @@ export function Settings() {
                     </div>
                   </div>
                 </div>
+                {/* wave 147 — the gallery: see every sheet before picking */}
+                <GalleryLauncher onClick={() => setGalleryOpen(true)} />
                 {/* default receipt style */}
                 <div className="space-y-1.5">
-                  <Label>Default receipt style</Label>
+                  <div className="flex items-center justify-between gap-2">
+                    <Label>Default receipt style</Label>
+                    <button type="button" onClick={() => setGalleryOpen(true)} className="text-[11px] font-medium text-primary hover:underline">Preview all styles</button>
+                  </div>
                   <Select value={branding.receiptStyle} onValueChange={(v) => setBranding({ ...branding, receiptStyle: v })}>
                     <SelectTrigger><SelectValue /></SelectTrigger>
                     <SelectContent>
@@ -424,7 +435,7 @@ export function Settings() {
                   </div>
                 </CardContent>
               </Card>
-              <Button className="gap-1.5" onClick={saveSystem} disabled={busy}><Save className="size-4" /> {busy ? "Saving&hellip;" : "Save all settings"}</Button>
+              <Button className="gap-1.5" onClick={saveSystem} disabled={busy}><Save className="size-4" /> {busy ? "Saving…" : "Save all settings"}</Button>
             </div>
           </div>
         </TabsContent>
@@ -459,8 +470,13 @@ export function Settings() {
                   <div className="text-[11px] text-muted-foreground">Tier 1 / Tier 2 reports</div>
                 </div>
               </div>
+              {/* wave 147 — the gallery: see every sheet before picking */}
+              <GalleryLauncher onClick={() => setGalleryOpen(true)} />
               <div className="space-y-1.5 max-w-sm">
-                <Label>Default receipt style</Label>
+                <div className="flex items-center justify-between gap-2">
+                  <Label>Default receipt style</Label>
+                  <button type="button" onClick={() => setGalleryOpen(true)} className="text-[11px] font-medium text-primary hover:underline">Preview all styles</button>
+                </div>
                 <Select value={branding.receiptStyle} onValueChange={(v) => setBranding({ ...branding, receiptStyle: v })}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>
@@ -499,7 +515,7 @@ export function Settings() {
                 </div>
               </div>
               <Button className="gap-1.5" disabled={busy} onClick={() => savePreferences({ logoUrl: branding.logoUrl, signatureUrl: branding.signatureUrl, ssnitLogoUrl: branding.ssnitLogoUrl, receiptStyle: branding.receiptStyle, marksheetStyle: branding.marksheetStyle, crecheStyle: branding.crecheStyle })}>
-                <Save className="size-4" /> {busy ? "Saving&hellip;" : "Save branding &amp; receipts"}
+                <Save className="size-4" /> {busy ? "Saving…" : "Save branding & receipts"}
               </Button>
             </CardContent>
           </Card>
@@ -727,6 +743,15 @@ export function Settings() {
       </Tabs>
 
       <AddClassDialog open={clsOpen} onOpenChange={setClsOpen} onDone={load} />
+
+      {/* wave 147 — every print template, previewed with this school's letterhead */}
+      <TemplateGallery
+        open={galleryOpen}
+        onOpenChange={setGalleryOpen}
+        school={gallerySchool}
+        defaults={{ receipt: branding.receiptStyle, marksheet: branding.marksheetStyle, creche: branding.crecheStyle }}
+        onPick={galleryPick}
+      />
     </div>
   );
 }
