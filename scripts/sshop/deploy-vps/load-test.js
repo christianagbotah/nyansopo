@@ -1,9 +1,14 @@
-const D = require("better-sqlite3");
-const d = new D(":memory:");
+// native-module smoke test for the VPS checkout (run with `bun load-test.js`).
+// ESM imports on purpose — the repo lints require() out and this file must
+// stay require-free while still exercising the native entry points.
+import Database from "better-sqlite3";
+import sharp from "sharp";
+
+const d = new Database(":memory:");
 d.exec("select 1");
-const sharp = require("sharp");
-sharp({ create: { width: 4, height: 4, channels: 3, background: "red" } }).png().toBuffer().then((buf) => {
-  console.log("SQLITE3-PREBUILD-LOADS-OK");
-  console.log("SHARP-LOADS-OK");
-  process.exit(0);
-});
+await sharp({ create: { width: 4, height: 4, channels: 3, background: "red" } })
+  .png()
+  .toBuffer();
+console.log("SQLITE3-PREBUILD-LOADS-OK");
+console.log("SHARP-LOADS-OK");
+process.exit(0);
