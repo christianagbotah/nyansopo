@@ -84,6 +84,14 @@ at upload time, never commit the substituted copies):
   nyansapo@lightworldtech.com (password preserved) + control-plane
   OperatorAlias "lightworld" → that email, so the platform console signs in
   with the bare username OR the email
+- `89-rotate-operator.ts` — one-shot: rotate the platform operator's
+  password to a fresh random value (run as root from the checkout:
+  `sudo /usr/local/bin/bun scripts/sshop/deploy-vps/89-rotate-operator.ts`).
+  Prints it once AND escrows it root-only at
+  `/etc/lightworld/credentials/nyansapo-operator-password` (mode 600) —
+  delete the escrow once the operator has set their own password from
+  Profile & Security. Used 2026-12-24: the 86 bootstrap's random password
+  was printed once and never escrowed.
 - `90-backup.sh` — the nightly dump (root crontab, see above)
 
 ## Ports/databases reference
