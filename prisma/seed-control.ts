@@ -12,6 +12,7 @@
  * ──────────────────────────────────────────────────────────────────────── */
 import { PrismaClient } from "@prisma/client";
 import { PrismaClient as ControlClient } from "../src/generated/control";
+import { PLAN_PRESETS as _PRESETS } from "../src/lib/plan-modules";
 import { execFile } from "node:child_process";
 import path from "node:path";
 
@@ -66,29 +67,14 @@ function pushControlSchema(): Promise<void> {
  *               association console, branch roll-ups, compliance radar,
  *               EMIS reporting and the provider marketplace.        */
 
-const CORE_MODULES = [
-  "dashboard", "students", "admissions", "classes", "attendance", "gradebook",
-  "reports", "results", "exams", "fees", "homework", "timetable", "portal",
-  "messages", "sms", "certificates", "daily", "rbac", "settings", "billing", "setup",
-  // wave 138 — the head's single-screen view ships for every package
-  "command",
-] as const;
-
-const GROWTH_MODULES = [
-  ...CORE_MODULES,
-  "finance", "budget", "payroll", "inventory", "library", "transport", "boarding",
-  "discipline", "health", "clubs", "staffduty", "frontoffice", "momo", "accounts",
-  "cashier", "conductor", "staffhub", "curriculum", "ai", "office", "website",
-  "siren", "campus", "staffcpd", "counsel", "shop", "alumni", "audit", "sync", "waec",
-  "branches",
-  // wave 136/137 — biometric terminals & the camera wall are campus
-  // infrastructure: Growth-tier (multi-terminal schools, boarding sites)
-  "biometric", "cctv",
-  // wave 140 — the GES staff appraisal cycle rides the staff suite
-  "appraisal",
-] as const;
-
-const ASSOCIATION_MODULES = [...GROWTH_MODULES, "association", "radar", "emis", "providers"];
+/* The package → module matrix now lives in src/lib/plan-modules.ts (wave
+ * 146 — the operator portal's package editor needs the same lists
+ * client-side; importing them back keeps the seed and the editor from
+ * drifting apart). Composition is unchanged: growth = core + campus,
+ * association = growth + multi-school. */
+const CORE_MODULES = _PRESETS.starter;
+const GROWTH_MODULES = _PRESETS.growth;
+const ASSOCIATION_MODULES = _PRESETS.association;
 
 const PLAN_BULLETS: Record<string, string[]> = {
   starter: [

@@ -22,6 +22,15 @@ export type PlanLite = {
   pricePerStudentPerTermCents: number; moduleCount: number;
 };
 
+/* the editor's full catalogue row (GET /api/platform/plans) */
+export type PlanRow = {
+  id: string;
+  code: string; name: string; description: string;
+  pricePerStudentPerTermCents: number; maxStudents: number | null;
+  trialDays: number; moduleCodes: string[]; features: string[];
+  active: boolean; sortOrder: number; schoolCount: number;
+};
+
 export type InvoiceRow = {
   id: string; number: string; tenantId: string; tenantName: string;
   planCode: string; termLabel: string; studentCount: number;

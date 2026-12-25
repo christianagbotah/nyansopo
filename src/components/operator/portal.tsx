@@ -273,7 +273,7 @@ export function OperatorPortal() {
           {view.kind === "client" && <ClientDetail tenantId={view.tenantId} data={data} refresh={refresh} onBack={() => go({ kind: "clients" })} onProvision={() => go({ kind: "provision" })} />}
           {view.kind === "provision" && <ProvisionClient plans={data?.plans ?? []} onDone={() => { refresh(); }} onOpenClient={(id) => go({ kind: "client", tenantId: id })} />}
           {view.kind === "ledger" && <PlatformLedger data={data} error={error} refresh={refresh} onOpenClient={(id) => go({ kind: "client", tenantId: id })} />}
-          {view.kind === "plans" && <Packages data={data} error={error} onProvision={() => go({ kind: "provision" })} />}
+          {view.kind === "plans" && <Packages data={data} error={error} onProvision={() => go({ kind: "provision" })} refresh={refresh} />}
           {view.kind === "providers" && <ProviderSettings />}
           {view.kind === "profile" && <OperatorProfile />}
         </main>
