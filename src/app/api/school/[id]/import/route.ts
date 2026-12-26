@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { gunzipSync } from "node:zlib";
+import { unzipSync } from "fflate";
 import { db } from "@/lib/db";
 import { opsAuth } from "@/lib/ops-auth";
 import { nextStudentIndex } from "@/lib/codes";
@@ -13,8 +14,9 @@ import {
 
 /* ── Wave 91 · Schema-aware import — analyse + run ────────────────────────
  * POST { action: "analyze" }  multipart: files[] (a .sql dump, a SQLite .db
- *   or CSV tables) → per-table entity suggestion + column mapping + sample
- *   rows (token kept)
+ *   or CSV tables — optionally wrapped in a .zip archive or gzipped;
+ *   wave 152 unzips/gunzips in memory before analysing) → per-table entity
+ *   suggestion + column mapping + sample rows (token kept)
  * POST { action: "run", token, tables: [{file, entity, mapping}] }
  *   → classrooms / students(+enrollments) / staff created, report returned
  *
@@ -114,44 +116,93 @@ async function analyze(req: NextRequest, schoolId: string) {
   });
 
   return ndjsonStream(async (send) => {
-    for (let fi = 0; fi < files.length; fi++) {
-      const file = files[fi];
-      const name = file.name || "upload.csv";
+    // wave 152 — .zip archives (Windows "Send to → Compressed folder" is how
+    // most schools compress): extract in memory, then analyse every entry as
+    // its own upload — a .sql, .csv, .tsv, .txt or .db inside a zip all work.
+    const DECOMP_CAP = 150 * 1024 * 1024; // per-file AND per-archive, extracted
+    const expanded: File[] = [];
+    for (const f of files) {
+      if (!f.name.toLowerCase().endsWith(".zip")) { expanded.push(f); continue; }
+      const zname = f.name || "archive.zip";
+      let entries: Record<string, Uint8Array>;
+      try {
+        send({ type: "progress", pct: 0, label: `Extracting ${zname}`, detail: "unzipping…" });
+        entries = unzipSync(new Uint8Array(await f.arrayBuffer()));
+      } catch (e: any) {
+        analyses.push(ignoredFile(zname, `Could not read the zip archive: ${e?.message ?? "not a zip file"}`));
+        continue;
+      }
+      const inner: File[] = [];
+      let total = 0;
+      for (const [path, data] of Object.entries(entries)) {
+        const base = (path.split("/").pop() ?? path).trim();
+        if (!base || base.startsWith(".") || path.includes("__MACOSX")) continue; // OS junk (.DS_Store, Thumbs.db…)
+        if (/\.zip$/i.test(base)) { analyses.push(ignoredFile(`${zname} → ${base}`, "Zip inside a zip — extract the inner archive first")); continue; }
+        if (data.length > DECOMP_CAP) { analyses.push(ignoredFile(`${zname} → ${base}`, `Entry too large after extracting (${Math.round(data.length / 1048576)}MB) — split the archive`)); continue; }
+        inner.push(new File([data], base));
+        total += data.length;
+      }
+      if (!inner.length) { analyses.push(ignoredFile(zname, "The archive is empty (no readable files inside)")); continue; }
+      if (total > DECOMP_CAP) { analyses.push(ignoredFile(zname, `Archive extracts to ${Math.round(total / 1048576)}MB — over the ${Math.round(DECOMP_CAP / 1048576)}MB limit. Split it or drop unneeded tables`)); continue; }
+      expanded.push(...inner);
+    }
+
+    for (let fi = 0; fi < expanded.length; fi++) {
+      let file = expanded[fi];
+      let name = file.name || "upload.csv";
+      // wave 152 — gzip wrapper (backup.sql.gz, students.csv.gz …): unwrap
+      // once, then dispatch on the inner filename so the disk name, the size
+      // cap and the progress band all behave exactly like an uncompressed
+      // upload (wave 146 only understood .sql.gz).
+      if (name.toLowerCase().endsWith(".gz")) {
+        const inner = name.slice(0, -3);
+        const zlabel = `Analysing ${name}`;
+        const zat = (x: number) => ((fi + Math.min(1, Math.max(0, x))) / expanded.length) * 100;
+        try {
+          send({ type: "progress", pct: zat(0), label: zlabel, detail: "Decompressing…" });
+          const raw = gunzipSync(Buffer.from(await file.arrayBuffer()));
+          if (!/\.(sql|dump|csv|tsv|txt)$/i.test(inner)) {
+            analyses.push(ignoredFile(name, `Compressed file not recognised (${inner}) — expected e.g. backup.sql.gz or students.csv.gz`));
+            send({ type: "progress", pct: zat(1), label: zlabel, detail: "skipped — unsupported compressed file" });
+            continue;
+          }
+          if (raw.length > DECOMP_CAP) {
+            analyses.push(ignoredFile(name, `Decompresses to ${Math.round(raw.length / 1048576)}MB — over the ${Math.round(DECOMP_CAP / 1048576)}MB limit. Split it`));
+            send({ type: "progress", pct: zat(1), label: zlabel, detail: "skipped — too large after decompressing" });
+            continue;
+          }
+          file = new File([raw], inner);
+          name = inner;
+        } catch (e: any) {
+          analyses.push(ignoredFile(name, `Could not decompress: ${e?.message ?? "not a gzip file"}`));
+          send({ type: "progress", pct: zat(1), label: zlabel, detail: "could not read this file" });
+          continue;
+        }
+      }
       const lower = name.toLowerCase();
-      // each uploaded file owns an equal slice of the 0-100% band
-      const band = 1 / files.length;
+      // each entry owns an equal slice of the 0-100% band
+      const band = 1 / expanded.length;
       const at = (f: number) => (fi + Math.min(1, Math.max(0, f))) * band;
       const label = `Analysing ${name}`;
       // wave 146 — full-database SQL export (mysqldump / pg_dump / sqlite
-      // .dump), optionally gzipped. ONE file may carry hundreds of tables;
-      // every table is analysed, the ones that matter (students / staff /
-      // classrooms) surface with a proposed mapping, the rest are grouped as
-      // skipped in the UI.
-      const base = lower.endsWith(".gz") ? name.slice(0, -3) : name;
-      if (/\.(sql|dump)$/i.test(base) || lower.endsWith(".gz")) {
+      // .dump). ONE file may carry hundreds of tables; every table is
+      // analysed, the ones that matter (students / staff / classrooms)
+      // surface with a proposed mapping, the rest are grouped as skipped.
+      if (/\.(sql|dump)$/i.test(lower)) {
         let buf: Buffer;
         try {
-          if (lower.endsWith(".gz")) send({ type: "progress", pct: at(0) * 100, label, detail: "Decompressing…" });
           buf = Buffer.from(await file.arrayBuffer());
-          if (lower.endsWith(".gz")) {
-            if (!/\.(sql|dump)\.gz$/i.test(name)) {
-              analyses.push(ignoredFile(name, "Compressed file is not a .sql dump (expected e.g. backup.sql.gz)"));
-              send({ type: "progress", pct: at(1) * 100, label, detail: "skipped — not a .sql dump" });
-              continue;
-            }
-            buf = gunzipSync(buf);
-          }
         } catch (e: any) {
           analyses.push(ignoredFile(name, `Could not read the file: ${e?.message ?? "unknown error"}`));
           send({ type: "progress", pct: at(1) * 100, label, detail: "could not read this file" });
           continue;
         }
-        if (buf.length > 150 * 1024 * 1024) {
-          analyses.push(ignoredFile(name, `Dump too large (${Math.round(buf.length / 1048576)}MB after decompressing) — please split it`));
+        if (buf.length > DECOMP_CAP) {
+          analyses.push(ignoredFile(name, `Dump too large (${Math.round(buf.length / 1048576)}MB) — please split it`));
           send({ type: "progress", pct: at(1) * 100, label, detail: "skipped — dump too large" });
           continue;
         }
-        const stored = base; // the decompressed .sql is what lands on disk
+        const stored = name; // the (decompressed) .sql is what lands on disk
         const p = join(dir, stored);
         writeFileSync(p, buf);
         try {

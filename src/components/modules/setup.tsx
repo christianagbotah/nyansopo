@@ -126,11 +126,11 @@ export function SetupWizard() {
     finally { setBusy(false); }
   }
 
-  // the analyser's cap (route: dumps >150MB after decompression are skipped
-  // with a graceful message — and uploads die at the edge proxy above that,
-  // surfacing as a bogus "network error"). Pre-flight keeps the feedback
-  // instant and honest instead of uploading 150MB to learn it.
-  const UPLOAD_CAP = 150 * 1024 * 1024;
+  // the advertised limit. The route accepts up to 150MB (decompressed), but
+  // the public edge (Cloudflare) caps uploads at 100MB on every plan below
+  // Business — so the wizard guarantees 100MB and nudges larger files to
+  // compress first (a .zip or .sql.gz of any realistic school dump is tiny).
+  const UPLOAD_CAP = 100 * 1024 * 1024;
 
   async function uploadFiles(files: FileList | null) {
     if (!files?.length) return;
@@ -400,12 +400,15 @@ export function SetupWizard() {
             <h2 className="mt-2 text-base font-semibold">Bring your existing data <span className="font-normal text-muted-foreground">(optional)</span></h2>
             <p className="mx-auto mt-1 max-w-xl text-xs text-muted-foreground">
               Upload your old system's <strong>full database export</strong> — one <code>.sql</code> dump is enough, even with hundreds of tables (we detect students, staff and classes automatically).
-              A zipped <code>.sql.gz</code>, a SQLite <code>.db</code>, or CSV files (one per table) also work. Starting from scratch? Just skip this step.
+              A compressed <code>.sql.gz</code> or a <code>.zip</code> archive (with your <code>.sql</code>, <code>.csv</code> or <code>.db</code> files inside), a SQLite <code>.db</code>, or CSV files (one per table) also work. Starting from scratch? Just skip this step.
+            </p>
+            <p className="mt-2.5 text-xs font-medium text-muted-foreground">
+              Maximum upload size: 100MB per attempt — larger file? Zip it first (<code>.zip</code> or <code>.sql.gz</code>) and it will upload faster too.
             </p>
             <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
               <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground">
                 <Upload className="size-4" /> {busy && prog ? `Analysing… ${Math.round(prog.pct)}%` : busy ? "Analysing…" : "Choose file(s)"}
-                <input type="file" multiple accept=".sql,.dump,.gz,.csv,.db,.sqlite,.sqlite3,.tsv,.txt" className="sr-only" disabled={busy} onChange={(e) => uploadFiles(e.target.files)} />
+                <input type="file" multiple accept=".sql,.dump,.gz,.zip,.csv,.db,.sqlite,.sqlite3,.tsv,.txt" className="sr-only" disabled={busy} onChange={(e) => uploadFiles(e.target.files)} />
               </label>
               <Button variant="outline" className="min-h-11" disabled={busy} onClick={finish}>Skip — start from scratch <Rocket className="ml-1 size-4" /></Button>
             </div>
