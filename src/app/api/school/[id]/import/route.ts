@@ -8,14 +8,21 @@ import { opsAuth } from "@/lib/ops-auth";
 import { nextStudentIndex } from "@/lib/codes";
 import {
   analyzeTable, parseCsv, introspectSqlite, introspectSql, importDir, saveAnalysis, loadAnalysis,
-  type TableAnalysis, type EntityProfile,
+  type TableAnalysis,
 } from "@/lib/import-map";
 
 /* ── Wave 91 · Schema-aware import — analyse + run ────────────────────────
- * POST { action: "analyze" }  multipart: files[] (CSV tables or a SQLite .db)
- *   → per-table entity suggestion + column mapping + sample rows (token kept)
+ * POST { action: "analyze" }  multipart: files[] (a .sql dump, a SQLite .db
+ *   or CSV tables) → per-table entity suggestion + column mapping + sample
+ *   rows (token kept)
  * POST { action: "run", token, tables: [{file, entity, mapping}] }
  *   → classrooms / students(+enrollments) / staff created, report returned
+ *
+ * wave 150 — both long phases now stream NDJSON progress lines
+ * ({type:"progress", pct, label, detail}) so the client shows a real
+ * progress bar instead of a frozen "Analysing…". The final line is always
+ * {type:"result", …} (or {type:"error", error}) — the non-stream JSON
+ * responses are kept for request validation failures (status != 200).
  * ──────────────────────────────────────────────────────────────────────── */
 
 export const dynamic = "force-dynamic";
@@ -66,6 +73,31 @@ async function POST_impl(req: NextRequest, { params }: { params: Promise<{ id: s
 }
 export const POST = tenantRoute(POST_impl);
 
+/* ── wave 150 · NDJSON streaming helpers ──────────────────────────────────
+ * The client reads these lines as they arrive (XHR onprogress for the
+ * upload request, fetch + ReadableStream for the import run) and paints a
+ * progress bar. x-accel-buffering: no — the prod nginx edge must not
+ * buffer chunked responses or the events would all land at the end. */
+const NDJSON_HEADERS: Record<string, string> = {
+  "content-type": "application/x-ndjson; charset=utf-8",
+  "cache-control": "no-store",
+  "x-accel-buffering": "no",
+};
+
+function ndjsonStream(work: (send: (ev: unknown) => void) => Promise<void>): Response {
+  const enc = new TextEncoder();
+  const stream = new ReadableStream<Uint8Array>({
+    async start(controller) {
+      let alive = true;
+      const send = (ev: unknown) => { if (alive) controller.enqueue(enc.encode(JSON.stringify(ev) + "\n")); };
+      try { await work(send); }
+      catch (e: any) { send({ type: "error", error: e?.message ?? "Import failed" }); }
+      finally { alive = false; try { controller.close(); } catch { /* already closed */ } }
+    },
+  });
+  return new Response(stream, { headers: NDJSON_HEADERS });
+}
+
 // ── analyse ──────────────────────────────────────────────────────────────
 async function analyze(req: NextRequest, schoolId: string) {
   const form = await req.formData().catch(() => null);
@@ -81,75 +113,97 @@ async function analyze(req: NextRequest, schoolId: string) {
     mapping: [], unmapped: [why], sample: [],
   });
 
-  for (const file of files) {
-    const name = file.name || "upload.csv";
-    const lower = name.toLowerCase();
-    // wave 146 — full-database SQL export (mysqldump / pg_dump / sqlite
-    // .dump), optionally gzipped. ONE file may carry hundreds of tables;
-    // every table is analysed, the ones that matter (students / staff /
-    // classrooms) surface with a proposed mapping, the rest are grouped as
-    // skipped in the UI.
-    const base = lower.endsWith(".gz") ? name.slice(0, -3) : name;
-    if (/\.(sql|dump)$/i.test(base) || lower.endsWith(".gz")) {
-      let buf: Buffer;
-      try {
-        buf = Buffer.from(await file.arrayBuffer());
-        if (lower.endsWith(".gz")) {
-          if (!/\.(sql|dump)\.gz$/i.test(name)) {
-            analyses.push(ignoredFile(name, "Compressed file is not a .sql dump (expected e.g. backup.sql.gz)"));
-            continue;
+  return ndjsonStream(async (send) => {
+    for (let fi = 0; fi < files.length; fi++) {
+      const file = files[fi];
+      const name = file.name || "upload.csv";
+      const lower = name.toLowerCase();
+      // each uploaded file owns an equal slice of the 0-100% band
+      const band = 1 / files.length;
+      const at = (f: number) => (fi + Math.min(1, Math.max(0, f))) * band;
+      const label = `Analysing ${name}`;
+      // wave 146 — full-database SQL export (mysqldump / pg_dump / sqlite
+      // .dump), optionally gzipped. ONE file may carry hundreds of tables;
+      // every table is analysed, the ones that matter (students / staff /
+      // classrooms) surface with a proposed mapping, the rest are grouped as
+      // skipped in the UI.
+      const base = lower.endsWith(".gz") ? name.slice(0, -3) : name;
+      if (/\.(sql|dump)$/i.test(base) || lower.endsWith(".gz")) {
+        let buf: Buffer;
+        try {
+          if (lower.endsWith(".gz")) send({ type: "progress", pct: at(0) * 100, label, detail: "Decompressing…" });
+          buf = Buffer.from(await file.arrayBuffer());
+          if (lower.endsWith(".gz")) {
+            if (!/\.(sql|dump)\.gz$/i.test(name)) {
+              analyses.push(ignoredFile(name, "Compressed file is not a .sql dump (expected e.g. backup.sql.gz)"));
+              send({ type: "progress", pct: at(1) * 100, label, detail: "skipped — not a .sql dump" });
+              continue;
+            }
+            buf = gunzipSync(buf);
           }
-          buf = gunzipSync(buf);
+        } catch (e: any) {
+          analyses.push(ignoredFile(name, `Could not read the file: ${e?.message ?? "unknown error"}`));
+          send({ type: "progress", pct: at(1) * 100, label, detail: "could not read this file" });
+          continue;
         }
-      } catch (e: any) {
-        analyses.push(ignoredFile(name, `Could not read the file: ${e?.message ?? "unknown error"}`));
+        if (buf.length > 150 * 1024 * 1024) {
+          analyses.push(ignoredFile(name, `Dump too large (${Math.round(buf.length / 1048576)}MB after decompressing) — please split it`));
+          send({ type: "progress", pct: at(1) * 100, label, detail: "skipped — dump too large" });
+          continue;
+        }
+        const stored = base; // the decompressed .sql is what lands on disk
+        const p = join(dir, stored);
+        writeFileSync(p, buf);
+        try {
+          // the parse itself is the slow part — stream its byte progress
+          const { tables } = introspectSql(p, (pr) =>
+            send({ type: "progress", pct: at(pr.pct * 0.92) * 100, label, detail: pr.table ? `table ${pr.table}` : "scanning dump…" }));
+          let examined = 0;
+          for (const t of tables) {
+            const a = analyzeTable(`${stored} → ${t.name}`, t.columns, t.sample);
+            // ignored tables carry no sample rows on the wire — a full dump can
+            // hold hundreds of them (the UI groups them into one collapsed list)
+            if (a.entity === "ignore") a.sample = [];
+            analyses.push(a);
+            examined++;
+            if ((examined & 15) === 0 || examined === tables.length)
+              send({ type: "progress", pct: at(0.92 + 0.08 * (examined / tables.length)) * 100, label, detail: `${examined} of ${tables.length} tables examined` });
+          }
+        } catch (e: any) {
+          analyses.push(ignoredFile(name, `Could not read SQL dump: ${e?.message ?? "unknown error"}`));
+          send({ type: "progress", pct: at(1) * 100, label, detail: "could not read this dump" });
+        }
         continue;
       }
-      if (buf.length > 150 * 1024 * 1024) {
-        analyses.push(ignoredFile(name, `Dump too large (${Math.round(buf.length / 1048576)}MB after decompressing) — please split it`));
+      if (lower.endsWith(".db") || lower.endsWith(".sqlite") || lower.endsWith(".sqlite3")) {
+        const p = join(dir, name);
+        writeFileSync(p, Buffer.from(await file.arrayBuffer()));
+        try {
+          const { tables } = introspectSqlite(p, (done, total, tname) =>
+            send({ type: "progress", pct: at(0.95 * ((done + 1) / total)) * 100, label, detail: `table ${tname} (${done + 1} of ${total})` }));
+          for (const t of tables) {
+            const a = analyzeTable(`${name} → ${t.name}`, t.columns, t.sample);
+            if (a.entity === "ignore") a.sample = [];
+            analyses.push(a);
+          }
+          send({ type: "progress", pct: at(1) * 100, label, detail: `${tables.length} tables found` });
+        } catch (e: any) {
+          analyses.push(ignoredFile(name, `Could not read SQLite file: ${e?.message ?? "unknown error"}`));
+          send({ type: "progress", pct: at(1) * 100, label, detail: "could not read this file" });
+        }
         continue;
       }
-      const stored = base; // the decompressed .sql is what lands on disk
-      const p = join(dir, stored);
-      writeFileSync(p, buf);
-      try {
-        const { tables } = introspectSql(p);
-        for (const t of tables) {
-          const a = analyzeTable(`${stored} → ${t.name}`, t.columns, t.sample);
-          // ignored tables carry no sample rows on the wire — a full dump can
-          // hold hundreds of them (the UI groups them into one collapsed list)
-          if (a.entity === "ignore") a.sample = [];
-          analyses.push(a);
-        }
-      } catch (e: any) {
-        analyses.push(ignoredFile(name, `Could not read SQL dump: ${e?.message ?? "unknown error"}`));
-      }
-      continue;
+      // CSV (any other text export)
+      const text = await file.text();
+      const { columns, rows } = parseCsv(text);
+      analyses.push(analyzeTable(name, columns, rows.slice(0, ROW_CAP)));
+      writeFileSync(join(dir, name), text);
+      send({ type: "progress", pct: at(1) * 100, label, detail: `${Math.min(rows.length, ROW_CAP)} rows` });
     }
-    if (lower.endsWith(".db") || lower.endsWith(".sqlite") || lower.endsWith(".sqlite3")) {
-      const p = join(dir, name);
-      writeFileSync(p, Buffer.from(await file.arrayBuffer()));
-      try {
-        const { tables } = introspectSqlite(p);
-        for (const t of tables) {
-          const a = analyzeTable(`${name} → ${t.name}`, t.columns, t.sample);
-          if (a.entity === "ignore") a.sample = [];
-          analyses.push(a);
-        }
-      } catch (e: any) {
-        analyses.push(ignoredFile(name, `Could not read SQLite file: ${e?.message ?? "unknown error"}`));
-      }
-      continue;
-    }
-    // CSV (any other text export)
-    const text = await file.text();
-    const { columns, rows } = parseCsv(text);
-    analyses.push(analyzeTable(name, columns, rows.slice(0, ROW_CAP)));
-    writeFileSync(join(dir, name), text);
-  }
 
-  saveAnalysis(schoolId, token, analyses);
-  return NextResponse.json({ token, tables: analyses });
+    saveAnalysis(schoolId, token, analyses);
+    send({ type: "result", token, tables: analyses });
+  });
 }
 
 // ── run ──────────────────────────────────────────────────────────────────
@@ -168,11 +222,11 @@ async function run(schoolId: string, actorName: string, body: any) {
   // ("dump.sql → students", "dump.sql → teachers", …); parsing a multi-hundred-
   // table dump once per table would re-read the whole file every time.
   const containerCache = new Map<string, { name: string; columns: string[]; sample: Record<string, string>[] }[]>();
-  function parseContainer(containerName: string) {
+  function parseContainer(containerName: string, onProgress?: (p: { pct: number; table?: string }) => void) {
     let parsed = containerCache.get(containerName);
     if (!parsed) {
       const p = join(dir, containerName);
-      parsed = (/\.(sql|dump)$/i.test(containerName) ? introspectSql(p) : introspectSqlite(p)).tables;
+      parsed = (/\.(sql|dump)$/i.test(containerName) ? introspectSql(p, onProgress) : introspectSqlite(p)).tables;
       containerCache.set(containerName, parsed);
     }
     return parsed;
@@ -193,144 +247,187 @@ async function run(schoolId: string, actorName: string, body: any) {
     return { columns, rows: rows.slice(0, ROW_CAP) };
   }
 
-  const classroomCache = new Map<string, string>(); // lowerName → id
-  for (const c of await db.classroom.findMany({ where: { schoolId } })) classroomCache.set(c.name.toLowerCase(), c.id);
-
-  const report = { classrooms: 0, students: 0, enrollments: 0, staff: 0, skipped: 0, errors: [] as string[] };
-  const err = (m: string) => { if (report.errors.length < 10) report.errors.push(m); };
-  // wave 149 — class-teacher names from a `classes` export; wired to staff
-  // records after every table is imported (the staff table may come later)
-  const pendingTeachers: { classroomId: string; teacherName: string }[] = [];
-
-  for (const table of tables) {
-    if (!VALID_ENTITIES.has(table.entity) || table.entity === "ignore") continue;
-    const { rows } = loadRows(table.file);
-    const map = new Map(table.mapping.filter((m) => m.target).map((m) => [m.source, m.target!]));
-    if (!map.size) { err(`${table.file}: no mapped columns`); continue; }
-
-    // classrooms first (other entities reference them by name)
-    if (table.entity === "classrooms") {
-      for (const row of rows) {
-        const get = (f: string) => { for (const [src, tgt] of map) if (tgt === f) return (row[src] ?? "").trim(); return ""; };
-        const name = get("name");
-        if (!name) { report.skipped++; continue; }
-        const teacherName = get("teacherName");
-        if (classroomCache.has(name.toLowerCase())) {
-          // already exists — still offer to attach its class teacher
-          if (teacherName) pendingTeachers.push({ classroomId: classroomCache.get(name.toLowerCase())!, teacherName });
-          report.skipped++;
-          continue;
-        }
-        const created = await db.classroom.create({
-          data: { schoolId, name, gradeLevel: get("gradeLevel") || gradeFromName(name), capacity: Number(get("capacity")) || 30 },
-        });
-        classroomCache.set(name.toLowerCase(), created.id);
-        if (teacherName) pendingTeachers.push({ classroomId: created.id, teacherName });
-        report.classrooms++;
-      }
-      continue;
+  // wave 150 — the import streams row-level progress. Bands: 0-20% re-read
+  // the container dump(s), 20-30% load the selected tables, 30-95% create
+  // records, 95-100% finalize (roll counts + class-teacher wiring).
+  return ndjsonStream(async (send) => {
+    const containerNames = [...new Set(
+      tables.filter((t) => typeof t.file === "string" && t.file.includes(" → ")).map((t) => t.file.split(" → ")[0]),
+    )];
+    for (let ci = 0; ci < containerNames.length; ci++) {
+      const c = containerNames[ci];
+      const cf = (f: number) => ((ci + f) / containerNames.length) * 0.2;
+      send({ type: "progress", pct: cf(0) * 100, label: `Re-reading ${c}`, detail: "loading saved tables" });
+      if (/\.(sql|dump)$/i.test(c))
+        parseContainer(c, (pr) => send({ type: "progress", pct: cf(pr.pct) * 100, label: `Re-reading ${c}`, detail: pr.table ? `table ${pr.table}` : "scanning dump…" }));
+      else parseContainer(c);
     }
 
-    if (table.entity === "staff") {
-      for (const row of rows) {
-        const get = (f: string) => { for (const [src, tgt] of map) if (tgt === f) return (row[src] ?? "").trim(); return ""; };
-        // wave 149 — staff exports that split the name still import: join
-        // first/last when the single full-name column is absent
-        const fullName = get("fullName") || [get("firstName"), get("lastName")].filter(Boolean).join(" ").trim();
-        if (!fullName) { report.skipped++; continue; }
-        const roleRaw = get("role");
-        const role = ROLE_MAP.find(([re]) => re.test(roleRaw))?.[1] ?? "TEACHER";
-        await db.staff.create({
-          data: {
-            schoolId, fullName, role,
-            phone: get("phone") || null, email: get("email") || null,
-            category: /non.?teach|admin/i.test(get("category")) ? "NON_TEACHING" : "TEACHING",
-            qualification: get("qualification") || null, staffCode: get("staffCode") || null,
-          },
-        });
-        report.staff++;
-      }
-      continue;
-    }
+    send({ type: "progress", pct: 20, label: "Reading your data", detail: "loading table contents" });
+    const selected = tables
+      .filter((t) => VALID_ENTITIES.has(t.entity) && t.entity !== "ignore")
+      .map((table) => {
+        const { rows } = loadRows(table.file);
+        const map = new Map(table.mapping.filter((m) => m.target).map((m) => [m.source, m.target!]));
+        if (!map.size) return { table, rows, map, empty: true as const };
+        return { table, rows, map, empty: false as const };
+      });
+    const totalRows = selected.reduce((a, s) => a + s.rows.length, 0);
 
-    if (table.entity === "students") {
-      for (const row of rows) {
-        const get = (f: string) => { for (const [src, tgt] of map) if (tgt === f) return (row[src] ?? "").trim(); return ""; };
-        // wave 149 — one-column names: split a full name into first/last
-        // (surname is the LAST token — Ghanaian order), keeping any explicit
-        // first/last columns that were mapped alongside
-        let firstName = get("firstName");
-        let lastName = get("lastName");
-        if ((!firstName || !lastName) && get("fullName")) {
-          const parts = get("fullName").split(/\s+/).filter(Boolean);
-          if (parts.length >= 2) {
-            firstName = firstName || parts.slice(0, -1).join(" ");
-            lastName = lastName || parts[parts.length - 1];
-          } else if (parts.length === 1) {
-            lastName = lastName || parts[0];
-            firstName = firstName || "";
+    const classroomCache = new Map<string, string>(); // lowerName → id
+    for (const c of await db.classroom.findMany({ where: { schoolId } })) classroomCache.set(c.name.toLowerCase(), c.id);
+
+    const report = { classrooms: 0, students: 0, enrollments: 0, staff: 0, skipped: 0, errors: [] as string[] };
+    const err = (m: string) => { if (report.errors.length < 10) report.errors.push(m); };
+    // wave 149 — class-teacher names from a `classes` export; wired to staff
+    // records after every table is imported (the staff table may come later)
+    const pendingTeachers: { classroomId: string; teacherName: string }[] = [];
+
+    let rowsDone = 0;
+    let lastPct = 30;
+    const rowProgress = (label: string, i: number, n: number) => {
+      rowsDone++;
+      const pct = 30 + 65 * (rowsDone / Math.max(1, totalRows));
+      if (pct - lastPct >= 1 || i + 1 === n) {
+        lastPct = pct;
+        send({ type: "progress", pct, label, detail: `Row ${i + 1} of ${n}` });
+      }
+    };
+
+    for (const { table, rows, map, empty } of selected) {
+      if (empty) { err(`${table.file}: no mapped columns`); continue; }
+
+      // classrooms first (other entities reference them by name)
+      if (table.entity === "classrooms") {
+        for (let i = 0; i < rows.length; i++) {
+          const row = rows[i];
+          rowProgress(`Importing ${table.file}`, i, rows.length);
+          const get = (f: string) => { for (const [src, tgt] of map) if (tgt === f) return (row[src] ?? "").trim(); return ""; };
+          const name = get("name");
+          if (!name) { report.skipped++; continue; }
+          const teacherName = get("teacherName");
+          if (classroomCache.has(name.toLowerCase())) {
+            // already exists — still offer to attach its class teacher
+            if (teacherName) pendingTeachers.push({ classroomId: classroomCache.get(name.toLowerCase())!, teacherName });
+            report.skipped++;
+            continue;
           }
+          const created = await db.classroom.create({
+            data: { schoolId, name, gradeLevel: get("gradeLevel") || gradeFromName(name), capacity: Number(get("capacity")) || 30 },
+          });
+          classroomCache.set(name.toLowerCase(), created.id);
+          if (teacherName) pendingTeachers.push({ classroomId: created.id, teacherName });
+          report.classrooms++;
         }
-        if (!firstName && !lastName) { report.skipped++; continue; }
-        const gender = normGender(get("gender")) ?? "M";
-        const dobRaw = get("dateOfBirth");
-        const dob = dobRaw ? new Date(dobRaw) : null;
-        const birthYear = dob && !Number.isNaN(dob.getTime()) ? dob.getFullYear() : undefined;
-        try {
-          const student = await db.student.create({
+        continue;
+      }
+
+      if (table.entity === "staff") {
+        for (let i = 0; i < rows.length; i++) {
+          const row = rows[i];
+          rowProgress(`Importing ${table.file}`, i, rows.length);
+          const get = (f: string) => { for (const [src, tgt] of map) if (tgt === f) return (row[src] ?? "").trim(); return ""; };
+          // wave 149 — staff exports that split the name still import: join
+          // first/last when the single full-name column is absent
+          const fullName = get("fullName") || [get("firstName"), get("lastName")].filter(Boolean).join(" ").trim();
+          if (!fullName) { report.skipped++; continue; }
+          const roleRaw = get("role");
+          const role = ROLE_MAP.find(([re]) => re.test(roleRaw))?.[1] ?? "TEACHER";
+          await db.staff.create({
             data: {
-              nyansapoIndex: await nextStudentIndex(birthYear),
-              firstName, lastName, otherNames: get("otherNames") || null, gender,
-              dateOfBirth: dob && !Number.isNaN(dob.getTime()) ? dob : null,
-              guardianName: get("guardianName") || "Guardian", guardianPhone: get("guardianPhone") || "",
-              guardianEmail: get("guardianEmail") || null,
-              hometown: get("hometown") || null, previousSchool: get("previousSchool") || null,
-              status: "ACTIVE",
+              schoolId, fullName, role,
+              phone: get("phone") || null, email: get("email") || null,
+              category: /non.?teach|admin/i.test(get("category")) ? "NON_TEACHING" : "TEACHING",
+              qualification: get("qualification") || null, staffCode: get("staffCode") || null,
             },
           });
-          const className = get("classroomName");
-          if (className) {
-            let classroomId = classroomCache.get(className.toLowerCase());
-            if (!classroomId) {
-              const created = await db.classroom.create({
-                data: { schoolId, name: className, gradeLevel: gradeFromName(className) },
-              });
-              classroomCache.set(className.toLowerCase(), created.id);
-              classroomId = created.id;
-              report.classrooms++;
+          report.staff++;
+        }
+        continue;
+      }
+
+      if (table.entity === "students") {
+        for (let i = 0; i < rows.length; i++) {
+          const row = rows[i];
+          rowProgress(`Importing ${table.file}`, i, rows.length);
+          const get = (f: string) => { for (const [src, tgt] of map) if (tgt === f) return (row[src] ?? "").trim(); return ""; };
+          // wave 149 — one-column names: split a full name into first/last
+          // (surname is the LAST token — Ghanaian order), keeping any explicit
+          // first/last columns that were mapped alongside
+          let firstName = get("firstName");
+          let lastName = get("lastName");
+          if ((!firstName || !lastName) && get("fullName")) {
+            const parts = get("fullName").split(/\s+/).filter(Boolean);
+            if (parts.length >= 2) {
+              firstName = firstName || parts.slice(0, -1).join(" ");
+              lastName = lastName || parts[parts.length - 1];
+            } else if (parts.length === 1) {
+              lastName = lastName || parts[0];
+              firstName = firstName || "";
             }
-            await db.enrollment.create({
-              data: { studentId: student.id, classroomId, schoolId, admissionDate: new Date(), status: "ACTIVE", residenceType: /board/i.test(get("residenceType")) ? "BOARDING" : "DAY" },
-            });
-            report.enrollments++;
           }
-          report.students++;
-        } catch (e: any) {
-          report.skipped++;
-          err(`${firstName} ${lastName}: ${e?.message ?? "could not import"}`);
+          if (!firstName && !lastName) { report.skipped++; continue; }
+          const gender = normGender(get("gender")) ?? "M";
+          const dobRaw = get("dateOfBirth");
+          const dob = dobRaw ? new Date(dobRaw) : null;
+          const birthYear = dob && !Number.isNaN(dob.getTime()) ? dob.getFullYear() : undefined;
+          try {
+            const student = await db.student.create({
+              data: {
+                nyansapoIndex: await nextStudentIndex(birthYear),
+                firstName, lastName, otherNames: get("otherNames") || null, gender,
+                dateOfBirth: dob && !Number.isNaN(dob.getTime()) ? dob : null,
+                guardianName: get("guardianName") || "Guardian", guardianPhone: get("guardianPhone") || "",
+                guardianEmail: get("guardianEmail") || null,
+                hometown: get("hometown") || null, previousSchool: get("previousSchool") || null,
+                status: "ACTIVE",
+              },
+            });
+            const className = get("classroomName");
+            if (className) {
+              let classroomId = classroomCache.get(className.toLowerCase());
+              if (!classroomId) {
+                const created = await db.classroom.create({
+                  data: { schoolId, name: className, gradeLevel: gradeFromName(className) },
+                });
+                classroomCache.set(className.toLowerCase(), created.id);
+                classroomId = created.id;
+                report.classrooms++;
+              }
+              await db.enrollment.create({
+                data: { studentId: student.id, classroomId, schoolId, admissionDate: new Date(), status: "ACTIVE", residenceType: /board/i.test(get("residenceType")) ? "BOARDING" : "DAY" },
+              });
+              report.enrollments++;
+            }
+            report.students++;
+          } catch (e: any) {
+            report.skipped++;
+            err(`${firstName} ${lastName}: ${e?.message ?? "could not import"}`);
+          }
         }
       }
-      continue;
     }
-  }
 
-  // refresh studentsOnRoll
-  const n = await db.enrollment.count({ where: { schoolId, status: "ACTIVE" } });
-  await db.school.update({ where: { id: schoolId }, data: { studentsOnRoll: n } });
+    // refresh studentsOnRoll
+    send({ type: "progress", pct: 96, label: "Finishing up", detail: "updating roll counts" });
+    const n = await db.enrollment.count({ where: { schoolId, status: "ACTIVE" } });
+    await db.school.update({ where: { id: schoolId }, data: { studentsOnRoll: n } });
 
-  // wave 149 — attach class teachers captured from the `classes` export to
-  // the staff imported in this same run (name match, case-insensitive)
-  if (pendingTeachers.length) {
-    const staffByName = new Map<string, string>();
-    for (const s of await db.staff.findMany({ where: { schoolId }, select: { id: true, fullName: true } }))
-      staffByName.set(s.fullName.toLowerCase(), s.id);
-    for (const pt of pendingTeachers) {
-      const staffId = staffByName.get(pt.teacherName.toLowerCase());
-      if (staffId) await db.classroom.update({ where: { id: pt.classroomId }, data: { classTeacherId: staffId } }).catch(() => null);
+    // wave 149 — attach class teachers captured from the `classes` export to
+    // the staff imported in this same run (name match, case-insensitive)
+    if (pendingTeachers.length) {
+      send({ type: "progress", pct: 98, label: "Finishing up", detail: "linking class teachers" });
+      const staffByName = new Map<string, string>();
+      for (const s of await db.staff.findMany({ where: { schoolId }, select: { id: true, fullName: true } }))
+        staffByName.set(s.fullName.toLowerCase(), s.id);
+      for (const pt of pendingTeachers) {
+        const staffId = staffByName.get(pt.teacherName.toLowerCase());
+        if (staffId) await db.classroom.update({ where: { id: pt.classroomId }, data: { classTeacherId: staffId } }).catch(() => null);
+      }
     }
-  }
 
-  return NextResponse.json({ ok: true, report, importedBy: actorName });
+    send({ type: "result", ok: true, report, importedBy: actorName });
+  });
 }
 
 /** GET — fetch a saved analysis (mapping UI reload). */

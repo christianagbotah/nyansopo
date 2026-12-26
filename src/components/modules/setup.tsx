@@ -5,15 +5,16 @@
 // schools arriving with an existing database upload CSV tables or a SQLite
 // file; the analyser proposes the entity + column mapping, the operator
 // confirms, and records are created against the Nyansapo schema.
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { apiGet, apiPost } from "@/lib/api";
 import { useStore } from "@/lib/store";
 import { ModuleHeader, LoadingBlock } from "@/components/ui-helpers";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
+import { Progress } from "@/components/ui/progress";
 import { toast } from "@/hooks/use-toast";
-import { ArrowLeft, ArrowRight, CheckCircle2, ChevronDown, Upload, Database, FileSpreadsheet, School as SchoolIcon, CalendarDays, Rocket, Globe } from "lucide-react";
+import { ArrowLeft, ArrowRight, CheckCircle2, ChevronDown, Loader2, Upload, Database, FileSpreadsheet, School as SchoolIcon, CalendarDays, Rocket, Globe } from "lucide-react";
 
 type TableAnalysis = {
   file: string; rows: number; entity: string; entityLabel: string; confidence: number;
@@ -61,6 +62,34 @@ export function SetupWizard() {
   const [tables, setTables] = useState<TableAnalysis[]>([]);
   const [report, setReport] = useState<any>(null);
   const [showSkipped, setShowSkipped] = useState(false); // wave 146 — collapsed "other tables" bucket
+  // wave 150 — live migration progress (bar replaces the frozen "Analysing…")
+  const [prog, setProg] = useState<{ pct: number; label: string; detail?: string } | null>(null);
+  const progRef = useRef<HTMLDivElement>(null);
+  const progVisible = prog !== null;
+  // when the progress card appears mid-list (import starts from the bottom
+  // button), bring it into view so the bar is actually seen
+  useEffect(() => {
+    if (progVisible) progRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, [progVisible]);
+
+  const fmtMB = (b: number) => `${(b / 1048576).toFixed(1)} MB`;
+  /** Incremental NDJSON line reader — feed() accepts growing response text,
+   *  emitting one event per complete line; end() flushes the last partial. */
+  const ndjsonReader = (onEvent: (ev: any) => void) => {
+    let buf = "";
+    return {
+      feed(chunk: string) {
+        buf += chunk;
+        const lines = buf.split("\n");
+        buf = lines.pop() ?? "";
+        for (const l of lines) if (l.trim()) { try { onEvent(JSON.parse(l)); } catch { /* partial line */ } }
+      },
+      end() {
+        if (buf.trim()) { try { onEvent(JSON.parse(buf)); } catch { /* not json */ } }
+        buf = "";
+      },
+    };
+  };
 
   const school = useMemo(() => schools.find((s) => s.id === currentSchoolId), [schools, currentSchoolId]);
   const load = () => {
@@ -100,39 +129,118 @@ export function SetupWizard() {
   async function uploadFiles(files: FileList | null) {
     if (!files?.length) return;
     setBusy(true);
+    setTables([]);
+    setReport(null);
+    setProg({ pct: 0.5, label: `Uploading ${files.length === 1 ? files[0].name : `${files.length} files`}`, detail: "preparing…" });
+    // wave 150 — XHR gives real upload byte progress (0→30%), then the
+    // server streams NDJSON analysis progress (30→100%) which we read live
+    // from the growing responseText.
     try {
-      const fd = new FormData();
-      for (const f of Array.from(files)) fd.append("files", f);
-      const res = await fetch(`/api/school/${currentSchoolId}/import`, {
-        method: "POST", headers: { "x-user-id": useStore.getState().session?.id ?? "" }, body: fd,
+      const result = await new Promise<{ token: string; tables: TableAnalysis[] }>((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        let settled = false;
+        const reader = ndjsonReader((ev: any) => {
+          if (ev.type === "progress") setProg({ pct: 30 + ev.pct * 0.7, label: ev.label, detail: ev.detail });
+          else if (ev.type === "error") { if (!settled) { settled = true; reject(new Error(ev.error ?? "Analysis failed")); } }
+          else if (ev.type === "result" && !settled) { settled = true; resolve({ token: ev.token, tables: (ev.tables ?? []) as TableAnalysis[] }); }
+        });
+        const fail = (msg: string) => { if (!settled) { settled = true; reject(new Error(msg)); } };
+        xhr.open("POST", `/api/school/${currentSchoolId}/import`);
+        xhr.setRequestHeader("x-user-id", useStore.getState().session?.id ?? "");
+        xhr.upload.onprogress = (e) => {
+          if (!e.lengthComputable || settled) return;
+          setProg({
+            pct: Math.max(0.5, Math.min(29, 30 * (e.loaded / e.total))),
+            label: `Uploading ${files.length === 1 ? files[0].name : `${files.length} files`}`,
+            detail: `${fmtMB(e.loaded)} of ${fmtMB(e.total)}`,
+          });
+        };
+        xhr.onerror = () => fail("Network error during upload");
+        xhr.ontimeout = () => fail("Upload timed out");
+        xhr.onprogress = () => { try { reader.feed(xhr.responseText); } catch { /* mid-parse */ } };
+        xhr.onload = () => {
+          reader.end();
+          if (xhr.status >= 400) {
+            let msg = `Upload failed (${xhr.status})`;
+            try { msg = JSON.parse(xhr.responseText)?.error ?? msg; } catch { /* not json */ }
+            fail(msg);
+          } else if (!settled) {
+            // no stream events (unexpected) — accept a plain JSON body
+            try {
+              const j = JSON.parse(xhr.responseText);
+              if (j.error) fail(j.error);
+              else { settled = true; resolve({ token: j.token, tables: (j.tables ?? []) as TableAnalysis[] }); }
+            } catch { fail("Analysis finished without a result"); }
+          }
+        };
+        const fd = new FormData();
+        for (const f of Array.from(files)) fd.append("files", f);
+        xhr.send(fd);
       });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error ?? "Upload failed");
-      setToken(json.token);
-      setTables(json.tables);
+      setToken(result.token);
+      setTables(result.tables);
       setShowSkipped(false);
-      const matched = (json.tables as TableAnalysis[]).filter((t) => t.entity !== "ignore").length;
+      const matched = result.tables.filter((t) => t.entity !== "ignore").length;
       toast({
         title: "Schema analysed",
         description: matched
-          ? `${json.tables.length} table(s) examined — ${matched} matched for import.`
-          : `${json.tables.length} table(s) examined — none matched. You can start from scratch instead.`,
+          ? `${result.tables.length} table(s) examined — ${matched} matched for import.`
+          : `${result.tables.length} table(s) examined — none matched. You can start from scratch instead.`,
       });
     } catch (e: any) { toast({ title: "Analysis failed", description: e?.message, variant: "destructive" }); }
-    finally { setBusy(false); }
+    finally { setBusy(false); setProg(null); }
   }
 
   async function runImport() {
     setBusy(true);
+    setProg({ pct: 1, label: "Starting import", detail: "" });
+    // wave 150 — the run endpoint streams NDJSON row-level progress; read it
+    // live so the bar advances per record instead of hanging on "Importing…"
     try {
-      const res = await apiPost(`/api/school/${currentSchoolId}/import`, {
-        action: "run", token,
-        tables: tables.filter((t) => t.entity !== "ignore").map((t) => ({ file: t.file, entity: t.entity, mapping: t.mapping })),
+      const res = await fetch(`/api/school/${currentSchoolId}/import`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-user-id": useStore.getState().session?.id ?? "" },
+        body: JSON.stringify({
+          action: "run", token,
+          tables: tables.filter((t) => t.entity !== "ignore").map((t) => ({ file: t.file, entity: t.entity, mapping: t.mapping })),
+        }),
       });
-      setReport(res.report);
-      toast({ title: "Import complete", description: `${res.report.students} students · ${res.report.staff} staff · ${res.report.classrooms} classrooms created` });
+      if (!res.ok) {
+        const j = await res.json().catch(() => ({}));
+        throw new Error(j.error ?? `Import failed (${res.status})`);
+      }
+      let report: any = null;
+      const handle = (ev: any) => {
+        if (ev.type === "progress") setProg({ pct: Math.max(2, Math.min(100, ev.pct)), label: ev.label, detail: ev.detail });
+        else if (ev.type === "error") throw new Error(ev.error ?? "Import failed");
+        else if (ev.type === "result") report = ev.report;
+      };
+      const ct = res.headers.get("content-type") ?? "";
+      if (res.body && ct.includes("ndjson")) {
+        const reader = res.body.getReader();
+        const dec = new TextDecoder();
+        let buf = "";
+        try {
+          while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            buf += dec.decode(value, { stream: true });
+            const lines = buf.split("\n");
+            buf = lines.pop() ?? "";
+            for (const l of lines) if (l.trim()) handle(JSON.parse(l));
+          }
+          if (buf.trim()) handle(JSON.parse(buf));
+        } finally { reader.cancel().catch(() => null); }
+      } else {
+        const j = await res.json();
+        if (j.error) throw new Error(j.error);
+        report = j.report;
+      }
+      if (!report) throw new Error("Import finished without a report");
+      setReport(report);
+      toast({ title: "Import complete", description: `${report.students} students · ${report.staff} staff · ${report.classrooms} classrooms created` });
     } catch (e: any) { toast({ title: "Import failed", description: e?.message, variant: "destructive" }); }
-    finally { setBusy(false); }
+    finally { setBusy(false); setProg(null); }
   }
 
   async function finish() {
@@ -266,12 +374,28 @@ export function SetupWizard() {
             </p>
             <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
               <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground">
-                <Upload className="size-4" /> {busy ? "Analysing…" : "Choose file(s)"}
+                <Upload className="size-4" /> {busy && prog ? `Analysing… ${Math.round(prog.pct)}%` : busy ? "Analysing…" : "Choose file(s)"}
                 <input type="file" multiple accept=".sql,.dump,.gz,.csv,.db,.sqlite,.sqlite3,.tsv,.txt" className="sr-only" disabled={busy} onChange={(e) => uploadFiles(e.target.files)} />
               </label>
               <Button variant="outline" className="min-h-11" disabled={busy} onClick={finish}>Skip — start from scratch <Rocket className="ml-1 size-4" /></Button>
             </div>
           </div>
+
+          {/* wave 150 — live migration progress (upload bytes → dump parse →
+              per-table analysis / per-row import) instead of a frozen label */}
+          {prog && (
+            <div ref={progRef} className="rounded-xl border bg-card p-5" role="status" aria-live="polite">
+              <div className="mb-2 flex items-center justify-between gap-3">
+                <span className="flex min-w-0 items-center gap-2 text-sm font-semibold">
+                  <Loader2 className="size-4 shrink-0 animate-spin text-primary" />
+                  <span className="truncate">{prog.label}</span>
+                </span>
+                <span className="shrink-0 text-sm font-bold tabular-nums text-primary">{Math.round(prog.pct)}%</span>
+              </div>
+              <Progress value={Math.min(100, Math.max(0, prog.pct))} className="h-2.5" />
+              {prog.detail && <p className="mt-2 truncate text-xs text-muted-foreground">{prog.detail}</p>}
+            </div>
+          )}
 
           {tables.length > 0 && (
             <>
@@ -358,7 +482,7 @@ export function SetupWizard() {
               <div className="flex flex-wrap justify-between gap-2">
                 <Button variant="outline" className="min-h-11" onClick={() => setStep(1)}><ArrowLeft className="mr-1 size-4" /> Back</Button>
                 <Button className="min-h-11" disabled={busy || !tables.some((t) => t.entity !== "ignore")} onClick={runImport}>
-                  {busy ? "Importing…" : "Import confirmed tables"}
+                  {busy ? `Importing…${prog ? ` ${Math.round(prog.pct)}%` : ""}` : "Import confirmed tables"}
                 </Button>
               </div>
             </>

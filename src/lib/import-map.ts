@@ -206,7 +206,7 @@ export function parseCsv(text: string): { columns: string[]; rows: Record<string
 }
 
 // ── SQLite introspection (better-sqlite3) ────────────────────────────────
-export function introspectSqlite(filePath: string): { tables: { name: string; columns: string[]; sample: Record<string, string>[] }[] } {
+export function introspectSqlite(filePath: string, onTable?: (done: number, total: number, name: string) => void): { tables: { name: string; columns: string[]; sample: Record<string, string>[] }[] } {
   // dynamic require — only loaded when a .db file is uploaded
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const Database = require("better-sqlite3");
@@ -214,7 +214,8 @@ export function introspectSqlite(filePath: string): { tables: { name: string; co
   try {
     const tables = dbi.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'").all() as { name: string }[];
     return {
-      tables: tables.map(({ name }) => {
+      tables: tables.map(({ name }, i) => {
+        onTable?.(i, tables.length, name); // wave 150 — live per-table progress
         const cols = dbi.prepare(`PRAGMA table_info(${JSON.stringify(name)})`).all() as { name: string }[];
         const sample = (dbi.prepare(`SELECT * FROM ${JSON.stringify(name)} LIMIT 2000`).all() as Record<string, unknown>[]).map((r) =>
           Object.fromEntries(Object.entries(r).map(([k, v]) => [k, v == null ? "" : String(v)])),
@@ -340,8 +341,11 @@ function createColumns(inner: string): string[] {
   return cols;
 }
 
-/** Parse a full .sql dump text → tables with columns + rows (capped per table). */
-export function parseSqlDump(text: string, rowCap = 2000): SqlDumpTable[] {
+/** Parse a full .sql dump text → tables with columns + rows (capped per table).
+ *  wave 150 — optional onProgress streams live parse progress (pct 0..1 plus
+ *  the table the walk is currently inside) so the import UI can show a real
+ *  progress bar while big school dumps are scanned. */
+export function parseSqlDump(text: string, rowCap = 2000, onProgress?: (p: { pct: number; table?: string }) => void): SqlDumpTable[] {
   const tables = new Map<string, SqlDumpTable>();
   const tget = (name: string): SqlDumpTable => {
     let t = tables.get(name);
@@ -355,7 +359,13 @@ export function parseSqlDump(text: string, rowCap = 2000): SqlDumpTable[] {
   let clean = "";
   {
     let quote: string | null = null;
+    const stripStep = Math.max(1, Math.ceil(text.length * 0.02));
+    let nextStripI = stripStep;
     for (let i = 0; i < text.length; i++) {
+      if (onProgress && i >= nextStripI) {
+        onProgress({ pct: 0.3 * (i / text.length) });
+        nextStripI += stripStep;
+      }
       const ch = text[i];
       if (quote) {
         clean += ch;
@@ -397,7 +407,13 @@ export function parseSqlDump(text: string, rowCap = 2000): SqlDumpTable[] {
   };
 
   let pos = 0;
+  let lastTable: string | undefined;
+  let nextWalkPct = 0.32;
   while (pos < len) {
+    if (onProgress) {
+      const pct = 0.3 + 0.7 * (pos / len);
+      if (pct >= nextWalkPct) { onProgress({ pct, table: lastTable }); nextWalkPct += 0.02; }
+    }
     const semi = stmtEnd(pos);
     const stmt = clean.slice(pos, semi);
     pos = semi + 1;
@@ -407,6 +423,7 @@ export function parseSqlDump(text: string, rowCap = 2000): SqlDumpTable[] {
     const cm = /^\s*COPY\b/i.exec(stmt);
     if (cm) {
       const id = readIdent(stmt, cm[0].length);
+      if (id.name) lastTable = id.name;
       let p = skipWs(stmt, id.pos);
       let cols: string[] = [];
       if (stmt[p] === "(") {
@@ -442,6 +459,7 @@ export function parseSqlDump(text: string, rowCap = 2000): SqlDumpTable[] {
     const createM = /^\s*CREATE\s+(?:TEMP(?:ORARY)?\s+)?TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?/i.exec(stmt);
     if (createM) {
       const id = readIdent(stmt, createM[0].length);
+      if (id.name) lastTable = id.name;
       const open = skipWs(stmt, id.pos);
       if (id.name && stmt[open] === "(") {
         const close = matchParen(stmt, open);
@@ -459,6 +477,7 @@ export function parseSqlDump(text: string, rowCap = 2000): SqlDumpTable[] {
     if (im) {
       const id = readIdent(stmt, im[0].length);
       if (id.name) {
+        lastTable = id.name;
         let p = skipWs(stmt, id.pos);
         let cols: string[] = [];
         if (stmt[p] === "(") {
@@ -492,13 +511,14 @@ export function parseSqlDump(text: string, rowCap = 2000): SqlDumpTable[] {
       }
     }
   }
+  onProgress?.({ pct: 1, table: lastTable });
   return Array.from(tables.values());
 }
 
 /** Introspect a plain-text .sql dump file (see parseSqlDump) — same shape as
  *  introspectSqlite so the analyse/run pipeline treats them identically. */
-export function introspectSql(filePath: string): { tables: { name: string; columns: string[]; sample: Record<string, string>[] }[] } {
-  const dump = parseSqlDump(readFileSync(filePath, "utf8"));
+export function introspectSql(filePath: string, onProgress?: (p: { pct: number; table?: string }) => void): { tables: { name: string; columns: string[]; sample: Record<string, string>[] }[] } {
+  const dump = parseSqlDump(readFileSync(filePath, "utf8"), 2000, onProgress);
   return { tables: dump.map((t) => ({ name: t.name, columns: t.columns, sample: t.rows })) };
 }
 
