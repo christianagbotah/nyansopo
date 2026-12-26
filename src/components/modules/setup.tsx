@@ -126,8 +126,23 @@ export function SetupWizard() {
     finally { setBusy(false); }
   }
 
+  // the analyser's cap (route: dumps >150MB after decompression are skipped
+  // with a graceful message — and uploads die at the edge proxy above that,
+  // surfacing as a bogus "network error"). Pre-flight keeps the feedback
+  // instant and honest instead of uploading 150MB to learn it.
+  const UPLOAD_CAP = 150 * 1024 * 1024;
+
   async function uploadFiles(files: FileList | null) {
     if (!files?.length) return;
+    const total = Array.from(files).reduce((s, f) => s + f.size, 0);
+    if (total > UPLOAD_CAP) {
+      toast({
+        title: "Files too large",
+        description: `The import accepts up to ${Math.floor(UPLOAD_CAP / 1048576)}MB in total — yours is ${fmtMB(total)}. Compress the dump (.sql.gz) or split it, then try again.`,
+        variant: "destructive",
+      });
+      return;
+    }
     setBusy(true);
     setTables([]);
     setReport(null);
@@ -155,14 +170,29 @@ export function SetupWizard() {
             detail: `${fmtMB(e.loaded)} of ${fmtMB(e.total)}`,
           });
         };
-        xhr.onerror = () => fail("Network error during upload");
-        xhr.ontimeout = () => fail("Upload timed out");
+        // wave 151 — XHR "network error" fires for connection RESETS, not
+        // just offline — most commonly the edge rejecting an oversized body
+        // (413) mid-stream, which the browser reports as a network error with
+        // no status. Probe the server: if it answers, the network is fine and
+        // the upload was cut — say so instead of a false "network error".
+        xhr.onerror = async () => {
+          try {
+            const probe = await fetch("/api/health", { cache: "no-store", signal: AbortSignal.timeout(5000) });
+            fail(probe.ok
+              ? "Upload interrupted — your connection is fine, but the file was cut off (usually a size limit). Compress the dump (.sql.gz) or split it, then try again."
+              : `Upload interrupted — the server answered ${probe.status}. Try again in a moment.`);
+          } catch {
+            fail("Network error — check your connection and try again.");
+          }
+        };
+        xhr.ontimeout = () => fail("Upload timed out — try a smaller or compressed file");
         xhr.onprogress = () => { try { reader.feed(xhr.responseText); } catch { /* mid-parse */ } };
         xhr.onload = () => {
           reader.end();
           if (xhr.status >= 400) {
             let msg = `Upload failed (${xhr.status})`;
-            try { msg = JSON.parse(xhr.responseText)?.error ?? msg; } catch { /* not json */ }
+            if (xhr.status === 413) msg = "File too large — the server rejected the upload. Compress the dump (.sql.gz) or split it, then try again.";
+            try { msg = JSON.parse(xhr.responseText)?.error ?? msg; } catch { /* not json (e.g. an edge error page) */ }
             fail(msg);
           } else if (!settled) {
             // no stream events (unexpected) — accept a plain JSON body
