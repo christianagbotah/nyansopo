@@ -23,6 +23,7 @@ type TableAnalysis = {
 
 const ENTITY_FIELDS: Record<string, { field: string; label: string }[]> = {
   students: [
+    { field: "fullName", label: "Full name (one column — we split it)" },
     { field: "firstName", label: "First name" }, { field: "lastName", label: "Last name / surname" }, { field: "otherNames", label: "Other names" },
     { field: "gender", label: "Gender" }, { field: "dateOfBirth", label: "Date of birth" }, { field: "classroomName", label: "Class / grade / form" },
     { field: "guardianName", label: "Guardian name" }, { field: "guardianPhone", label: "Guardian phone" }, { field: "guardianEmail", label: "Guardian email" },
@@ -30,11 +31,13 @@ const ENTITY_FIELDS: Record<string, { field: string; label: string }[]> = {
     { field: "previousSchool", label: "Previous school" },
   ],
   staff: [
-    { field: "fullName", label: "Full name" }, { field: "role", label: "Role / position" }, { field: "phone", label: "Phone" },
+    { field: "fullName", label: "Full name" }, { field: "firstName", label: "First name" }, { field: "lastName", label: "Last name / surname" },
+    { field: "role", label: "Role / position" }, { field: "phone", label: "Phone" },
     { field: "email", label: "Email" }, { field: "category", label: "Category" }, { field: "qualification", label: "Qualification" }, { field: "staffCode", label: "Staff ID" },
   ],
   classrooms: [
     { field: "name", label: "Class name" }, { field: "gradeLevel", label: "Grade level" }, { field: "capacity", label: "Capacity" },
+    { field: "teacherName", label: "Class teacher" },
   ],
 };
 const ENTITY_LABELS: Record<string, string> = { students: "Students", staff: "Staff", classrooms: "Classrooms", ignore: "Skip this table" };

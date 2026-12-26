@@ -22,13 +22,21 @@ export type EntityProfile = {
   entity: "students" | "staff" | "classrooms";
   label: string;
   fields: FieldDef[];
+  /** wave 149 — required field → other fields whose presence satisfies it.
+   *  Real school exports rarely split names the way the schema does: a
+   *  students table with ONE `pupil_name` column satisfies both the
+   *  firstName and lastName requirements via its fullName match, and a
+   *  staff table with first_name/last_name satisfies fullName. */
+  alternatives?: Record<string, string[]>;
 };
 
 export const PROFILES: EntityProfile[] = [
   {
     entity: "students", label: "Students",
+    alternatives: { firstName: ["fullName"], lastName: ["fullName"] },
     fields: [
-      { field: "firstName", label: "First name", synonyms: ["first name", "firstname", "fname", "other names", "name"], required: true },
+      { field: "fullName", label: "Full name (one column)", synonyms: ["full name", "fullname", "name", "pupil name", "student name", "child name", "learner name"] },
+      { field: "firstName", label: "First name", synonyms: ["first name", "firstname", "fname", "given name"], required: true },
       { field: "lastName", label: "Last name / surname", synonyms: ["last name", "lastname", "surname", "lname", "family name"], required: true },
       { field: "otherNames", label: "Other names", synonyms: ["middle name", "other names", "othername", "middlename"] },
       { field: "gender", label: "Gender", synonyms: ["gender", "sex"], required: true },
@@ -45,8 +53,11 @@ export const PROFILES: EntityProfile[] = [
   },
   {
     entity: "staff", label: "Staff",
+    alternatives: { fullName: ["firstName", "lastName"] },
     fields: [
       { field: "fullName", label: "Full name", synonyms: ["full name", "name", "staff name", "teacher name", "teacher"], required: true },
+      { field: "firstName", label: "First name", synonyms: ["first name", "firstname", "fname", "given name"] },
+      { field: "lastName", label: "Last name / surname", synonyms: ["last name", "lastname", "surname", "family name"] },
       { field: "role", label: "Role / position", synonyms: ["role", "position", "title", "designation", "job"] },
       { field: "phone", label: "Phone", synonyms: ["phone", "telephone", "tel", "mobile", "contact"] },
       { field: "email", label: "Email", synonyms: ["email", "mail"] },
@@ -61,6 +72,10 @@ export const PROFILES: EntityProfile[] = [
       { field: "name", label: "Class name", synonyms: ["class", "class name", "classroom", "name", "grade", "form"], required: true },
       { field: "gradeLevel", label: "Grade level", synonyms: ["grade level", "grade", "form", "stage", "level"] },
       { field: "capacity", label: "Capacity", synonyms: ["capacity", "size", "seats", "students"] },
+      // wave 149 — the classic `classes` export has a class-teacher column;
+      // it is a strong classroom signal (second distinct match) and the
+      // importer wires it to a matching staff record when one exists
+      { field: "teacherName", label: "Class teacher", synonyms: ["class teacher", "class master", "teacher name", "form tutor", "teacher", "tutor"] },
     ],
   },
 ];
@@ -113,7 +128,9 @@ export type TableAnalysis = {
  *  DISTINCT target fields matched, capped at 1, and required fields must all
  *  be present for the table to be importable at all — plus (wave 146) at
  *  least TWO distinct fields must match, so an audit log whose only hook is
- *  a name-ish column is never offered as classrooms. */
+ *  a name-ish column is never offered as classrooms. (wave 149) A required
+ *  field is also satisfied by any `alternatives` field that matched — one
+ *  `pupil_name` column satisfies both firstName and lastName. */
 export function analyzeTable(file: string, columns: string[], sample: Record<string, string>[]): TableAnalysis {
   let bestProfile: EntityProfile | null = null;
   let bestScore = 0;
@@ -125,14 +142,20 @@ export function analyzeTable(file: string, columns: string[], sample: Record<str
       const label = m ? profile.fields.find((f) => f.field === m.field)?.label ?? m.field : "";
       return { source: c, target: m?.field ?? null, label };
     });
-    const distinctTargets = new Set(mapping.filter((m) => m.target).map((m) => m.target)).size;
-    const matchedRequired = profile.fields.filter((f) => f.required && mapping.some((m) => m.target === f.field)).length;
+    const matchedFields = new Set(mapping.filter((m) => m.target).map((m) => m.target));
+    const metWithAlt = (fieldName: string) =>
+      matchedFields.has(fieldName) || (profile.alternatives?.[fieldName] ?? []).some((a) => matchedFields.has(a));
+    const distinctTargets = matchedFields.size;
+    const matchedRequired = profile.fields.filter((f) => f.required && metWithAlt(f.field)).length;
     const totalRequired = profile.fields.filter((f) => f.required).length;
     const coverage = Math.min(1, distinctTargets / Math.max(1, profile.fields.length));
     const score = coverage + (totalRequired ? matchedRequired / totalRequired : 0);
     if (score > bestScore) { bestScore = score; bestProfile = profile; bestMapping = mapping; bestDistinct = distinctTargets; }
   }
-  const requiredMet = bestProfile ? bestProfile.fields.filter((f) => f.required && bestMapping.some((m) => m.target === f.field)).length : 0;
+  const matchedBest = new Set(bestMapping.filter((m) => m.target).map((m) => m.target));
+  const metBest = (fieldName: string) =>
+    matchedBest.has(fieldName) || (bestProfile?.alternatives?.[fieldName] ?? []).some((a) => matchedBest.has(a));
+  const requiredMet = bestProfile ? bestProfile.fields.filter((f) => f.required && metBest(f.field)).length : 0;
   const requiredTotal = bestProfile ? bestProfile.fields.filter((f) => f.required).length : 1;
   const confidence = bestProfile ? Math.min(1, (requiredMet / requiredTotal) * 0.7 + Math.min(1, bestScore / 2) * 0.3) : 0;
   const entity = bestProfile && requiredMet === requiredTotal && bestDistinct >= 2 ? bestProfile.entity : "ignore";

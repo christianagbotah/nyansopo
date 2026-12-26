@@ -24,10 +24,10 @@ const ROW_CAP = 2000;
 const VALID_ENTITIES = new Set(["students", "staff", "classrooms", "ignore"]);
 
 const GH_GRADES: [RegExp, string][] = [
-  [/^(kg|creche|crèche|nursery)/i, "KG"], [/^(b|basic|class|grade)[\s_-]?1\b/i, "B1"],
-  [/^(b|basic|class|grade)[\s_-]?2\b/i, "B2"], [/^(b|basic|class|grade)[\s_-]?3\b/i, "B3"],
-  [/^(b|basic|class|grade)[\s_-]?4\b/i, "B4"], [/^(b|basic|class|grade)[\s_-]?5\b/i, "B5"],
-  [/^(b|basic|class|grade)[\s_-]?6\b/i, "B6"], [/^(b|basic|class|grade|jhs)[\s_-]?7\b/i, "B7"],
+  [/^(kg|creche|crèche|nursery)/i, "KG"], [/^(b|basic|class|grade|p|primary)[\s_-]?1\b/i, "B1"],
+  [/^(b|basic|class|grade|p|primary)[\s_-]?2\b/i, "B2"], [/^(b|basic|class|grade|p|primary)[\s_-]?3\b/i, "B3"],
+  [/^(b|basic|class|grade|p|primary)[\s_-]?4\b/i, "B4"], [/^(b|basic|class|grade|p|primary)[\s_-]?5\b/i, "B5"],
+  [/^(b|basic|class|grade|p|primary)[\s_-]?6\b/i, "B6"], [/^(b|basic|class|grade|jhs)[\s_-]?7\b/i, "B7"],
   [/^(b|basic|class|grade|jhs)[\s_-]?8\b/i, "B8"], [/^(b|basic|class|grade|jhs)[\s_-]?9\b/i, "B9"],
   [/^(shs|year)[\s_-]?1\b/i, "SHS1"], [/^(shs|year)[\s_-]?2\b/i, "SHS2"], [/^(shs|year)[\s_-]?3\b/i, "SHS3"],
 ];
@@ -164,16 +164,27 @@ async function run(schoolId: string, actorName: string, body: any) {
   const dir = importDir(schoolId, token);
   const { readFileSync, readdirSync } = await import("node:fs");
 
+  // wave 149 — a container label may appear across many selected tables
+  // ("dump.sql → students", "dump.sql → teachers", …); parsing a multi-hundred-
+  // table dump once per table would re-read the whole file every time.
+  const containerCache = new Map<string, { name: string; columns: string[]; sample: Record<string, string>[] }[]>();
+  function parseContainer(containerName: string) {
+    let parsed = containerCache.get(containerName);
+    if (!parsed) {
+      const p = join(dir, containerName);
+      parsed = (/\.(sql|dump)$/i.test(containerName) ? introspectSql(p) : introspectSqlite(p)).tables;
+      containerCache.set(containerName, parsed);
+    }
+    return parsed;
+  }
+
   /** Re-load a table's full rows (by analysis file label) from the saved uploads. */
   function loadRows(fileLabel: string): { columns: string[]; rows: Record<string, string>[] } {
     // container labels — "dump.sql → students" (SQL) or "backup.db → students"
     // (SQLite) — carry the whole database in one file
-    const containerName = fileLabel.includes(" → ") ? fileLabel.split(" → ")[0] : null;
-    if (containerName) {
-      const p = join(dir, containerName);
-      const tableName = fileLabel.split(" → ")[1];
-      const { tables } = /\.(sql|dump)$/i.test(containerName) ? introspectSql(p) : introspectSqlite(p);
-      const t = tables.find((x) => x.name === tableName);
+    if (fileLabel.includes(" → ")) {
+      const [containerName, tableName] = fileLabel.split(" → ");
+      const t = parseContainer(containerName).find((x) => x.name === tableName);
       return { columns: t?.columns ?? [], rows: (t?.sample ?? []).slice(0, ROW_CAP) };
     }
     const onDisk = readdirSync(dir).find((f) => f === fileLabel);
@@ -187,6 +198,9 @@ async function run(schoolId: string, actorName: string, body: any) {
 
   const report = { classrooms: 0, students: 0, enrollments: 0, staff: 0, skipped: 0, errors: [] as string[] };
   const err = (m: string) => { if (report.errors.length < 10) report.errors.push(m); };
+  // wave 149 — class-teacher names from a `classes` export; wired to staff
+  // records after every table is imported (the staff table may come later)
+  const pendingTeachers: { classroomId: string; teacherName: string }[] = [];
 
   for (const table of tables) {
     if (!VALID_ENTITIES.has(table.entity) || table.entity === "ignore") continue;
@@ -200,11 +214,18 @@ async function run(schoolId: string, actorName: string, body: any) {
         const get = (f: string) => { for (const [src, tgt] of map) if (tgt === f) return (row[src] ?? "").trim(); return ""; };
         const name = get("name");
         if (!name) { report.skipped++; continue; }
-        if (classroomCache.has(name.toLowerCase())) { report.skipped++; continue; }
+        const teacherName = get("teacherName");
+        if (classroomCache.has(name.toLowerCase())) {
+          // already exists — still offer to attach its class teacher
+          if (teacherName) pendingTeachers.push({ classroomId: classroomCache.get(name.toLowerCase())!, teacherName });
+          report.skipped++;
+          continue;
+        }
         const created = await db.classroom.create({
           data: { schoolId, name, gradeLevel: get("gradeLevel") || gradeFromName(name), capacity: Number(get("capacity")) || 30 },
         });
         classroomCache.set(name.toLowerCase(), created.id);
+        if (teacherName) pendingTeachers.push({ classroomId: created.id, teacherName });
         report.classrooms++;
       }
       continue;
@@ -213,7 +234,9 @@ async function run(schoolId: string, actorName: string, body: any) {
     if (table.entity === "staff") {
       for (const row of rows) {
         const get = (f: string) => { for (const [src, tgt] of map) if (tgt === f) return (row[src] ?? "").trim(); return ""; };
-        const fullName = get("fullName");
+        // wave 149 — staff exports that split the name still import: join
+        // first/last when the single full-name column is absent
+        const fullName = get("fullName") || [get("firstName"), get("lastName")].filter(Boolean).join(" ").trim();
         if (!fullName) { report.skipped++; continue; }
         const roleRaw = get("role");
         const role = ROLE_MAP.find(([re]) => re.test(roleRaw))?.[1] ?? "TEACHER";
@@ -233,9 +256,22 @@ async function run(schoolId: string, actorName: string, body: any) {
     if (table.entity === "students") {
       for (const row of rows) {
         const get = (f: string) => { for (const [src, tgt] of map) if (tgt === f) return (row[src] ?? "").trim(); return ""; };
-        const firstName = get("firstName");
-        const lastName = get("lastName");
-        if (!firstName || !lastName) { report.skipped++; continue; }
+        // wave 149 — one-column names: split a full name into first/last
+        // (surname is the LAST token — Ghanaian order), keeping any explicit
+        // first/last columns that were mapped alongside
+        let firstName = get("firstName");
+        let lastName = get("lastName");
+        if ((!firstName || !lastName) && get("fullName")) {
+          const parts = get("fullName").split(/\s+/).filter(Boolean);
+          if (parts.length >= 2) {
+            firstName = firstName || parts.slice(0, -1).join(" ");
+            lastName = lastName || parts[parts.length - 1];
+          } else if (parts.length === 1) {
+            lastName = lastName || parts[0];
+            firstName = firstName || "";
+          }
+        }
+        if (!firstName && !lastName) { report.skipped++; continue; }
         const gender = normGender(get("gender")) ?? "M";
         const dobRaw = get("dateOfBirth");
         const dob = dobRaw ? new Date(dobRaw) : null;
@@ -281,6 +317,18 @@ async function run(schoolId: string, actorName: string, body: any) {
   // refresh studentsOnRoll
   const n = await db.enrollment.count({ where: { schoolId, status: "ACTIVE" } });
   await db.school.update({ where: { id: schoolId }, data: { studentsOnRoll: n } });
+
+  // wave 149 — attach class teachers captured from the `classes` export to
+  // the staff imported in this same run (name match, case-insensitive)
+  if (pendingTeachers.length) {
+    const staffByName = new Map<string, string>();
+    for (const s of await db.staff.findMany({ where: { schoolId }, select: { id: true, fullName: true } }))
+      staffByName.set(s.fullName.toLowerCase(), s.id);
+    for (const pt of pendingTeachers) {
+      const staffId = staffByName.get(pt.teacherName.toLowerCase());
+      if (staffId) await db.classroom.update({ where: { id: pt.classroomId }, data: { classTeacherId: staffId } }).catch(() => null);
+    }
+  }
 
   return NextResponse.json({ ok: true, report, importedBy: actorName });
 }
