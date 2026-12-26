@@ -19,6 +19,11 @@ export type SchoolLite = {
   region: string; town: string; groupId: string | null; isBranchMain: boolean;
   nasiaStatus: string; gnacopsStatus: string; studentsOnRoll: number; logoColor: string;
   phone: string | null; email: string | null;
+  /* wave 146 — false until the post-signup setup wizard is finished (or
+     skipped): the shell locks school admins into Setup & Import and keeps the
+     full admin dashboard hidden until configuration completes. Absent =
+     onboarded (legacy/demo schools never saw the wizard). */
+  onboarded?: boolean;
 };
 
 export type QueuedOp = { clientId: string; kind: "payment" | "attendance" | "marks" | "student"; payload: any; label: string; queuedAt: number;

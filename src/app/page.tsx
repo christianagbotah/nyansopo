@@ -66,7 +66,15 @@ export default function Home() {
         // wave 111 — the school's package scope drives module gating in the shell
         useStore.getState().setPlan(ctx.plan ? { modules: ctx.plan.modules, name: ctx.plan.name, status: ctx.plan.status } : null);
         const role = ctx.user.role;
-        if (role.startsWith("ASSOCIATION_")) setModule("association");
+        // wave 146 — a school admin whose school hasn't finished the
+        // post-signup configuration lands in the Setup wizard, not the full
+        // admin dashboard; the shell also locks the sidebar to Setup & Import
+        // until the wizard completes (or is skipped). Deep links wait too.
+        const needSetup =
+          ["GROUP_OWNER", "SUPER_ADMIN", "SCHOOL_ADMIN"].includes(role) &&
+          ctx.schools?.[0]?.onboarded === false;
+        if (needSetup) setModule("setup");
+        else if (role.startsWith("ASSOCIATION_")) setModule("association");
         // wave 145 — the platform operator lands in their own portal (tenants,
         // subscriptions, the money ledger) instead of a school shell they do
         // not belong to; only a valid school deep link switches them into the

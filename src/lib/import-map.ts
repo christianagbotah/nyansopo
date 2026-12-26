@@ -65,7 +65,17 @@ export const PROFILES: EntityProfile[] = [
   },
 ];
 
-const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
+/* camelCase / snake_case / kebab-case aware header normaliser — "dateOfBirth",
+ * "date_of_birth" and "date-of-birth" all normalise to "date of birth" so
+ * Prisma-style columns match their human-worded synonyms exactly. */
+const norm = (s: string) =>
+  s
+    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+    .replace(/[_\-./]+/g, " ")
+    .toLowerCase()
+    .replace(/[^a-z0-9 ]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
 
 /** Best field for one column header within a profile: exact synonym 1.0, contains 0.7. */
 function matchField(header: string, profile: EntityProfile): { field: string; score: number } | null {
@@ -101,10 +111,13 @@ export type TableAnalysis = {
  *  Scoring guards against greedy one-synonym profiles (a "name" synonym would
  *  otherwise let a 3-field profile outscore a 13-field one): coverage counts
  *  DISTINCT target fields matched, capped at 1, and required fields must all
- *  be present for the table to be importable at all. */
+ *  be present for the table to be importable at all — plus (wave 146) at
+ *  least TWO distinct fields must match, so an audit log whose only hook is
+ *  a name-ish column is never offered as classrooms. */
 export function analyzeTable(file: string, columns: string[], sample: Record<string, string>[]): TableAnalysis {
   let bestProfile: EntityProfile | null = null;
   let bestScore = 0;
+  let bestDistinct = 0;
   let bestMapping: ColumnMapping[] = [];
   for (const profile of PROFILES) {
     const mapping: ColumnMapping[] = columns.map((c) => {
@@ -117,12 +130,12 @@ export function analyzeTable(file: string, columns: string[], sample: Record<str
     const totalRequired = profile.fields.filter((f) => f.required).length;
     const coverage = Math.min(1, distinctTargets / Math.max(1, profile.fields.length));
     const score = coverage + (totalRequired ? matchedRequired / totalRequired : 0);
-    if (score > bestScore) { bestScore = score; bestProfile = profile; bestMapping = mapping; }
+    if (score > bestScore) { bestScore = score; bestProfile = profile; bestMapping = mapping; bestDistinct = distinctTargets; }
   }
   const requiredMet = bestProfile ? bestProfile.fields.filter((f) => f.required && bestMapping.some((m) => m.target === f.field)).length : 0;
   const requiredTotal = bestProfile ? bestProfile.fields.filter((f) => f.required).length : 1;
   const confidence = bestProfile ? Math.min(1, (requiredMet / requiredTotal) * 0.7 + Math.min(1, bestScore / 2) * 0.3) : 0;
-  const entity = bestProfile && requiredMet === requiredTotal ? bestProfile.entity : "ignore";
+  const entity = bestProfile && requiredMet === requiredTotal && bestDistinct >= 2 ? bestProfile.entity : "ignore";
   // dedupe: one source column per target field (first occurrence wins — headers
   // are usually ordered most-specific-first in school exports)
   const seen = new Set<string>();
@@ -187,6 +200,283 @@ export function introspectSqlite(filePath: string): { tables: { name: string; co
       }),
     };
   } finally { dbi.close(); }
+}
+
+// ── SQL dump parsing (mysqldump / sqlite .dump / pg_dump text exports) ──
+// A school's backup is usually ONE .sql file carrying the whole database —
+// potentially hundreds of tables. We extract the dialect-independent core:
+// CREATE TABLE column lists and INSERT … VALUES tuples (plus PostgreSQL's
+// COPY … FROM stdin blocks), then feed every table through the schema-aware
+// analyser so students / staff / classrooms are detected and mapped. SET
+// statements, triggers, procedures and views are skipped.
+export type SqlDumpTable = { name: string; columns: string[]; rows: Record<string, string>[] };
+
+const WS = " \t\r\n\u00a0";
+
+function skipWs(s: string, i: number): number {
+  while (i < s.length && WS.includes(s[i])) i++;
+  return i;
+}
+
+/** Read one identifier at pos — `quoted`, "quoted", [quoted] or bare, dotted
+ *  schema-qualified (`db`.`tbl` / public.tbl) — returning the TABLE part. */
+function readIdent(s: string, pos: number): { name: string; pos: number } {
+  let i = skipWs(s, pos);
+  let name = "";
+  const q = s[i];
+  if (q === "`" || q === '"' || q === "[") {
+    const close = q === "[" ? "]" : q;
+    i++;
+    while (i < s.length && s[i] !== close) { name += s[i]; i++; }
+    i++; // closing quote
+  } else {
+    while (i < s.length && /[0-9A-Za-z_$]/.test(s[i])) { name += s[i]; i++; }
+  }
+  if (s[i] === ".") return readIdent(s, i + 1); // schema-qualified → keep table
+  return { name, pos: i };
+}
+
+/** Index of the ')' matching the '(' at open (quote-aware), or -1. */
+function matchParen(s: string, open: number): number {
+  let depth = 0;
+  let quote: string | null = null;
+  for (let i = open; i < s.length; i++) {
+    const ch = s[i];
+    if (quote) {
+      if (ch === "\\") { i++; continue; }
+      if (ch === quote) quote = null;
+      continue;
+    }
+    if (ch === "'" || ch === '"') { quote = ch; continue; }
+    if (ch === "(") depth++;
+    else if (ch === ")") { depth--; if (!depth) return i; }
+  }
+  return -1;
+}
+
+/** Split s on sep at paren-depth 0, outside string literals. */
+function splitTop(s: string, sep: string): string[] {
+  const out: string[] = [];
+  let cur = "";
+  let depth = 0;
+  let quote: string | null = null;
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i];
+    if (quote) {
+      cur += ch;
+      if (ch === "\\") { cur += s[i + 1] ?? ""; i++; continue; }
+      if (ch === quote) quote = null;
+      continue;
+    }
+    if (ch === "'" || ch === '"') { quote = ch; cur += ch; continue; }
+    if (ch === "(") depth++;
+    else if (ch === ")") depth--;
+    else if (ch === sep && depth <= 0) { out.push(cur); cur = ""; continue; }
+    cur += ch;
+  }
+  out.push(cur);
+  return out;
+}
+
+const MYSQL_ESCAPES: Record<string, string> = { n: "\n", r: "\r", t: "\t", "0": "\0", Z: "\x1a", b: "\b" };
+
+/** Unquote one VALUES token (or COPY cell) into a plain string. */
+function sqlValue(raw: string): string {
+  let v = raw.trim();
+  if (!v) return "";
+  if (/^null$/i.test(v)) return "";
+  // prefixed literals: _binary'…', _utf8mb4'…', N'…', b'0101', x'1F', 0x1F
+  const m = /^(?:_\w+|N|x|X|b|B)(['"])/.exec(v);
+  if (m) v = v.slice(m[0].length - 1);
+  else if (/^0x[0-9a-f]+$/i.test(v)) return v.slice(2);
+  const q = v[0];
+  if (q === "'" || q === '"') {
+    let out = "";
+    for (let i = 1; i < v.length; i++) {
+      const ch = v[i];
+      if (ch === "\\" && q === "'" && i + 1 < v.length) { out += MYSQL_ESCAPES[v[i + 1]] ?? v[i + 1]; i++; continue; }
+      if (ch === q) { if (v[i + 1] === q) { out += q; i++; continue; } break; }
+      out += ch;
+    }
+    return out;
+  }
+  return v; // number / expression → keep raw text
+}
+
+const DDL_SKIP = /^(?:primary|foreign|unique|key|constraint|check|index|fulltext|spatial|exclude|create|like|period|partition)\b/i;
+
+/** Column names from the inner text of a CREATE TABLE (…) block. */
+function createColumns(inner: string): string[] {
+  const cols: string[] = [];
+  for (const def of splitTop(inner, ",")) {
+    const d = def.trim();
+    if (!d || DDL_SKIP.test(d)) continue;
+    const { name } = readIdent(d, 0);
+    if (name) cols.push(name);
+  }
+  return cols;
+}
+
+/** Parse a full .sql dump text → tables with columns + rows (capped per table). */
+export function parseSqlDump(text: string, rowCap = 2000): SqlDumpTable[] {
+  const tables = new Map<string, SqlDumpTable>();
+  const tget = (name: string): SqlDumpTable => {
+    let t = tables.get(name);
+    if (!t) { t = { name, columns: [], rows: [] }; tables.set(name, t); }
+    return t;
+  };
+
+  // 1) strip comments outside literals: line -- (with the MySQL space rule)
+  // and #, and block /* … */ including MySQL /*!…*/ version comments — their
+  // SET/charset statements are irrelevant to data extraction.
+  let clean = "";
+  {
+    let quote: string | null = null;
+    for (let i = 0; i < text.length; i++) {
+      const ch = text[i];
+      if (quote) {
+        clean += ch;
+        if (ch === "\\") { clean += text[i + 1] ?? ""; i++; continue; }
+        if (ch === quote) quote = null;
+        continue;
+      }
+      if (ch === "'" || ch === '"') { quote = ch; clean += ch; continue; }
+      if (ch === "-" && text[i + 1] === "-" && (i + 2 >= text.length || /\s/.test(text[i + 2]))) {
+        while (i < text.length && text[i] !== "\n") i++;
+        continue;
+      }
+      if (ch === "#") { while (i < text.length && text[i] !== "\n") i++; continue; }
+      if (ch === "/" && text[i + 1] === "*") {
+        i += 2;
+        while (i < text.length && !(text[i] === "*" && text[i + 1] === "/")) i++;
+        i++;
+        continue;
+      }
+      clean += ch;
+    }
+  }
+
+  // 2) walk statements (';' outside strings)
+  const len = clean.length;
+  const stmtEnd = (from: number): number => {
+    let quote: string | null = null;
+    for (let i = from; i < len; i++) {
+      const ch = clean[i];
+      if (quote) {
+        if (ch === "\\") { i++; continue; }
+        if (ch === quote) quote = null;
+        continue;
+      }
+      if (ch === "'" || ch === '"') { quote = ch; continue; }
+      if (ch === ";") return i;
+    }
+    return len;
+  };
+
+  let pos = 0;
+  while (pos < len) {
+    const semi = stmtEnd(pos);
+    const stmt = clean.slice(pos, semi);
+    pos = semi + 1;
+
+    // PostgreSQL COPY … FROM stdin; — tab-separated data lines follow the
+    // statement, terminated by a lone "\." line.
+    const cm = /^\s*COPY\b/i.exec(stmt);
+    if (cm) {
+      const id = readIdent(stmt, cm[0].length);
+      let p = skipWs(stmt, id.pos);
+      let cols: string[] = [];
+      if (stmt[p] === "(") {
+        const close = matchParen(stmt, p);
+        cols = splitTop(stmt.slice(p + 1, close), ",").map((c) => readIdent(c, 0).name).filter(Boolean);
+      }
+      if (/FROM\s+stdin/i.test(stmt) && id.name) {
+        const t = tget(id.name);
+        if (cols.length && !t.columns.length) t.columns = cols;
+        const colNames = cols.length ? cols : t.columns;
+        let dl = pos; // data starts right after the terminating ';'
+        while (dl < len) {
+          const nl = clean.indexOf("\n", dl);
+          if (nl === -1) break;
+          const line = clean.slice(dl, nl);
+          dl = nl + 1;
+          if (line.trim() === "\\." || line.trim() === ".") break;
+          if (!line.trim()) continue;
+          if (t.rows.length >= rowCap) { dl = len; break; }
+          const row: Record<string, string> = {};
+          line.split("\t").forEach((c, idx) => {
+            const k = colNames[idx] ?? `c${idx + 1}`;
+            row[k] = c === "\\N" ? "" : c.replace(/\\t/g, "\t").replace(/\\n/g, "\n").replace(/\\\\/g, "\\");
+          });
+          t.rows.push(row);
+        }
+        pos = dl;
+      }
+      continue;
+    }
+
+    // CREATE TABLE — record the column list (rows arrive via INSERT/COPY)
+    const createM = /^\s*CREATE\s+(?:TEMP(?:ORARY)?\s+)?TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?/i.exec(stmt);
+    if (createM) {
+      const id = readIdent(stmt, createM[0].length);
+      const open = skipWs(stmt, id.pos);
+      if (id.name && stmt[open] === "(") {
+        const close = matchParen(stmt, open);
+        if (close > open) {
+          const cols = createColumns(stmt.slice(open + 1, close));
+          const t = tget(id.name);
+          if (cols.length) t.columns = cols;
+        }
+      }
+      continue;
+    }
+
+    // INSERT INTO tbl (cols) VALUES (…),(…); — multi-row aware
+    const im = /^\s*INSERT\s+(?:LOW_PRIORITY\s+|DELAYED\s+|HIGH_PRIORITY\s+)?(?:IGNORE\s+)?INTO\s+/i.exec(stmt);
+    if (im) {
+      const id = readIdent(stmt, im[0].length);
+      if (id.name) {
+        let p = skipWs(stmt, id.pos);
+        let cols: string[] = [];
+        if (stmt[p] === "(") {
+          const close = matchParen(stmt, p);
+          cols = splitTop(stmt.slice(p + 1, close), ",").map((c) => readIdent(c, 0).name).filter(Boolean);
+          p = skipWs(stmt, close + 1);
+        }
+        const t = tget(id.name);
+        if (cols.length && !t.columns.length) t.columns = cols;
+        const colNames = cols.length ? cols : t.columns;
+        const vm = /^VALUES?\s*/i.exec(stmt.slice(p));
+        if (vm) {
+          let vp = p + vm[0].length;
+          while (vp < stmt.length) {
+            vp = skipWs(stmt, vp);
+            if (stmt[vp] !== "(") break; // ON DUPLICATE KEY UPDATE / RETURNING / end
+            const close = matchParen(stmt, vp);
+            if (close === -1) break;
+            if (t.rows.length >= rowCap) break;
+            const vals = splitTop(stmt.slice(vp + 1, close), ",");
+            const row: Record<string, string> = {};
+            vals.forEach((vRaw, idx) => {
+              const k = colNames[idx] ?? `c${idx + 1}`;
+              row[k] = sqlValue(vRaw);
+            });
+            if (Object.keys(row).length) t.rows.push(row);
+            vp = skipWs(stmt, close + 1);
+            if (stmt[vp] === ",") vp++;
+          }
+        }
+      }
+    }
+  }
+  return Array.from(tables.values());
+}
+
+/** Introspect a plain-text .sql dump file (see parseSqlDump) — same shape as
+ *  introspectSqlite so the analyse/run pipeline treats them identically. */
+export function introspectSql(filePath: string): { tables: { name: string; columns: string[]; sample: Record<string, string>[] }[] } {
+  const dump = parseSqlDump(readFileSync(filePath, "utf8"));
+  return { tables: dump.map((t) => ({ name: t.name, columns: t.columns, sample: t.rows })) };
 }
 
 // ── upload workspace: upload/imports/<schoolId>/<token>/ ─────────────────

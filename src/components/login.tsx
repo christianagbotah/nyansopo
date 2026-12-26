@@ -123,7 +123,15 @@ export function Login() {
       const deep = params.get("module");
       const tab = params.get("tab");
       const cls = params.get("class");
-      if (deep && DEEPLINK_MODULES.includes(deep)) {
+      // wave 146 — an admin whose school hasn't finished configuration goes
+      // back into the Setup wizard (the shell locks everything else until it
+      // completes); deep links resume after setup.
+      const needSetup =
+        ["GROUP_OWNER", "SUPER_ADMIN", "SCHOOL_ADMIN"].includes(res.user.role) &&
+        ctx.schools?.[0]?.onboarded === false;
+      if (needSetup) {
+        st.setModule("setup");
+      } else if (deep && DEEPLINK_MODULES.includes(deep)) {
         st.setModule(deep as ModuleId, (tab || cls) ? { tab: tab ?? undefined, classroomId: cls ?? undefined } : undefined);
       } else {
         const landing = (res.user.landingModule ?? "dashboard") as ModuleId;

@@ -444,6 +444,14 @@ export function AppShell() {
      the hard role gates (dashboard) — everything else is permission-list-gated */
   const gatingRole = gateRole(session);
 
+  /* wave 146 — onboarding lock: while the CURRENT school hasn't finished the
+     post-signup wizard, its admins see ONLY Setup & Import (sidebar, command
+     palette, content). The full admin dashboard unlocks when they finish or
+     skip setup. Other roles, operators and onboarded schools are unaffected. */
+  const onboarding =
+    ["GROUP_OWNER", "SUPER_ADMIN", "SCHOOL_ADMIN"].includes(session?.role ?? "") &&
+    (currentSchool ?? schools[0] ?? null)?.onboarded === false;
+
   /* ── wave 90 — subscription state for the soft-enforcement banner ── */
   const [saasBanner, setSaasBanner] = useState<{ enforcement: string; title: string; detail: string } | null>(null);
   const bannerRoles = ["GROUP_OWNER", "SYSTEM_ADMIN", "SUPER_ADMIN", "SCHOOL_ADMIN"];
@@ -514,6 +522,9 @@ export function AppShell() {
   }
 
   const navItems = useMemo(() => {
+    // wave 146 — setup lock: an un-onboarded school gets a focused rail with
+    // the wizard only (the guard effect below pins the module to it)
+    if (onboarding) return [{ id: "setup", label: "Setup & Import", icon: Rocket, section: "Support" }];
     const items: NavItem[] = [];
     if (assocScope) items.push({ id: "association", label: "Association Portal", icon: Landmark });
 
@@ -789,7 +800,7 @@ export function AppShell() {
     // wave 87 — learners get their grouped portal menu too (deep-linked tabs)
     if (canModule(gatingRole, session?.permissions, "campus")) items.push(...STUDENT_MENU);
     return items;
-  }, [assocScope, isGroupOwner, session?.role, session?.permissions, classrooms, planModules]);
+  }, [assocScope, isGroupOwner, session?.role, session?.permissions, classrooms, planModules, onboarding]);
 
   /* guard: never sit on a module outside the role's reach (deep links, stale store) */
   useEffect(() => {
@@ -1196,20 +1207,24 @@ export function AppShell() {
               <kbd className="hidden md:inline-flex items-center gap-0.5 rounded border bg-muted px-1 font-sans text-[10px] font-medium text-muted-foreground">⌘K</kbd>
             </Button>
 
-            {/* Metro Start screen (iEduPro metro_menu parity) */}
-            <Button
-              size="lg" variant="outline"
-              className="gap-1.5 w-10 p-0 sm:w-auto sm:px-3"
-              title="Start menu — all modules (Esc to close)"
-              onClick={() => setMetroOpen(true)}
-            >
-              <LayoutGrid className="size-4" />
-              <span className="hidden sm:inline text-xs font-medium">Start</span>
-            </Button>
+            {/* Metro Start screen (iEduPro metro_menu parity) — hidden during
+                onboarding so the module wall can't bypass the setup lock */}
+            {!onboarding && (
+              <Button
+                size="lg" variant="outline"
+                className="gap-1.5 w-10 p-0 sm:w-auto sm:px-3"
+                title="Start menu — all modules (Esc to close)"
+                onClick={() => setMetroOpen(true)}
+              >
+                <LayoutGrid className="size-4" />
+                <span className="hidden sm:inline text-xs font-medium">Start</span>
+              </Button>
+            )}
 
             {/* AI quick open — wave 112: AI is a Growth-tier module; the
-                package scope gates the launcher alongside the permission */}
-            {canAny(session?.permissions, ["ai.use"]) && (!planModules || planModules.includes("ai")) && (
+                package scope gates the launcher alongside the permission;
+                hidden while onboarding (the wizard owns the screen) */}
+            {!onboarding && canAny(session?.permissions, ["ai.use"]) && (!planModules || planModules.includes("ai")) && (
               <Button size="lg" variant="ghost" className="size-10 p-0 hidden sm:inline-flex" title="AI Assistant" onClick={() => setModule("ai")}>
                 <MessageSquareText className="size-4.5" />
               </Button>
@@ -1218,7 +1233,7 @@ export function AppShell() {
             {/* wave 63 — Ask Nyansapo copilot (summons the floating panel);
                 hidden below sm — the AI Assistant button beside it already
                 opens the same brain, and at 360px the top bar overflows */}
-            {canAny(session?.permissions, ["ai.use"]) && (!planModules || planModules.includes("ai")) && (
+            {!onboarding && canAny(session?.permissions, ["ai.use"]) && (!planModules || planModules.includes("ai")) && (
               <Button size="lg" variant="ghost" className="size-10 p-0 hidden sm:inline-flex" title="Ask Nyansapo — AI copilot" onClick={() => setAiOpen(true)}>
                 <Sparkles className="size-4.5 text-primary" />
               </Button>
@@ -1489,8 +1504,8 @@ export function AppShell() {
           IS the copilot's full-page form; the floating panel only covered
           it (wave 105). */}
       {/* wave 112 — the floating copilot is part of the AI module: hidden on
-          packages that do not include it (Starter) */}
-      {module !== "ai" && (!planModules || planModules.includes("ai")) && <AiCopilot />}
+          packages that do not include it (Starter), and while onboarding */}
+      {module !== "ai" && !onboarding && (!planModules || planModules.includes("ai")) && <AiCopilot />}
 
       {/* Metro Start screen (iEduPro metro_menu parity) — colorful tile grid of
           every module the session may open, with live search. Conditionally
@@ -1507,7 +1522,7 @@ export function AppShell() {
         />
       )}
       {/* floating edge launcher (CI3's pinned Start trigger) */}
-      {!metroOpen && navItems.length > 1 && <MetroEdgeTrigger onClick={() => setMetroOpen(true)} />}
+      {!metroOpen && !onboarding && navItems.length > 1 && <MetroEdgeTrigger onClick={() => setMetroOpen(true)} />}
     </div>
   );
 }

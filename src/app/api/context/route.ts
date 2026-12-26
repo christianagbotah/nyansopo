@@ -15,6 +15,17 @@ async function GET_impl(req: NextRequest) {
     orderBy: { name: "asc" },
   });
 
+  // ── wave 146 · onboarding state ── which schools have NOT finished the
+  // post-signup setup wizard? Only an explicit onboard.done="false" (written
+  // at tenant provisioning) counts as unfinished — legacy/demo schools
+  // without the row are treated as onboarded so they are never locked in.
+  const unfinished = schools.length
+    ? new Set((await db.schoolSetting.findMany({
+        where: { key: "onboard.done", value: "false", schoolId: { in: schools.map((s) => s.id) } },
+        select: { schoolId: true },
+      })).map((r) => r.schoolId))
+    : new Set<string>();
+
   // ── wave 111 · the session's SaaS plan scope ── resolved as an explicit
   // VALUE from the session cookie (ambient context does not survive the
   // getUser→handler boundary — see lib/tenant.ts). Customer-school sessions
@@ -39,6 +50,7 @@ async function GET_impl(req: NextRequest) {
       region: s.region, town: s.town, groupId: s.groupId, isBranchMain: s.isBranchMain,
       nasiaStatus: s.nasiaStatus, gnacopsStatus: s.gnacopsStatus, studentsOnRoll: s.studentsOnRoll,
       logoColor: s.logoColor, phone: s.phone, email: s.email,
+      onboarded: !unfinished.has(s.id),
     })),
     associationTree: nodes.map((n) => ({ id: n.id, code: n.code, name: n.name, level: n.level, parentId: n.parentId, leadName: n.leadName, leadTitle: n.leadTitle, region: n.region })),
     plan,

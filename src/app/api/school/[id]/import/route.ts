@@ -2,11 +2,12 @@ import { tenantRoute } from "@/lib/tenant-route";
 import { NextRequest, NextResponse } from "next/server";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { gunzipSync } from "node:zlib";
 import { db } from "@/lib/db";
 import { opsAuth } from "@/lib/ops-auth";
 import { nextStudentIndex } from "@/lib/codes";
 import {
-  analyzeTable, parseCsv, introspectSqlite, importDir, saveAnalysis, loadAnalysis,
+  analyzeTable, parseCsv, introspectSqlite, introspectSql, importDir, saveAnalysis, loadAnalysis,
   type TableAnalysis, type EntityProfile,
 } from "@/lib/import-map";
 
@@ -75,19 +76,68 @@ async function analyze(req: NextRequest, schoolId: string) {
   const token = `imp-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
   const dir = importDir(schoolId, token);
   const analyses: TableAnalysis[] = [];
+  const ignoredFile = (file: string, why: string): TableAnalysis => ({
+    file, rows: 0, entity: "ignore", entityLabel: "Not recognised", confidence: 0,
+    mapping: [], unmapped: [why], sample: [],
+  });
 
   for (const file of files) {
     const name = file.name || "upload.csv";
     const lower = name.toLowerCase();
+    // wave 146 — full-database SQL export (mysqldump / pg_dump / sqlite
+    // .dump), optionally gzipped. ONE file may carry hundreds of tables;
+    // every table is analysed, the ones that matter (students / staff /
+    // classrooms) surface with a proposed mapping, the rest are grouped as
+    // skipped in the UI.
+    const base = lower.endsWith(".gz") ? name.slice(0, -3) : name;
+    if (/\.(sql|dump)$/i.test(base) || lower.endsWith(".gz")) {
+      let buf: Buffer;
+      try {
+        buf = Buffer.from(await file.arrayBuffer());
+        if (lower.endsWith(".gz")) {
+          if (!/\.(sql|dump)\.gz$/i.test(name)) {
+            analyses.push(ignoredFile(name, "Compressed file is not a .sql dump (expected e.g. backup.sql.gz)"));
+            continue;
+          }
+          buf = gunzipSync(buf);
+        }
+      } catch (e: any) {
+        analyses.push(ignoredFile(name, `Could not read the file: ${e?.message ?? "unknown error"}`));
+        continue;
+      }
+      if (buf.length > 150 * 1024 * 1024) {
+        analyses.push(ignoredFile(name, `Dump too large (${Math.round(buf.length / 1048576)}MB after decompressing) — please split it`));
+        continue;
+      }
+      const stored = base; // the decompressed .sql is what lands on disk
+      const p = join(dir, stored);
+      writeFileSync(p, buf);
+      try {
+        const { tables } = introspectSql(p);
+        for (const t of tables) {
+          const a = analyzeTable(`${stored} → ${t.name}`, t.columns, t.sample);
+          // ignored tables carry no sample rows on the wire — a full dump can
+          // hold hundreds of them (the UI groups them into one collapsed list)
+          if (a.entity === "ignore") a.sample = [];
+          analyses.push(a);
+        }
+      } catch (e: any) {
+        analyses.push(ignoredFile(name, `Could not read SQL dump: ${e?.message ?? "unknown error"}`));
+      }
+      continue;
+    }
     if (lower.endsWith(".db") || lower.endsWith(".sqlite") || lower.endsWith(".sqlite3")) {
       const p = join(dir, name);
       writeFileSync(p, Buffer.from(await file.arrayBuffer()));
       try {
         const { tables } = introspectSqlite(p);
-        for (const t of tables) analyses.push(analyzeTable(`${name} → ${t.name}`, t.columns, t.sample));
+        for (const t of tables) {
+          const a = analyzeTable(`${name} → ${t.name}`, t.columns, t.sample);
+          if (a.entity === "ignore") a.sample = [];
+          analyses.push(a);
+        }
       } catch (e: any) {
-        analyses.push({ file: name, rows: 0, entity: "ignore", entityLabel: "Not recognised", confidence: 0, mapping: [], unmapped: [], sample: [] });
-        analyses[analyses.length - 1].unmapped.push(`Could not read SQLite file: ${e?.message ?? "unknown error"}`);
+        analyses.push(ignoredFile(name, `Could not read SQLite file: ${e?.message ?? "unknown error"}`));
       }
       continue;
     }
@@ -116,11 +166,13 @@ async function run(schoolId: string, actorName: string, body: any) {
 
   /** Re-load a table's full rows (by analysis file label) from the saved uploads. */
   function loadRows(fileLabel: string): { columns: string[]; rows: Record<string, string>[] } {
-    const sqliteName = fileLabel.includes(" → ") ? fileLabel.split(" → ")[0] : null;
-    if (sqliteName) {
-      const p = join(dir, sqliteName);
+    // container labels — "dump.sql → students" (SQL) or "backup.db → students"
+    // (SQLite) — carry the whole database in one file
+    const containerName = fileLabel.includes(" → ") ? fileLabel.split(" → ")[0] : null;
+    if (containerName) {
+      const p = join(dir, containerName);
       const tableName = fileLabel.split(" → ")[1];
-      const { tables } = introspectSqlite(p);
+      const { tables } = /\.(sql|dump)$/i.test(containerName) ? introspectSql(p) : introspectSqlite(p);
       const t = tables.find((x) => x.name === tableName);
       return { columns: t?.columns ?? [], rows: (t?.sample ?? []).slice(0, ROW_CAP) };
     }

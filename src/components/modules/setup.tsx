@@ -12,9 +12,8 @@ import { ModuleHeader, LoadingBlock } from "@/components/ui-helpers";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { toast } from "@/hooks/use-toast";
-import { ArrowLeft, ArrowRight, CheckCircle2, Upload, Database, FileSpreadsheet, School as SchoolIcon, CalendarDays, Rocket, Globe } from "lucide-react";
+import { ArrowLeft, ArrowRight, CheckCircle2, ChevronDown, Upload, Database, FileSpreadsheet, School as SchoolIcon, CalendarDays, Rocket, Globe } from "lucide-react";
 
 type TableAnalysis = {
   file: string; rows: number; entity: string; entityLabel: string; confidence: number;
@@ -58,6 +57,7 @@ export function SetupWizard() {
   const [token, setToken] = useState("");
   const [tables, setTables] = useState<TableAnalysis[]>([]);
   const [report, setReport] = useState<any>(null);
+  const [showSkipped, setShowSkipped] = useState(false); // wave 146 — collapsed "other tables" bucket
 
   const school = useMemo(() => schools.find((s) => s.id === currentSchoolId), [schools, currentSchoolId]);
   const load = () => {
@@ -107,7 +107,14 @@ export function SetupWizard() {
       if (!res.ok) throw new Error(json.error ?? "Upload failed");
       setToken(json.token);
       setTables(json.tables);
-      toast({ title: "Schema analysed", description: `${json.tables.length} table(s) examined — confirm the mapping below.` });
+      setShowSkipped(false);
+      const matched = (json.tables as TableAnalysis[]).filter((t) => t.entity !== "ignore").length;
+      toast({
+        title: "Schema analysed",
+        description: matched
+          ? `${json.tables.length} table(s) examined — ${matched} matched for import.`
+          : `${json.tables.length} table(s) examined — none matched. You can start from scratch instead.`,
+      });
     } catch (e: any) { toast({ title: "Analysis failed", description: e?.message, variant: "destructive" }); }
     finally { setBusy(false); }
   }
@@ -129,6 +136,11 @@ export function SetupWizard() {
     setBusy(true);
     try {
       await apiPost(`/api/school/${currentSchoolId}/import`, { action: "onboard-done" });
+      // wave 146 — unlock the full workspace immediately: mark this school
+      // onboarded in the local store and retire the signup's setup landing
+      const st = useStore.getState();
+      if (st.session) useStore.setState({ session: { ...st.session, landingModule: "dashboard" } });
+      st.setSchools(st.schools.map((s) => (s.id === currentSchoolId ? { ...s, onboarded: true } : s)));
       toast({ title: "Setup complete", description: "Akwaaba — your school is live on Nyansapo." });
       setModule("dashboard");
     } catch (e: any) { toast({ title: "Could not finish", description: e?.message, variant: "destructive" }); }
@@ -146,7 +158,7 @@ export function SetupWizard() {
         description={school ? `Getting ${school.name} ready — profile, academic calendar, then bring your existing data.` : "Set up your school"}
         actions={
           <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-            {["Profile", "Academics", "Import", "Done"].map((s, i) => (
+            {["Profile", "Academics", "Import (optional)", "Done"].map((s, i) => (
               <span key={s} className={`flex items-center gap-1 ${i <= step ? "text-primary" : ""}`}>
                 <span className={`flex size-5 items-center justify-center rounded-full text-[10px] font-bold ${i < step ? "bg-primary text-primary-foreground" : i === step ? "border border-primary" : "border"}`}>{i < step ? "✓" : i + 1}</span>
                 <span className="hidden sm:inline">{s}</span>
@@ -235,7 +247,7 @@ export function SetupWizard() {
           </div>
           <div className="mt-5 flex justify-between">
             <Button variant="outline" className="min-h-11" onClick={() => setStep(0)}><ArrowLeft className="mr-1 size-4" /> Back</Button>
-            <Button className="min-h-11" onClick={() => setStep(2)}>Bring your data <ArrowRight className="ml-1 size-4" /></Button>
+            <Button className="min-h-11" onClick={() => setStep(2)}>Bring your data <span className="hidden sm:inline">(optional)</span> <ArrowRight className="ml-1 size-4" /></Button>
           </div>
         </div>
       )}
@@ -244,27 +256,30 @@ export function SetupWizard() {
         <div className="space-y-4">
           <div className="rounded-xl border border-dashed bg-card p-6 text-center">
             <FileSpreadsheet className="mx-auto size-8 text-primary" />
-            <h2 className="mt-2 text-base font-semibold">Import your existing database</h2>
+            <h2 className="mt-2 text-base font-semibold">Bring your existing data <span className="font-normal text-muted-foreground">(optional)</span></h2>
             <p className="mx-auto mt-1 max-w-xl text-xs text-muted-foreground">
-              Upload CSV exports (one file per table — Students, Staff, Classes…) or a SQLite <code>.db</code> file.
-              Nyansapo reads the schema, matches columns to its own (students, staff, classrooms) and shows you the mapping to confirm before anything is written.
+              Upload your old system's <strong>full database export</strong> — one <code>.sql</code> dump is enough, even with hundreds of tables (we detect students, staff and classes automatically).
+              A zipped <code>.sql.gz</code>, a SQLite <code>.db</code>, or CSV files (one per table) also work. Starting from scratch? Just skip this step.
             </p>
-            <label className="mt-4 inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground">
-              <Upload className="size-4" /> {busy ? "Analysing…" : "Choose files"}
-              <input type="file" multiple accept=".csv,.db,.sqlite,.sqlite3,.tsv,.txt" className="sr-only" disabled={busy} onChange={(e) => uploadFiles(e.target.files)} />
-            </label>
+            <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+              <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground">
+                <Upload className="size-4" /> {busy ? "Analysing…" : "Choose file(s)"}
+                <input type="file" multiple accept=".sql,.dump,.gz,.csv,.db,.sqlite,.sqlite3,.tsv,.txt" className="sr-only" disabled={busy} onChange={(e) => uploadFiles(e.target.files)} />
+              </label>
+              <Button variant="outline" className="min-h-11" disabled={busy} onClick={finish}>Skip — start from scratch <Rocket className="ml-1 size-4" /></Button>
+            </div>
           </div>
 
           {tables.length > 0 && (
             <>
               <div className="grid gap-4 lg:grid-cols-2">
-                {tables.map((t, ti) => (
+                {tables.map((t, ti) => ({ t, ti })).filter(({ t }) => t.entity !== "ignore").map(({ t, ti }) => (
                   <div key={t.file} className="rounded-xl border bg-card p-4">
                     <div className="mb-2 flex flex-wrap items-center gap-2">
                       <Database className="size-4 text-muted-foreground" />
                       <span className="text-sm font-semibold break-all">{t.file}</span>
                       <Badge variant="outline">{t.rows} rows</Badge>
-                      <Badge variant={t.entity !== "ignore" ? "default" : "secondary"}>{Math.round(t.confidence * 100)}% match</Badge>
+                      <Badge variant="default">{Math.round(t.confidence * 100)}% match</Badge>
                       <select
                         className="ml-auto min-h-9 rounded-md border bg-background px-2 text-xs"
                         value={t.entity}
@@ -306,6 +321,37 @@ export function SetupWizard() {
                   </div>
                 ))}
               </div>
+
+              {/* tables the analyser could not match — collapsed by default so
+                  a full .sql dump with hundreds of tables stays digestible */}
+              {tables.some((t) => t.entity === "ignore") && (
+                <div className="rounded-xl border bg-card p-4">
+                  <button type="button" className="flex w-full items-center justify-between gap-2 text-left" onClick={() => setShowSkipped((v) => !v)} aria-expanded={showSkipped}>
+                    <span className="text-sm font-medium">{tables.filter((t) => t.entity === "ignore").length} other table(s) detected — not needed for setup (skipped)</span>
+                    <ChevronDown className={`size-4 shrink-0 text-muted-foreground transition-transform ${showSkipped ? "rotate-180" : ""}`} />
+                  </button>
+                  {showSkipped && (
+                    <div className="mt-3 grid gap-1.5">
+                      {tables.map((t, ti) => ({ t, ti })).filter(({ t }) => t.entity === "ignore").map(({ t, ti }) => (
+                        <div key={t.file} className="flex flex-wrap items-center gap-2 rounded-lg border bg-background/50 px-2.5 py-1.5 text-xs">
+                          <Database className="size-3.5 shrink-0 text-muted-foreground" />
+                          <span className="min-w-0 flex-1 truncate text-muted-foreground" title={t.file}>{t.file}</span>
+                          <Badge variant="outline">{t.rows} rows</Badge>
+                          {t.unmapped?.length > 0 && <span className="max-w-full truncate text-[10px] text-destructive" title={t.unmapped.join("; ")}>{t.unmapped[0]}</span>}
+                          <select
+                            className="min-h-9 shrink-0 rounded-md border bg-background px-2 text-xs"
+                            value={t.entity}
+                            onChange={(e) => setTables((ts) => ts.map((x, i) => (i === ti ? { ...x, entity: e.target.value } : x)))}
+                          >
+                            {Object.entries(ENTITY_LABELS).map(([v, l]) => <option key={v} value={v}>Import as: {l}</option>)}
+                          </select>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
               <div className="flex flex-wrap justify-between gap-2">
                 <Button variant="outline" className="min-h-11" onClick={() => setStep(1)}><ArrowLeft className="mr-1 size-4" /> Back</Button>
                 <Button className="min-h-11" disabled={busy || !tables.some((t) => t.entity !== "ignore")} onClick={runImport}>
